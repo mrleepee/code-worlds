@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections } from './world.js';
 import { People, ROLES, workerLook } from './people.js';
+import { Light, MOODS } from './light.js';
 import { ENDS, Sim } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,26 +25,14 @@ try {
 } catch (error) { $('load').textContent = `The city could not be built. ${error.message}`; throw error; }
 
 // ---- stage ----
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.domElement.tabIndex = 0;
 renderer.domElement.setAttribute('aria-label', 'The city. Use W, A, S and D to walk and E to talk or read.');
 $('view').append(renderer.domElement);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#cfe2f6', 190, 760);
-const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false,
-  vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: 'varying float h; void main(){ vec3 low=vec3(.81,.886,.965), top=vec3(.33,.60,.87); gl_FragColor=vec4(mix(low, top, smoothstep(0.02,.65,h)),1.); }',
-}));
-scene.add(sky);
-scene.add(new THREE.HemisphereLight('#dcebff', '#e0c9a4', 2.0));
-const sun = new THREE.DirectionalLight('#ffe9c4', 2.7);
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
-Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 190 });
-scene.add(sun, sun.target);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1300);
+const light = new Light(renderer, scene, camera);
 
 const world = buildWorld(scene, data, kit, colliders);
 const { nav, modules } = world;
@@ -289,6 +278,7 @@ addEventListener('keydown', (e) => {
   if (typing() || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return;
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
+  if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyL' && data.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
   if (e.key === '/') { e.preventDefault(); $('find').querySelector('input').focus(); return; }
@@ -386,9 +376,7 @@ function moveCamera(dt) {
     camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
-  sky.position.copy(camera.position);
-  const grid = 124 / 4096, sx = Math.round(you.position.x / (grid * 16)) * grid * 16, sz = Math.round((you.position.z - 14) / (grid * 16)) * grid * 16;
-  sun.target.position.set(sx, 0, sz); sun.position.set(sx + 42, 74, sz + 46);
+  light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, inside);
 }
 
 // ---- the crowd ----
@@ -528,7 +516,34 @@ $('bFree').onclick = () => { shut('start'); open('help'); };
 $('intro').textContent = `Every building is one of ${modules.length} modules, drawn from the code. ${data.invite || 'Wander about and ask the people who work here.'}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
-function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// ---- time of day ----
+const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
+const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
+function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); $('bLight').textContent = name === 'day' ? 'Dusk' : 'Day'; }
+function changeMood(name) {
+  if (name === light.name) return;
+  remember('light', name); $('fade').style.opacity = 1;
+  setTimeout(() => { setMood(name); $('fade').style.opacity = 0; }, 260);
+}
+function setQuality(name) { light.quality(name === 'best'); press('quality', name); }
+$('bLight').onclick = () => changeMood(light.name === 'day' ? 'dusk' : 'day');
+for (const b of document.querySelectorAll('[data-light]')) b.onclick = () => changeMood(b.dataset.light);
+for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { pace.done = true; $('slow').hidden = true; remember('quality', b.dataset.quality); setQuality(b.dataset.quality); };
+// If the first seconds are slow and nobody has chosen, draw less.
+const pace = { done: Boolean(recall('quality')), frames: 0, time: 0, skip: 45 };
+function watchPace(ms) {
+  if (pace.done || document.hidden || ms > 400) return;
+  if (pace.skip > 0) { pace.skip -= 1; return; }
+  pace.frames += 1; pace.time += ms;
+  if (pace.time < 4000) return;
+  if (pace.time / pace.frames > 30) { setQuality('faster'); $('slow').hidden = false; pace.done = true; }
+  else if (!$('start').hidden) { pace.time = pace.frames = 0; } else pace.done = true;
+}
+setMood(MOODS[new URLSearchParams(location.search).get('light')] ? new URLSearchParams(location.search).get('light') : MOODS[recall('light')] ? recall('light') : 'day');
+setQuality(recall('quality') === 'faster' ? 'faster' : 'best');
+
+function size() { light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 
 function step(dt) {
@@ -543,11 +558,11 @@ function step(dt) {
   moveCamera(dt); updateLabels(); updateWhere();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
-    camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96); sky.position.copy(camera.position);
-    sun.target.position.set(0, 0, -50); sun.position.set(42, 74, 10);
+    camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
+    light.follow(0, -50);
   }
 }
 let last = performance.now();
-renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000); last = now; step(dt); renderer.render(scene, camera); });
-window.city = { sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, render: () => renderer.render(scene, camera) };   // for the browser test
+renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
+window.city = { sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = $('start').hidden = false; $('start').querySelector('button').focus();

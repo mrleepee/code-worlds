@@ -62,7 +62,8 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #help{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:90vh;overflow:auto;padding:24px;display:grid;gap:16px;z-index:5}
 #fade{position:fixed;inset:0;background:#eaf1fb;opacity:0;pointer-events:none;transition:opacity .22s;z-index:2}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#eaf1fb;color:var(--blue);font-weight:500;z-index:9;text-align:center;padding:24px}
-@media(max-width:820px){#left{top:74px}#card{top:auto;height:52vh}#where b{font-size:17px}#tools{left:18px;gap:6px}#tools button{padding:7px 9px}#find{flex:1}#find input{width:100%}#start{background:#fffffff0}}
+.pick{margin:0 0 8px}.pick button{min-width:112px;text-align:center}.pick button[aria-pressed=true]{background:var(--blue);color:#fff}#slow{font-size:14.5px;color:var(--soft)}
+@media(max-width:820px){#bLight{display:none}#left{top:74px}#card{top:auto;height:52vh}#where b{font-size:17px}#tools{left:18px;gap:6px}#tools button{padding:7px 9px}#find{flex:1}#find input{width:100%}#start{background:#fffffff0}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"}}</script>
 </head>
@@ -76,7 +77,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bHelp">Help</button>
+  <button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bHelp">Help</button>
 </div>
 <section id="talk" class="panel" hidden aria-live="polite"></section>
 <section id="card" class="panel" hidden></section>
@@ -94,7 +95,12 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
     <dt><kbd>C</kbd></dt><dd>Show what the nearest building uses and what uses it</dd>
     <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop or start a service. You can also pull the levers around the city.</dd>
     <dt><kbd>M</kbd></dt><dd>Open the map</dd>
+    <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
   </dl>
+  <h2>Picture</h2>
+  <div class="row pick" role="group" aria-label="Time of day"><button data-light="day">Day</button><button data-light="dusk">Dusk</button></div>
+  <div class="row pick" role="group" aria-label="Picture quality"><button data-quality="best">Best picture</button><button data-quality="faster">Faster</button></div>
+  <p id="slow" hidden>The city was drawing slowly, so it changed to Faster.</p>
   <h2>Reading a building</h2>
   <dl class="keys">
     <dt><b>Size</b></dt><dd>Lines of code. Each workbench is a function or method. When there are too many to fit, the longest are shown.</dd>
