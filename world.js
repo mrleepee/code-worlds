@@ -1,0 +1,397 @@
+// Turns world.json into ground, buildings and landmarks. One building is one module.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Nav } from './nav.js';
+
+const WALL = 3.2, T = 0.22, DOOR = 2.5;
+
+const hash = (text) => { let h = 5381; for (const c of text) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0; return h; };
+
+/** Collects flat coloured faces into one geometry. */
+class Faces {
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.color = new THREE.Color(); }
+  quad(a, b, c, d, color) {
+    const at = this.p.length / 3, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    if (Math.hypot(...n) < 1e-6) n = [w[1] * v[2] - w[2] * v[1], w[2] * v[0] - w[0] * v[2], w[0] * v[1] - w[1] * v[0]];
+    const l = Math.hypot(...n) || 1;
+    this.color.set(color);
+    for (const q of [a, b, c, d]) { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.c.push(this.color.r, this.color.g, this.color.b); }
+    this.i.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  box(x0, y0, z0, x1, y1, z1, color, top = color) {
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], color);
+    this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], color);
+    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], color);
+    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], color);
+    this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], top);
+    this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], color);
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setIndex(this.i);
+    return g;
+  }
+}
+
+/** Everything above the ground floor. Lit windows mean something in the package imports this module. */
+function upperStoreys(m) {
+  const f = new Faces(), x = m.w / 2, z = m.d / 2, top = m.h, lit = m.in.length > 0 || m.exported;
+  const wall = '#fbfcff', roof = m.roof;
+  f.box(-x, WALL, -z, x, top, z, wall);
+  f.box(-x - 0.18, WALL - 0.1, -z - 0.18, x + 0.18, WALL + 0.14, z + 0.18, '#cfdcef');
+  f.box(-x - 0.28, top, -z - 0.28, x + 0.28, top + 0.22, z + 0.28, '#cfdcef');
+  const storeys = Math.floor((top - WALL - 0.5) / 2.3);
+  for (let s = 0; s < storeys; s++) {
+    const y = WALL + 0.75 + s * 2.3, across = Math.max(2, Math.round(m.w / 1.9)), deep = Math.max(1, Math.round(m.d / 2.2));
+    const pane = (k) => (lit ? ((hash(m.id + s + k) % 5) < 3 ? '#ffdf94' : '#7fa9d6') : '#39465c');
+    for (let k = 0; k < across; k++) {
+      const c = -x + (m.w * (k + 0.5)) / across;
+      f.quad([c - 0.4, y, z + 0.03], [c + 0.4, y, z + 0.03], [c + 0.4, y + 1.2, z + 0.03], [c - 0.4, y + 1.2, z + 0.03], pane(k));
+      f.quad([c + 0.4, y, -z - 0.03], [c - 0.4, y, -z - 0.03], [c - 0.4, y + 1.2, -z - 0.03], [c + 0.4, y + 1.2, -z - 0.03], pane(k + 20));
+    }
+    for (let k = 0; k < deep; k++) {
+      const c = -z + (m.d * (k + 0.5)) / deep;
+      f.quad([x + 0.03, y, c + 0.4], [x + 0.03, y, c - 0.4], [x + 0.03, y + 1.2, c - 0.4], [x + 0.03, y + 1.2, c + 0.4], pane(k + 40));
+      f.quad([-x - 0.03, y, c - 0.4], [-x - 0.03, y, c + 0.4], [-x - 0.03, y + 1.2, c + 0.4], [-x - 0.03, y + 1.2, c - 0.4], pane(k + 60));
+    }
+  }
+  const e = 0.42, y = top + 0.22, r = y + Math.min(3, m.d * 0.3), rx = (x + e) * 0.45;
+  f.quad([-x - e, y, z + e], [x + e, y, z + e], [rx, r, 0], [-rx, r, 0], roof);
+  f.quad([x + e, y, -z - e], [-x - e, y, -z - e], [-rx, r, 0], [rx, r, 0], roof);
+  f.quad([x + e, y, z + e], [x + e, y, -z - e], [rx, r, 0], [rx, r, 0], roof);
+  f.quad([-x - e, y, -z - e], [-x - e, y, z + e], [-rx, r, 0], [-rx, r, 0], roof);
+  return f.geometry();
+}
+
+function groundFloor(f, m) {
+  const x0 = m.x - m.w / 2, x1 = m.x + m.w / 2, z0 = m.z - m.d / 2, z1 = m.z + m.d / 2, wall = '#ffffff', inner = '#dfe8f5';
+  const a = m.x - DOOR / 2, b = m.x + DOOR / 2;
+  f.box(x0, 0, z0, x1, WALL, z0 + T, wall, inner);
+  f.box(x0, 0, z0, x0 + T, WALL, z1, wall, inner);
+  f.box(x1 - T, 0, z0, x1, WALL, z1, wall, inner);
+  f.box(x0, 0, z1 - T, a, WALL, z1, wall, inner);
+  f.box(b, 0, z1 - T, x1, WALL, z1, wall, inner);
+  f.box(a, 2.45, z1 - T, b, WALL, z1, wall, inner);
+  const trim = m.roof;
+  f.box(a - 0.16, 0, z1 - 0.02, a, 2.6, z1 + 0.09, trim);
+  f.box(b, 0, z1 - 0.02, b + 0.16, 2.6, z1 + 0.09, trim);
+  f.box(a - 0.16, 2.45, z1 - 0.02, b + 0.16, 2.62, z1 + 0.09, trim);
+  f.quad([x0 + T, 0.03, z1], [x1 - T, 0.03, z1], [x1 - T, 0.03, z0 + T], [x0 + T, 0.03, z0 + T], '#d9b48c');
+  f.box(x0 - 0.08, 0, z0 - 0.08, x0 + T, 0.35, z1 + 0.08, '#b9c8df');
+  f.box(x1 - T, 0, z0 - 0.08, x1 + 0.08, 0.35, z1 + 0.08, '#b9c8df');
+  return [[x0, z0, x1, z0 + T], [x0, z0, x0 + T, z1], [x1 - T, z0, x1, z1], [x0, z1 - T, a, z1], [b, z1 - T, x1, z1]];
+}
+
+/** Where the benches go: along the back wall, then the sides. */
+export function benchSpots(m) {
+  const spots = [], x0 = m.x - m.w / 2, x1 = m.x + m.w / 2, z0 = m.z - m.d / 2, z1 = m.z + m.d / 2;
+  const back = Math.floor((m.w - 0.9) / 1.5), side = Math.max(0, Math.floor((m.d - 3.2) / 1.6));
+  for (let k = 0; k < back; k++) spots.push({ x: m.x + (k - (back - 1) / 2) * 1.5, z: z0 + 0.62, r: 0 });
+  for (let k = 0; k < side; k++) for (const s of [-1, 1]) spots.push({ x: s < 0 ? x0 + 0.62 : x1 - 0.62, z: z0 + 2.1 + k * 1.6, r: s < 0 ? Math.PI / 2 : -Math.PI / 2 });
+  if (m.w > 9) for (let k = 0; k < Math.floor((m.w - 5) / 2.4); k++) spots.push({ x: m.x + (k - (Math.floor((m.w - 5) / 2.4) - 1) / 2) * 2.4, z: m.z - 0.4, r: 0 });
+  return spots;
+}
+
+/** One texture holding many signs, and the quads that show them. */
+function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg = '#ffffff', font = 34 } = {}) {
+  const canvas = document.createElement('canvas'), rows = Math.ceil(entries.length / cols);
+  canvas.width = cols * cw; canvas.height = rows * ch;
+  const g = canvas.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const p = [], uv = [], n = [], idx = [];
+  entries.forEach((e, i) => {
+    const cx = (i % cols) * cw, cy = Math.floor(i / cols) * ch, share = Math.min(1, (e.w / e.h) / (cw / ch));
+    let size = font;
+    do g.font = `500 ${size--}px Ubuntu, sans-serif`; while (g.measureText(e.text).width > cw * share - 26 && size > 12);
+    g.fillText(e.text, cx + cw / 2, cy + ch / 2 + 2);
+    const u0 = (cx + (cw * (1 - share)) / 2) / canvas.width, u1 = (cx + (cw * (1 + share)) / 2) / canvas.width, v1 = 1 - cy / canvas.height, v0 = 1 - (cy + ch) / canvas.height;
+    const at = p.length / 3, c = Math.cos(e.r ?? 0), s = Math.sin(e.r ?? 0);
+    for (const [q, y, u, v] of [[-e.w / 2, 0, u0, v0], [e.w / 2, 0, u1, v0], [e.w / 2, e.h, u1, v1], [-e.w / 2, e.h, u0, v1]]) { p.push(e.x + q * c, e.y + y, e.z - q * s); n.push(s, 0, c); uv.push(u, v); }
+    idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(idx);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.7 }));
+}
+
+export function label(text, { size = 1, color = '#0a377d', bg = '#ffffff' } = {}) {
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+  g.font = '700 44px Ubuntu, sans-serif';
+  canvas.width = g.measureText(text).width + 44; canvas.height = 68;
+  g.font = '700 44px Ubuntu, sans-serif';
+  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, canvas.width, 68, 14); g.fill();
+  g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 22, 37);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false }));
+  sprite.scale.set((canvas.width / 68) * size, size, 1);
+  return sprite;
+}
+
+export function buildWorld(scene, data, kit, colliders) {
+  const ticks = [], up = Object.fromEntries(data.levers.map((l) => [l.id, true]));
+  const marks = new Map(data.landmarks.map((l) => [l.id, l])), all = (kind) => data.landmarks.filter((l) => l.kind === kind);
+  const runs = (mark) => data.levers.every((l) => l.place !== mark.id || up[l.id]);     // nobody has stopped it
+  const nav = new Nav({ x0: -116, x1: 116, z0: data.north - 8, z1: 2 });
+  const shade = (o) => o.traverse((n) => { if (n.isMesh) { n.castShadow = n.receiveShadow = true; } });
+  const matrix = (x, y, z, r = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r), new THREE.Vector3(s, s, s));
+  const scatter = (name, matrices, shadow = true) => {
+    if (!matrices.length) return [];
+    const out = [];
+    kit.getObjectByName(name).traverse((n) => {
+      if (!n.isMesh) return;
+      const mesh = new THREE.InstancedMesh(n.geometry, n.material, matrices.length);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.castShadow = shadow; mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      scene.add(mesh); out.push(mesh);
+    });
+    return out;
+  };
+
+  // ---- ground and sea ----
+  const land = new Faces(), n = data.north - 14;
+  land.quad([-600, -0.12, 0], [600, -0.12, 0], [600, -0.12, n - 400], [-600, -0.12, n - 400], '#7cc296');
+  land.quad([-114, -0.06, 0], [114, -0.06, 0], [114, -0.06, n], [-114, -0.06, n], '#e6dcc6');
+  land.quad([-data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, n], [-data.avenue / 2, -0.02, n], '#f7ecd6');
+  for (const d of data.districts) land.quad([d.x0, -0.035, d.z0], [d.x1, -0.035, d.z0], [d.x1, -0.035, d.z1], [d.x0, -0.035, d.z1], '#d9d3c4');
+  const ground = new THREE.Mesh(land.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const waves = document.createElement('canvas'); waves.width = waves.height = 256;
+  const wg = waves.getContext('2d'), img = wg.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const a = (x / 256) * Math.PI * 2, b = (y / 256) * Math.PI * 2, i = (y * 256 + x) * 4;
+    img.data[i] = 128 + 34 * (Math.sin(3 * a + 2 * b) + 0.6 * Math.sin(7 * a - 5 * b)); img.data[i + 1] = 128 + 34 * (Math.cos(4 * b - 2 * a) + 0.6 * Math.cos(9 * b + 4 * a)); img.data[i + 2] = 235; img.data[i + 3] = 255;
+  }
+  wg.putImageData(img, 0, 0);
+  const ripple = new THREE.CanvasTexture(waves); ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.repeat.set(90, 60);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), new THREE.MeshStandardMaterial({ color: '#2f9fc0', roughness: 0.22, metalness: 0.05, normalMap: ripple, normalScale: new THREE.Vector2(0.5, 0.5) }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -1.1, 450); sea.receiveShadow = true;
+  scene.add(sea);
+  ticks.push((t) => ripple.offset.set(t * 0.012, t * 0.02));
+
+  // ---- landmarks ----
+  const landmarks = {};
+  for (const { id, model, height, x, z } of data.landmarks) {
+    const o = kit.getObjectByName(model).clone(true);
+    o.position.set(x, 0, z); shade(o); scene.add(o);
+    landmarks[id] = o;
+    for (const [a, b, c, d] of colliders[model] ?? []) nav.add([a + x, b + z, c + x, d + z], height, id);
+  }
+  nav.add([-116, -0.6, 116, 3], 0.1);                                     // keep to the quay
+  const ships = {}, hulls = {};
+  data.ships.forEach(({ name, x }, i) => {
+    const ship = kit.getObjectByName('ship').clone(true), board = label(name, { size: 1.9 });
+    ship.position.set(x, -0.4, 19); ship.rotation.y = x < 0 ? Math.PI : Math.PI; shade(ship);
+    board.position.set(x, 13.2, 14); scene.add(ship, board);
+    ships[name] = new THREE.Vector3(x, 8, 19); hulls[name] = ship;
+    ticks.push((t) => { ship.position.y = -0.4 + 0.12 * Math.sin(t * 0.9 + i); ship.rotation.z = 0.016 * Math.sin(t * 0.7 + i * 2); });
+  });
+
+  for (const mark of all('scheduler')) {
+    const hands = [];
+    for (let k = 0; k < 4; k++) {
+      const face = new THREE.Group();
+      face.position.set(mark.x, 18.1, mark.z); face.rotation.y = (k * Math.PI) / 2;
+      for (const [name, z] of [['hand_hour', 2.72], ['hand_minute', 2.78]]) { const h = kit.getObjectByName(name).clone(true); h.position.set(0, 0, z); face.add(h); hands.push([name, h]); }
+      scene.add(face);
+    }
+    ticks.push(() => { if (!runs(mark)) return; const now = new Date(), min = now.getUTCMinutes() + now.getUTCSeconds() / 60, hour = (now.getUTCHours() % 12) + min / 60; for (const [name, h] of hands) h.rotation.z = -2 * Math.PI * (name === 'hand_hour' ? hour / 12 : min / 60); });
+  }
+
+  // Job slips on the first queue's belt. Every slip on the belt is a job waiting in the queue; when the belt is full they pile up in front.
+  const [post] = all('queue'), SLOTS = 32, HEAP = 150, loop = 34 + Math.PI * 4.8, onBelt = Array(SLOTS).fill(null);
+  const paperBox = new THREE.BoxGeometry(0.62, 0.1, 0.42), white = new THREE.MeshStandardMaterial({ color: '#fffdf4', roughness: 0.7 }), none = new THREE.Matrix4().makeScale(0, 0, 0);
+  const slips = new THREE.InstancedMesh(paperBox, white, SLOTS + HEAP);
+  slips.castShadow = true; slips.frustumCulled = false; if (post) scene.add(slips);
+  let belt = 0;
+  ticks.push((t, dt) => {
+    if (!post) return;
+    if (runs(post)) belt += dt * 1.1;
+    for (let i = 0; i < SLOTS; i++) {
+      if (!onBelt[i]) { slips.setMatrixAt(i, none); continue; }
+      let s = (belt + (((i * 11) % SLOTS) * loop) / SLOTS) % loop, x, y, r;
+      if (s < 17) { x = -8.5 + s; y = -1.2; r = 0; } else if ((s -= 17) < Math.PI * 2.4) { const a = s / 2.4 - Math.PI / 2; x = 8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
+      else if ((s -= Math.PI * 2.4) < 17) { x = 8.5 - s; y = 3.6; r = Math.PI; } else { const a = (s - 17) / 2.4 + Math.PI / 2; x = -8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
+      slips.setMatrixAt(i, matrix(post.x + x, 1.02, post.z - y, r));
+    }
+    slips.instanceMatrix.needsUpdate = true;
+  });
+
+  // ---- the tables in the square, where every piece of work ends up ----
+  const TABLES = { done: ['Finished', '#0a377d'], gaps: ['Finished with gaps', '#8a5a00'], failed: ['Failed, and says so', '#b8143f'], forgotten: ['Nobody is working on it', '#b8143f'], away: ['Turned away', '#4a5670'] };
+  const heaps = {};
+  const [desk] = all('api'), hall = data.plazas.find((p) => desk && desk.z < p.z0 && desk.z > p.z1) ?? data.plazas[0];
+  if (data.traffic && hall) Object.entries(TABLES).filter(([id]) => data.traffic.tables?.[id] !== '').forEach(([id, [name, color]], i, { length }) => {
+    const text = data.traffic.tables?.[id] ?? name, x = (i - (length - 1) / 2) * 5.4, z = (hall.z0 + hall.z1) / 2 - 12, table = kit.getObjectByName('table').clone(true), sign = label(text, { size: 0.5, color: '#ffffff', bg: color });
+    table.position.set(x, 0, z); shade(table); sign.position.set(x, 2.65, z); scene.add(table, sign);
+    nav.add([x - 1.25, z - 0.65, x + 1.25, z + 0.65], 1);
+    const mesh = new THREE.InstancedMesh(paperBox, white, 160); mesh.count = 0; mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+    heaps[id] = { mesh, x, z };
+  });
+  /** Put real numbers on the belt and the tables. waiting is a list of papers, ends counts by table. */
+  function showPapers(waiting, ends) {
+    const there = new Set(waiting);
+    for (let i = 0; i < SLOTS; i++) { if (there.has(onBelt[i])) there.delete(onBelt[i]); else onBelt[i] = null; }
+    const rest = [...there];
+    for (let i = 0; i < SLOTS && rest.length; i++) if (!onBelt[i]) onBelt[i] = rest.shift();
+    if (post) for (let i = 0; i < HEAP; i++) slips.setMatrixAt(SLOTS + i, i < rest.length ? matrix(post.x - 7 + (i % 10) * 0.8, 0.17 + 0.11 * Math.floor(i / 10), post.z + 4.6, ((i * 7) % 5) * 0.09 - 0.18) : none);
+    for (const [id, { mesh, x, z }] of Object.entries(heaps)) {
+      const n = Math.min(160, ends[id]);
+      if (n === mesh.count) continue;
+      for (let i = 0; i < n; i++) mesh.setMatrixAt(i, matrix(x - 0.75 + (i % 3) * 0.75, 0.97 + 0.1 * Math.floor(i / 6), z - 0.28 + (Math.floor(i / 3) % 2) * 0.55, ((i * 5) % 7) * 0.05 - 0.15));
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ---- the records in an archive, and how they are joined ----
+  const models = new Map();
+  for (const mark of all('database').filter((l) => l.records)) {
+    const { centre, main, links } = mark.records;
+    const model = new THREE.Group(), spots = {}, kinds = [...new Set(links.flatMap(([a, , b]) => [a, b]))];
+    const outer = kinds.filter((k) => k !== centre);
+    spots[centre] = new THREE.Vector3(0, 8.6, 0);
+    outer.forEach((k, i) => { const a = (i / outer.length) * Math.PI * 2; spots[k] = new THREE.Vector3(8.6 * Math.cos(a), 5.6 + 2.6 * (i % 3) - (k === main[0] ? 0 : 0.5), 8.6 * Math.sin(a)); });
+    const tone = { ...Object.fromEntries(main.map((k) => [k, '#46c3d7'])), [centre]: '#ff2e5f' };
+    for (const k of kinds) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(k === centre ? 1 : tone[k] ? 0.75 : 0.5, 32, 20), new THREE.MeshStandardMaterial({ color: tone[k] ?? '#f2bd4e', roughness: 0.3, emissive: tone[k] ?? '#f2bd4e', emissiveIntensity: 0.25 }));
+      ball.position.copy(spots[k]); ball.castShadow = true;
+      const tag = label(k, { size: 0.72 }); tag.position.copy(spots[k]).add(new THREE.Vector3(0, k === centre ? 1.6 : 1.2, 0));
+      model.add(ball, tag);
+    }
+    for (const [a, link, b] of links) {
+      const p = spots[a], q = spots[b], self = a === b;
+      const curve = self ? new THREE.CatmullRomCurve3([p, p.clone().add(new THREE.Vector3(1.2, -1.6, 0.6)), p.clone().add(new THREE.Vector3(-0.9, -1.9, -0.7)), p]) : new THREE.LineCurve3(p, q);
+      model.add(new THREE.Mesh(new THREE.TubeGeometry(curve, self ? 30 : 1, 0.07, 8), new THREE.MeshStandardMaterial({ color: '#0a377d', roughness: 0.5 })));
+      const tag = label(link, { size: 0.36, color: '#ffffff', bg: '#0a377d' }); tag.position.copy(self ? p.clone().add(new THREE.Vector3(0, -2, 0)) : p.clone().lerp(q, 0.55)); model.add(tag);
+    }
+    model.position.set(mark.x, 0, mark.z); scene.add(model); models.set(mark.id, model);
+    ticks.push((t, dt) => { if (runs(mark)) model.rotation.y += dt * 0.06; });
+  }
+
+  // ---- one building per module ----
+  const roofs = new Map(data.districts.map((d) => [d.id, d.roof]));
+  const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), roof: roofs.get(m.district) }); });
+  const floor = new Faces(), uppers = modules.map(upperStoreys);
+  const batch = new THREE.BatchedMesh(modules.length, uppers.reduce((s, g) => s + g.attributes.position.count, 0), uppers.reduce((s, g) => s + g.index.count, 0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const benches = [], signs = [], flags = [], scaffolds = [], chimneys = [], smoky = [];
+  modules.forEach((m, i) => {
+    m.upper = batch.addInstance(batch.addGeometry(uppers[i]));
+    batch.setMatrixAt(m.upper, matrix(m.x, 0, m.z));
+    for (const box of groundFloor(floor, m)) nav.add(box, m.h, m);
+    m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
+    m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
+    const size = (fn) => fn.b - fn.a, list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
+    const spotsHere = benchSpots(m);
+    m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
+    for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
+    signs.push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62 });
+    if (m.tests) flags.push(matrix(m.x + m.w / 2 - 0.2, WALL, m.z + m.d / 2 + 0.3));
+    if (!m.doc) scaffolds.push(matrix(m.x - m.w / 2 + 1.7, 0, m.z + m.d / 2 + 0.75, 0, Math.min(1, (m.w / 2 - DOOR / 2 + 0.4) / 3.2)));
+    if (m.churn) {
+      const at = [m.x + m.w * 0.2, m.h + 1.0, m.z - m.d * 0.18];
+      chimneys.push(matrix(...at));
+      for (let k = 0; k < Math.min(7, Math.ceil(m.churn / 5)); k++) smoky.push([at, k, Math.min(1.5, 0.5 + m.churn / 30)]);
+    }
+  });
+  batch.castShadow = batch.receiveShadow = true; scene.add(batch);
+  const ground1 = new THREE.Mesh(floor.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+  ground1.castShadow = ground1.receiveShadow = true; scene.add(ground1);
+  scene.add(signBoards(signs));
+  scatter('bench', benches, false); scatter('flag', flags); scatter('scaffold', scaffolds); scatter('chimney', chimneys);
+
+  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }), Math.max(1, smoky.length));
+  smoke.frustumCulled = false; scene.add(smoke);
+  ticks.push((t) => {
+    smoky.forEach(([at, k, big], i) => { const s = (t * 0.16 + k / 7 + (i % 13) * 0.07) % 1; smoke.setMatrixAt(i, matrix(at[0] + s * 2.2, at[1] + 1.7 + s * 5, at[2] - s * 0.8, i, big * (0.35 + 1.5 * s) * (1 - s ** 4))); });
+    smoke.instanceMatrix.needsUpdate = true;
+  });
+
+  // ---- avenue: district boards, trees, lamps ----
+  const boards = [], posts = new Faces(), trees = [], lamps = [];
+  for (const d of data.districts) {
+    const s = d.side === 'west' ? -1 : 1, x = s * (data.avenue / 2 + 2.6), z = d.z0 - 0.5;
+    posts.box(x - 2.4, 2.2, z - 0.09, x + 2.4, 3.3, z + 0.09, '#0a377d');
+    for (const e of [-2.1, 2.1]) { posts.box(x + e - 0.08, 0, z - 0.07, x + e + 0.08, 2.3, z + 0.07, '#16264a'); nav.add([x + e - 0.1, z - 0.1, x + e + 0.1, z + 0.1], 2); }
+    for (const r of [0, Math.PI]) boards.push({ text: d.label, x, y: 2.25, z: z + (r ? -0.11 : 0.11), w: 4.7, h: 1.0, r });
+  }
+  const postMesh = new THREE.Mesh(posts.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true })); postMesh.castShadow = true; scene.add(postMesh);
+  scene.add(signBoards(boards, { cols: 4, cw: 512, ch: 110, font: 60 }));
+  let turn = 0;
+  for (const m of modules) {
+    if (Math.abs(m.x) - m.w / 2 > data.avenue / 2 + 3.5) continue;
+    const x = Math.sign(m.x) * (data.avenue / 2 + 0.9);
+    (turn++ % 3 === 2 ? lamps : trees).push([x, m.z]);
+  }
+  for (const s of [-1, 1]) { for (let z = -8; z > -22; z -= 6) lamps.push([s * 8, z]); }
+  for (const p of data.plazas) {
+    const mid = (p.z0 + p.z1) / 2, spots = p.z0 - p.z1 < 60 ? [[9.4, 19], [9.4, 9], [9.4, -17]] : [[26, 28], [22, -25], [38, 27], [60, 25], [30, -25], [48, -27], [70, 9], [70, -14]];
+    for (const s of [-1, 1]) for (const [x, z] of spots) trees.push([s * x, mid + z]);
+  }
+  for (let i = 0; i < 220; i++) { const s = i % 2 ? 1 : -1, r = hash(`tree${i}`); trees.push([s * (119 + (r % 90)), -4 - ((r >> 8) % Math.round(-n))]); }
+  for (const [x, z] of [...trees, ...lamps]) if (Math.abs(x) < 114) nav.add([x - 0.22, z - 0.22, x + 0.22, z + 0.22], 0.5);
+  scatter('tree', trees.map(([x, z]) => matrix(x, -0.05, z, x * 7 + z, 0.85 + (hash(`${x}${z}`) % 40) / 100)));
+  scatter('lamp', lamps.map(([x, z]) => matrix(x, 0, z)));
+
+  // ---- levers ----
+  const levers = data.levers.map((l) => {
+    const [x, z] = l.at, base = kit.getObjectByName('lever').clone(true), arm = kit.getObjectByName('lever_arm').clone(true);
+    base.position.set(x, 0, z); arm.position.set(x, 0.95, z + 0.05); arm.rotation.x = -0.5; shade(base); shade(arm);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), new THREE.MeshBasicMaterial({ color: '#46c3d7' })); lamp.position.set(x, 2.86, z - 0.5);
+    scene.add(base, arm, lamp);
+    nav.add([x - 0.75, z - 0.6, x + 0.75, z + 0.6], 2);
+    // what goes dark when it is pulled
+    const m = data.modules[l.place], ship = l.place.startsWith('ship:') ? hulls[l.place.slice(5)] : null, thing = m ? null : ship ?? landmarks[l.place];
+    const paints = [];
+    thing?.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); paints.push([o.material, o.material.color.clone(), o.material.emissiveIntensity]); } });
+    const at = m ? [m.x, m.z, m.h] : ship ? [ship.position.x, ship.position.z, 12] : [marks.get(l.place).x, marks.get(l.place).z, marks.get(l.place).height];
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 70, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#ff2e5f', transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    beam.position.set(at[0], at[2] + 35, at[1]); beam.visible = false; scene.add(beam);
+    const barrier = kit.getObjectByName('barrier').clone(true); shade(barrier); barrier.visible = false;
+    barrier.position.set(x + (x > at[0] ? -3.6 : 3.6), 0, z); if (!ship) scene.add(barrier);
+    return Object.assign(l, { position: new THREE.Vector3(x, 0, z), arm, lamp, beam, barrier, paints, module: m, swing: 0 });
+  });
+  if (levers.length) scene.add(signBoards(levers.map((l) => ({ text: l.name[0].toUpperCase() + l.name.slice(1), x: l.at[0], y: 1.98, z: l.at[1] - 0.38, w: 2.0, h: 0.52 })), { cols: 2, cw: 384, ch: 100, font: 58 }));
+  const dark = new THREE.Color('#4c5566'), lit = new THREE.Color('#ffffff');
+  function setPower(id, on) {
+    up[id] = on;
+    const l = levers.find((q) => q.id === id);
+    l.beam.visible = l.barrier.visible = !on; l.lamp.material.color.set(on ? '#46c3d7' : '#ff2e5f');
+    for (const [material, color, glow] of l.paints) { material.color.copy(color); material.emissiveIntensity = on ? glow : 0; if (!on) material.color.lerp(dark, 0.72); }
+    if (l.module) batch.setColorAt(l.module.upper, on ? lit : dark);
+    models.get(l.place)?.traverse((o) => { if (o.isMesh) o.material.emissiveIntensity = on ? 0.25 : 0; o.visible = true; });
+  }
+  ticks.push((t, dt) => { for (const l of levers) { l.swing += ((up[l.id] ? 0 : 1) - l.swing) * Math.min(1, dt * 9); l.arm.rotation.x = -0.5 + 1.25 * l.swing; } });
+
+  return {
+    nav, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, showPapers,
+    openRoof(m) { if (this.open === m) return; if (this.open) batch.setVisibleAt(this.open.upper, true); if (m) batch.setVisibleAt(m.upper, false); this.open = m; },
+  };
+}
+
+/** Curves from a module's roof to everything it uses and everything that uses it. */
+export function connections(m, byId) {
+  const group = new THREE.Group(), roof = (k) => new THREE.Vector3(k.x, k.h + 1.5, k.z), from = roof(m);
+  for (const [ids, color] of [[m.out, '#1ba7bf'], [m.in, '#ff2e5f']]) {
+    const tubes = ids.map((id) => {
+      const to = roof(byId.get(id)), mid = from.clone().lerp(to, 0.5);
+      mid.y += 5 + from.distanceTo(to) * 0.22;
+      return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 28, 0.16, 6);
+    });
+    if (tubes.length) group.add(new THREE.Mesh(mergeGeometries(tubes), new THREE.MeshBasicMaterial({ color, fog: false })));
+  }
+  return group;
+}

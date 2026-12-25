@@ -1,0 +1,9 @@
+{
+ "entrance": {"model": "harbour", "height": 6, "fixed": [0, 0], "post": [5, -9], "stop": [1.5, -12], "lever": [-5, -8], "title": "The harbour", "map": null},
+ "login": {"model": "gate", "height": 9, "fixed": [0, -27], "post": [5.6, 2.8], "stop": [1, 5], "lever": [-5.2, 4.6], "title": "The gatehouse", "map": {"text": "Gate", "size": 6, "dy": -46}},
+ "api": {"model": "desk", "height": 7.2, "plaza": "arrivals", "at": [-30, -2], "post": [0, -2.7], "stop": [0, 1.2], "counter": [3, 8.6], "lever": [9.5, 10.6], "map": {"text": "Front desk", "size": 11, "dy": 0}},
+ "queue": {"model": "sorting", "height": 6, "plaza": "arrivals", "at": [30, -2], "post": [-9, 5.2], "stop": [-5.5, 5.4], "lever": [-11.6, 10], "map": {"text": "Sorting office", "size": 11, "dy": 0}},
+ "scheduler": {"model": "clock", "height": 20, "plaza": "arrivals", "at": [13, 15], "post": [0, 5.6], "stop": [1.5, 7], "lever": [4.4, 4.6], "map": {"text": "Clock", "size": 4, "dy": 34}},
+ "database": {"model": "archive", "height": 9, "plaza": "square", "at": [0, 2.19], "post": [5, 6], "stop": [0.5, 7], "lever": [-9, 21.4], "map": {"text": "Archive", "size": 18, "dy": 0}},
+ "service": {"model": "records", "height": 8.4, "plaza": "square", "at": [44, 2.19], "post": [0, -2.4], "stop": [0, 1.4], "lever": [-6, 10.6], "map": {"text": "Records office", "size": 11, "dy": 0}}
+}

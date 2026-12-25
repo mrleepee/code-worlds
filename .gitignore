@@ -1,0 +1,12 @@
+# Cities built from code: each holds a full copy of the source it was drawn from
+data/
+
+# Only the example is shared. A project folder describes somebody's code, so new ones stay local
+projects/*
+!projects/code_worlds/
+
+*.blend
+*.blend1
+__pycache__/
+.ruff_cache/
+.DS_Store
