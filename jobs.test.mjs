@@ -61,3 +61,11 @@ test('long descriptions stop at the end of a sentence, and long lists say how mu
   assert.equal(some(['a', 'b', 'c', 'd'], 2), 'a, b and 2 more');
   assert.equal(some(['a', 'b', 'c'], 3), 'a, b and c');
 });
+test('someone who leads a borough of landmarks alone is only asked what can be answered', () => {
+  const data = structuredClone(world);
+  data.boroughs.push({ id: 'vault', name: 'Vault', of: 'Neo4j', about: 'Records.', districts: [], uses: [] });
+  data.cast.push({ id: 'archive', name: 'Archivist', of: 'Neo4j', borough: 'vault', leads: true, serves: [], talk: [], with: [] });
+  const all = new Jobs(data), ref = { kind: 'cast', id: 'archive' };
+  assert.deepEqual(all.questions(ref), [JOB, WHO]);
+  for (const q of all.questions(ref)) assert.ok(all.ask(ref, q).text);
+});

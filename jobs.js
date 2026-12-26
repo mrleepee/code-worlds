@@ -63,7 +63,7 @@ export class Jobs {
     if (ref.kind === 'module' || ref.kind === 'fn') return [JOB, HOW, WHO, WITHOUT];
     if (ref.kind === 'run') return [JOB, WHO];
     const p = this.person(ref), said = p.talk.map((t) => t.q);
-    return [JOB, ...said.filter((q) => q !== JOB), ...(p.leads && said.length ? [PLACE] : []), ...(p.leads && !said.length ? [HOW] : []), WHO];
+    return [JOB, ...said.filter((q) => q !== JOB), ...(p.leads && said.length ? [PLACE] : []), ...(p.leads && !said.length && this.boroughs.get(p.borough).districts.length ? [HOW] : []), WHO];
   }
 
   ask(ref, q) {

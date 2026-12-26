@@ -15,6 +15,7 @@ reach nothing outside are only counted.
 import argparse
 import ast
 import atexit
+import builtins
 import contextvars
 import json
 import os
@@ -90,10 +91,6 @@ class Marked(SourceFileLoader):
     def get_code(self, fullname):                     # straight from the source: never read or leave a .pyc
         module = os.path.abspath(self.path)[len(self.recorder.package):]
         return compile(Mark(module).visit(ast.parse(self.get_data(self.path), self.path)), self.path, "exec", dont_inherit=True)
-
-    def exec_module(self, module):
-        module._enter_, module._leave_ = self.recorder.enter, self.recorder.leave
-        super().exec_module(module)
 
 
 class Recorder:
@@ -234,6 +231,7 @@ class Recorder:
 
     def start(self):
         self.hook_libraries()
+        builtins._enter_, builtins._leave_ = self.enter, self.leave    # found from every module, the one run as __main__ included
         os.register_at_fork(after_in_child=self.forked)
         atexit.register(self.flush)
         sys.meta_path.insert(0, self)
