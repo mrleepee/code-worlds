@@ -31,6 +31,19 @@ export class Nav {
     }
   }
 
+  /** Someone who stands here for good: routes go round them, unless that would shut a way through. */
+  stand(x, z, radius = 0.95) {
+    const cells = [];
+    for (let r = Math.floor((z - radius - this.z0) / CELL); r <= (z + radius - this.z0) / CELL; r++) for (let c = Math.floor((x - radius - this.x0) / CELL); c <= (x + radius - this.x0) / CELL; c++) {
+      const i = r * this.w + c, p = this.centre(i);
+      if (c >= 0 && r >= 0 && c < this.w && r < this.h && !this.blocked[i] && Math.hypot(p.x - x, p.z - z) < radius) cells.push(i);
+    }
+    const west = this.open(x - 2, z), others = [this.open(x + 2, z), this.open(x, z - 2), this.open(x, z + 2)].map((i) => this.centre(i)), from = this.centre(west);
+    const before = others.map((p) => Boolean(this.path(from, p)));
+    for (const i of cells) this.blocked[i] = 1;
+    if (others.some((p, k) => before[k] && !this.path(from, p))) for (const i of cells) this.blocked[i] = 0;
+  }
+
   cell(x, z) {
     const c = Math.min(this.w - 1, Math.max(0, Math.floor((x - this.x0) / CELL))), r = Math.min(this.h - 1, Math.max(0, Math.floor((z - this.z0) / CELL)));
     return r * this.w + c;
@@ -104,6 +117,7 @@ export class Nav {
     const cells = [];
     for (let i = goal; i >= 0; i = came[i]) cells.push(i);
     const points = cells.reverse().map((i) => this.centre(i));
+    if (start === this.cell(from.x, from.z)) points[0] = { x: from.x, z: from.z };      // set off from here, not from the middle of the square
     const straight = [points[0]];
     for (let i = 0; i < points.length - 1;) {
       let j = Math.min(points.length - 1, i + 60);

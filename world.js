@@ -1,6 +1,7 @@
 // Turns world.json into ground, buildings and landmarks. One building is one module.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { float, glaze, pave } from './light.js';
 import { Nav } from './nav.js';
 
 const WALL = 3.2, T = 0.22, DOOR = 2.5;
@@ -9,15 +10,16 @@ const hash = (text) => { let h = 5381; for (const c of text) h = ((h << 5) + h +
 
 /** Collects flat coloured faces into one geometry. */
 class Faces {
-  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.color = new THREE.Color(); }
-  quad(a, b, c, d, color) {
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.g = []; this.color = new THREE.Color(); }
+  /** glow is how much the face shines after dark, glass how much it is a window. */
+  quad(a, b, c, d, color, glow = 0, glass = 0) {
     const at = this.p.length / 3, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     if (Math.hypot(...n) < 1e-6) n = [w[1] * v[2] - w[2] * v[1], w[2] * v[0] - w[0] * v[2], w[0] * v[1] - w[1] * v[0]];
     const l = Math.hypot(...n) || 1;
     this.color.set(color);
-    for (const q of [a, b, c, d]) { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.c.push(this.color.r, this.color.g, this.color.b); }
+    for (const q of [a, b, c, d]) { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.c.push(this.color.r, this.color.g, this.color.b); this.g.push(glow, glass); }
     this.i.push(at, at + 1, at + 2, at, at + 2, at + 3);
   }
   box(x0, y0, z0, x1, y1, z1, color, top = color) {
@@ -33,43 +35,79 @@ class Faces {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('glow', new THREE.Float32BufferAttribute(this.g, 2));
     g.setIndex(this.i);
     return g;
   }
 }
 
+/** One colour on its way to another. */
+const mix = (from, to, k) => new THREE.Color(from).lerp(new THREE.Color(to), k);
+
+/** Roofs differ by borough. Each fits on top of the walls, whose half sizes are x and z. Chimneys stand on them at the height given in STACK. */
+const STACK = { hip: 1, gable: 1, flat: 0.2, saw: 0.35 };
+const ROOF = {
+  hip(f, x, z, y, r, color) {
+    const rx = x * 0.45;
+    f.quad([-x, y, z], [x, y, z], [rx, r, 0], [-rx, r, 0], color);
+    f.quad([x, y, -z], [-x, y, -z], [-rx, r, 0], [rx, r, 0], color);
+    f.quad([x, y, z], [x, y, -z], [rx, r, 0], [rx, r, 0], color);
+    f.quad([-x, y, -z], [-x, y, z], [-rx, r, 0], [-rx, r, 0], color);
+  },
+  gable(f, x, z, y, r, color, wall) {
+    f.quad([-x, y, z], [x, y, z], [x, r, 0], [-x, r, 0], color);
+    f.quad([x, y, -z], [-x, y, -z], [-x, r, 0], [x, r, 0], color);
+    for (const s of [-1, 1]) { const e = s * (x - 0.3); f.quad([e, y, s * z], [e, y, -s * z], [e, r - 0.1, 0], [e, r - 0.1, 0], wall); f.quad([s * x, y, -s * z], [s * x, y, s * z], [s * x, r, 0], [s * x, r, 0], color); }
+  },
+  flat(f, x, z, y, r, color) {
+    const h = 0.75, t = 0.32;
+    f.quad([-x, y + 0.02, z], [x, y + 0.02, z], [x, y + 0.02, -z], [-x, y + 0.02, -z], mix(color, '#ffffff', 0.55));
+    f.box(-x, y, z - t, x, y + h, z, color); f.box(-x, y, -z, x, y + h, -z + t, color);
+    f.box(-x, y, -z + t, -x + t, y + h, z - t, color); f.box(x - t, y, -z + t, x, y + h, z - t, color);
+  },
+  saw(f, x, z, y, r, color, wall, pane) {
+    const n = Math.max(2, Math.round(x / 1.7)), w = (2 * x) / n, h = Math.min(1.7, w * 0.6);
+    for (let i = 0; i < n; i++) {
+      const a = -x + i * w, b = a + w;
+      f.quad([a, y, z], [b, y, z], [b, y + h, z], [b, y + h, z], color);
+      f.quad([a, y, z], [b, y + h, z], [b, y + h, -z], [a, y, -z], color);
+      f.quad([b, y, -z], [a, y, -z], [b, y + h, -z], [b, y + h, -z], color);
+      f.quad([b, y, z], [b, y, -z], [b, y + h, -z], [b, y + h, z], ...pane);
+    }
+  },
+};
+
+const inUse = (m) => m.in.length > 0 || Boolean(m.exported);
+
 /** Everything above the ground floor. Lit windows mean something in the package imports this module. */
 function upperStoreys(m) {
-  const f = new Faces(), x = m.w / 2, z = m.d / 2, top = m.h, lit = m.in.length > 0 || m.exported;
-  const wall = '#fbfcff', roof = m.roof;
+  const f = new Faces(), x = m.w / 2, z = m.d / 2, top = m.h, lit = inUse(m);
+  const { wall, roof } = m;
   f.box(-x, WALL, -z, x, top, z, wall);
   f.box(-x - 0.18, WALL - 0.1, -z - 0.18, x + 0.18, WALL + 0.14, z + 0.18, '#cfdcef');
   f.box(-x - 0.28, top, -z - 0.28, x + 0.28, top + 0.22, z + 0.28, '#cfdcef');
   const storeys = Math.floor((top - WALL - 0.5) / 2.3);
   for (let s = 0; s < storeys; s++) {
     const y = WALL + 0.75 + s * 2.3, across = Math.max(2, Math.round(m.w / 1.9)), deep = Math.max(1, Math.round(m.d / 2.2));
-    const pane = (k) => (lit ? ((hash(m.id + s + k) % 5) < 3 ? '#ffdf94' : '#7fa9d6') : '#39465c');
+    const pane = (k) => (lit ? ((hash(m.id + s + k) % 5) < 3 ? ['#ffdf94', 1.1 + (hash(m.id + k + s) % 9) / 9, 0.35] : ['#7fa9d6', 0, 1]) : ['#39465c', 0, 1]);
     for (let k = 0; k < across; k++) {
       const c = -x + (m.w * (k + 0.5)) / across;
-      f.quad([c - 0.4, y, z + 0.03], [c + 0.4, y, z + 0.03], [c + 0.4, y + 1.2, z + 0.03], [c - 0.4, y + 1.2, z + 0.03], pane(k));
-      f.quad([c + 0.4, y, -z - 0.03], [c - 0.4, y, -z - 0.03], [c - 0.4, y + 1.2, -z - 0.03], [c + 0.4, y + 1.2, -z - 0.03], pane(k + 20));
+      f.quad([c - 0.4, y, z + 0.03], [c + 0.4, y, z + 0.03], [c + 0.4, y + 1.2, z + 0.03], [c - 0.4, y + 1.2, z + 0.03], ...pane(k));
+      f.quad([c + 0.4, y, -z - 0.03], [c - 0.4, y, -z - 0.03], [c - 0.4, y + 1.2, -z - 0.03], [c + 0.4, y + 1.2, -z - 0.03], ...pane(k + 20));
     }
     for (let k = 0; k < deep; k++) {
       const c = -z + (m.d * (k + 0.5)) / deep;
-      f.quad([x + 0.03, y, c + 0.4], [x + 0.03, y, c - 0.4], [x + 0.03, y + 1.2, c - 0.4], [x + 0.03, y + 1.2, c + 0.4], pane(k + 40));
-      f.quad([-x - 0.03, y, c - 0.4], [-x - 0.03, y, c + 0.4], [-x - 0.03, y + 1.2, c + 0.4], [-x - 0.03, y + 1.2, c - 0.4], pane(k + 60));
+      f.quad([x + 0.03, y, c + 0.4], [x + 0.03, y, c - 0.4], [x + 0.03, y + 1.2, c - 0.4], [x + 0.03, y + 1.2, c + 0.4], ...pane(k + 40));
+      f.quad([-x - 0.03, y, c - 0.4], [-x - 0.03, y, c + 0.4], [-x - 0.03, y + 1.2, c + 0.4], [-x - 0.03, y + 1.2, c - 0.4], ...pane(k + 60));
     }
   }
-  const e = 0.42, y = top + 0.22, r = y + Math.min(3, m.d * 0.3), rx = (x + e) * 0.45;
-  f.quad([-x - e, y, z + e], [x + e, y, z + e], [rx, r, 0], [-rx, r, 0], roof);
-  f.quad([x + e, y, -z - e], [-x - e, y, -z - e], [-rx, r, 0], [rx, r, 0], roof);
-  f.quad([x + e, y, z + e], [x + e, y, -z - e], [rx, r, 0], [rx, r, 0], roof);
-  f.quad([-x - e, y, -z - e], [-x - e, y, z + e], [-rx, r, 0], [-rx, r, 0], roof);
+  const e = 0.42, y = top + 0.22;
+  ROOF[m.shape](f, x + e, z + e, y, y + Math.min(3, m.d * 0.3), roof, wall, lit ? ['#ffdf94', 0.8, 0.5] : ['#39465c', 0, 1]);
   return f.geometry();
 }
 
 function groundFloor(f, m) {
-  const x0 = m.x - m.w / 2, x1 = m.x + m.w / 2, z0 = m.z - m.d / 2, z1 = m.z + m.d / 2, wall = '#ffffff', inner = '#dfe8f5';
+  const x0 = m.x - m.w / 2, x1 = m.x + m.w / 2, z0 = m.z - m.d / 2, z1 = m.z + m.d / 2, { wall } = m, inner = '#dfe8f5', lamp = inUse(m) ? 1 : 0;
   const a = m.x - DOOR / 2, b = m.x + DOOR / 2;
   f.box(x0, 0, z0, x1, WALL, z0 + T, wall, inner);
   f.box(x0, 0, z0, x0 + T, WALL, z1, wall, inner);
@@ -81,7 +119,12 @@ function groundFloor(f, m) {
   f.box(a - 0.16, 0, z1 - 0.02, a, 2.6, z1 + 0.09, trim);
   f.box(b, 0, z1 - 0.02, b + 0.16, 2.6, z1 + 0.09, trim);
   f.box(a - 0.16, 2.45, z1 - 0.02, b + 0.16, 2.62, z1 + 0.09, trim);
-  f.quad([x0 + T, 0.03, z1], [x1 - T, 0.03, z1], [x1 - T, 0.03, z0 + T], [x0 + T, 0.03, z0 + T], '#d9b48c');
+  f.quad([x0 + T, 0.03, z1], [x1 - T, 0.03, z1], [x1 - T, 0.03, z0 + T], [x0 + T, 0.03, z0 + T], '#d9b48c', 0.35 * lamp);
+  // lamplight on the inside walls, so an open door shows a lit room
+  const e = 0.012, wl = x0 + T + e, wr = x1 - T - e, back = z0 + T + e, front = z1 - T;
+  f.quad([wl, 0.03, back], [wr, 0.03, back], [wr, WALL, back], [wl, WALL, back], '#f6e3bd', 0.75 * lamp);
+  f.quad([wl, 0.03, front], [wl, 0.03, back], [wl, WALL, back], [wl, WALL, front], '#f3e2c4', 0.55 * lamp);
+  f.quad([wr, 0.03, back], [wr, 0.03, front], [wr, WALL, front], [wr, WALL, back], '#f3e2c4', 0.55 * lamp);
   f.box(x0 - 0.08, 0, z0 - 0.08, x0 + T, 0.35, z1 + 0.08, '#b9c8df');
   f.box(x1 - T, 0, z0 - 0.08, x1 + 0.08, 0.35, z1 + 0.08, '#b9c8df');
   return [[x0, z0, x1, z0 + T], [x0, z0, x0 + T, z1], [x1 - T, z0, x1, z1], [x0, z1 - T, a, z1], [b, z1 - T, x1, z1]];
@@ -97,7 +140,10 @@ export function benchSpots(m) {
   return spots;
 }
 
-/** One texture holding many signs, and the quads that show them. */
+/** Signs and labels, which have to stay readable after dark. */
+const shining = { signs: [], labels: [] };
+
+/** One texture holding many signs, and the quads that show them. A sign can have its own colour, and a second line in sub. */
 function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg = '#ffffff', font = 34 } = {}) {
   const canvas = document.createElement('canvas'), rows = Math.ceil(entries.length / cols);
   canvas.width = cols * cw; canvas.height = rows * ch;
@@ -107,9 +153,9 @@ function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg =
   const p = [], uv = [], n = [], idx = [];
   entries.forEach((e, i) => {
     const cx = (i % cols) * cw, cy = Math.floor(i / cols) * ch, share = Math.min(1, (e.w / e.h) / (cw / ch));
-    let size = font;
-    do g.font = `500 ${size--}px Ubuntu, sans-serif`; while (g.measureText(e.text).width > cw * share - 26 && size > 12);
-    g.fillText(e.text, cx + cw / 2, cy + ch / 2 + 2);
+    if (e.bg) { g.fillStyle = e.bg; g.fillRect(cx, cy, cw, ch); g.fillStyle = fg; }
+    const write = (text, size, weight, y) => { do g.font = `${weight} ${size--}px Ubuntu, sans-serif`; while (g.measureText(text).width > cw * share - 26 && size > 12); g.fillText(text, cx + cw / 2, cy + y); };
+    if (e.sub) { write(e.text, font, 700, ch * 0.36); write(e.sub, font * 0.62, 500, ch * 0.74); } else write(e.text, font, 500, ch / 2 + 2);
     const u0 = (cx + (cw * (1 - share)) / 2) / canvas.width, u1 = (cx + (cw * (1 + share)) / 2) / canvas.width, v1 = 1 - cy / canvas.height, v0 = 1 - (cy + ch) / canvas.height;
     const at = p.length / 3, c = Math.cos(e.r ?? 0), s = Math.sin(e.r ?? 0);
     for (const [q, y, u, v] of [[-e.w / 2, 0, u0, v0], [e.w / 2, 0, u1, v0], [e.w / 2, e.h, u1, v1], [-e.w / 2, e.h, u0, v1]]) { p.push(e.x + q * c, e.y + y, e.z - q * s); n.push(s, 0, c); uv.push(u, v); }
@@ -122,7 +168,9 @@ function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg =
   geometry.setIndex(idx);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.7 }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.7, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0 }));
+  shining.signs.push(mesh.material);
+  return mesh;
 }
 
 export function label(text, { size = 1, color = '#0a377d', bg = '#ffffff' } = {}) {
@@ -134,7 +182,9 @@ export function label(text, { size = 1, color = '#0a377d', bg = '#ffffff' } = {}
   g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 22, 37);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, depthWrite: false }));
+  sprite.layers.set(1);                                          // the camera sees layer 1, reflections do not
+  shining.labels.push(sprite.material);
   sprite.scale.set((canvas.width / 68) * size, size, 1);
   return sprite;
 }
@@ -165,8 +215,13 @@ export function buildWorld(scene, data, kit, colliders) {
   land.quad([-600, -0.12, 0], [600, -0.12, 0], [600, -0.12, n - 400], [-600, -0.12, n - 400], '#7cc296');
   land.quad([-114, -0.06, 0], [114, -0.06, 0], [114, -0.06, n], [-114, -0.06, n], '#e6dcc6');
   land.quad([-data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, n], [-data.avenue / 2, -0.02, n], '#f7ecd6');
-  for (const d of data.districts) land.quad([d.x0, -0.035, d.z0], [d.x1, -0.035, d.z0], [d.x1, -0.035, d.z1], [d.x0, -0.035, d.z1], '#d9d3c4');
-  const ground = new THREE.Mesh(land.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  for (const b of data.boroughs) for (const [x0, z0, x1, z1] of b.areas) {
+    const tint = mix('#e0d8c6', b.color, 0.16), edge = mix('#e0d8c6', b.color, 0.75), k = 0.5;
+    land.quad([x0, -0.048, z1], [x1, -0.048, z1], [x1, -0.048, z0], [x0, -0.048, z0], tint);
+    for (const [a, c, e, g] of [[x0, z0, x1, z0 + k], [x0, z1 - k, x1, z1], [x0, z0, x0 + k, z1], [x1 - k, z0, x1, z1]]) land.quad([a, -0.028, g], [e, -0.028, g], [e, -0.028, c], [a, -0.028, c], edge);
+  }
+  for (const d of data.districts) land.quad([d.x0, -0.037, d.z0], [d.x1, -0.037, d.z0], [d.x1, -0.037, d.z1], [d.x0, -0.037, d.z1], mix('#d9d3c4', d.color, 0.24));
+  const ground = new THREE.Mesh(land.geometry(), pave(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { avenue: data.avenue, north: n }));
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -177,11 +232,10 @@ export function buildWorld(scene, data, kit, colliders) {
     img.data[i] = 128 + 34 * (Math.sin(3 * a + 2 * b) + 0.6 * Math.sin(7 * a - 5 * b)); img.data[i + 1] = 128 + 34 * (Math.cos(4 * b - 2 * a) + 0.6 * Math.cos(9 * b + 4 * a)); img.data[i + 2] = 235; img.data[i + 3] = 255;
   }
   wg.putImageData(img, 0, 0);
-  const ripple = new THREE.CanvasTexture(waves); ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.repeat.set(90, 60);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), new THREE.MeshStandardMaterial({ color: '#2f9fc0', roughness: 0.22, metalness: 0.05, normalMap: ripple, normalScale: new THREE.Vector2(0.5, 0.5) }));
+  const ripple = new THREE.CanvasTexture(waves); ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.anisotropy = 8;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), float(new THREE.MeshStandardMaterial({ color: '#17698a', roughness: 0.14 }), ripple));
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, -1.1, 450); sea.receiveShadow = true;
   scene.add(sea);
-  ticks.push((t) => ripple.offset.set(t * 0.012, t * 0.02));
 
   // ---- landmarks ----
   const landmarks = {};
@@ -283,10 +337,11 @@ export function buildWorld(scene, data, kit, colliders) {
   }
 
   // ---- one building per module ----
-  const roofs = new Map(data.districts.map((d) => [d.id, d.roof]));
-  const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), roof: roofs.get(m.district) }); });
+  const styles = new Map(data.districts.map((d) => [d.id, { borough: d.borough, roof: d.color, wall: d.wall, shape: d.shape }]));
+  const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), ...styles.get(m.district) }); });
+  const unlit = Array.from({ length: Math.max(1, data.levers.length) }, () => new THREE.Vector4());   // plots of stopped buildings
   const floor = new Faces(), uppers = modules.map(upperStoreys);
-  const batch = new THREE.BatchedMesh(modules.length, uppers.reduce((s, g) => s + g.attributes.position.count, 0), uppers.reduce((s, g) => s + g.index.count, 0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const batch = new THREE.BatchedMesh(modules.length, uppers.reduce((s, g) => s + g.attributes.position.count, 0), uppers.reduce((s, g) => s + g.index.count, 0), glaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
   const benches = [], signs = [], flags = [], scaffolds = [], chimneys = [], smoky = [];
   modules.forEach((m, i) => {
     m.upper = batch.addInstance(batch.addGeometry(uppers[i]));
@@ -298,17 +353,17 @@ export function buildWorld(scene, data, kit, colliders) {
     const spotsHere = benchSpots(m);
     m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
     for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
-    signs.push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62 });
+    signs.push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62, bg: m.roof });
     if (m.tests) flags.push(matrix(m.x + m.w / 2 - 0.2, WALL, m.z + m.d / 2 + 0.3));
     if (!m.doc) scaffolds.push(matrix(m.x - m.w / 2 + 1.7, 0, m.z + m.d / 2 + 0.75, 0, Math.min(1, (m.w / 2 - DOOR / 2 + 0.4) / 3.2)));
     if (m.churn) {
-      const at = [m.x + m.w * 0.2, m.h + 1.0, m.z - m.d * 0.18];
+      const at = [m.x + m.w * 0.2, m.h + STACK[m.shape], m.z - m.d * 0.18];
       chimneys.push(matrix(...at));
       for (let k = 0; k < Math.min(7, Math.ceil(m.churn / 5)); k++) smoky.push([at, k, Math.min(1.5, 0.5 + m.churn / 30)]);
     }
   });
   batch.castShadow = batch.receiveShadow = true; scene.add(batch);
-  const ground1 = new THREE.Mesh(floor.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+  const ground1 = new THREE.Mesh(floor.geometry(), glaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), unlit));
   ground1.castShadow = ground1.receiveShadow = true; scene.add(ground1);
   scene.add(signBoards(signs));
   scatter('bench', benches, false); scatter('flag', flags); scatter('scaffold', scaffolds); scatter('chimney', chimneys);
@@ -324,12 +379,24 @@ export function buildWorld(scene, data, kit, colliders) {
   const boards = [], posts = new Faces(), trees = [], lamps = [];
   for (const d of data.districts) {
     const s = d.side === 'west' ? -1 : 1, x = s * (data.avenue / 2 + 2.6), z = d.z0 - 0.5;
-    posts.box(x - 2.4, 2.2, z - 0.09, x + 2.4, 3.3, z + 0.09, '#0a377d');
+    posts.box(x - 2.4, 2.2, z - 0.09, x + 2.4, 3.3, z + 0.09, d.color);
     for (const e of [-2.1, 2.1]) { posts.box(x + e - 0.08, 0, z - 0.07, x + e + 0.08, 2.3, z + 0.07, '#16264a'); nav.add([x + e - 0.1, z - 0.1, x + e + 0.1, z + 0.1], 2); }
-    for (const r of [0, Math.PI]) boards.push({ text: d.label, x, y: 2.25, z: z + (r ? -0.11 : 0.11), w: 4.7, h: 1.0, r });
+    for (const r of [0, Math.PI]) boards.push({ text: d.label, x, y: 2.25, z: z + (r ? -0.11 : 0.11), w: 4.7, h: 1.0, r, bg: d.color });
   }
+  // The name of each borough hangs over its side of the avenue where it begins.
+  const gantries = [];
+  for (const b of data.boroughs) for (const [s, at] of b.signs) {
+    const foot = s * (data.avenue / 2 + 0.7), z = at - 0.4, mid = s * 3.75;
+    posts.box(foot - 0.16, 0, z - 0.16, foot + 0.16, 7.75, z + 0.16, '#16264a');
+    posts.box(Math.min(foot, s * 0.4), 7.55, z - 0.12, Math.max(foot, s * 0.4), 7.75, z + 0.12, '#16264a');
+    posts.box(mid - 3.2, 5.75, z - 0.08, mid + 3.2, 7.55, z + 0.08, b.color);
+    nav.add([foot - 0.2, z - 0.2, foot + 0.2, z + 0.2], 2);
+    for (const r of [0, Math.PI]) gantries.push({ text: b.name, sub: b.of, x: mid, y: 5.8, z: z + (r ? -0.1 : 0.1), w: 6.3, h: 1.7, r, bg: b.color });
+  }
+  const wardAt = (x, z) => data.boroughs.find((b) => b.areas.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1));
   const postMesh = new THREE.Mesh(posts.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true })); postMesh.castShadow = true; scene.add(postMesh);
   scene.add(signBoards(boards, { cols: 4, cw: 512, ch: 110, font: 60 }));
+  if (gantries.length) scene.add(signBoards(gantries, { cols: 2, cw: 890, ch: 240, font: 104 }));
   let turn = 0;
   for (const m of modules) {
     if (Math.abs(m.x) - m.w / 2 > data.avenue / 2 + 3.5) continue;
@@ -345,6 +412,19 @@ export function buildWorld(scene, data, kit, colliders) {
   for (const [x, z] of [...trees, ...lamps]) if (Math.abs(x) < 114) nav.add([x - 0.22, z - 0.22, x + 0.22, z + 0.22], 0.5);
   scatter('tree', trees.map(([x, z]) => matrix(x, -0.05, z, x * 7 + z, 0.85 + (hash(`${x}${z}`) % 40) / 100)));
   scatter('lamp', lamps.map(([x, z]) => matrix(x, 0, z)));
+  const cloth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 1.5, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.9 }), lamps.length);     // banners in the borough's colour
+  lamps.forEach(([x, z], i) => { cloth.setMatrixAt(i, matrix(x + Math.sign(x) * 0.5, 2.85, z)); cloth.setColorAt(i, new THREE.Color(wardAt(x + Math.sign(x), z)?.color ?? '#0a377d')); });
+  cloth.castShadow = true; cloth.computeBoundingSphere(); scene.add(cloth);
+
+  // ---- pools of light under the lamps and in front of the doors that are lit ----
+  const spot = document.createElement('canvas'); spot.width = spot.height = 128;
+  const sg = spot.getContext('2d'), fade = sg.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 1], [0.25, 0.62], [0.55, 0.2], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`);
+  sg.fillStyle = fade; sg.fillRect(0, 0, 128, 128);
+  const doors = modules.filter(inUse), pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spot), color: '#ff9f45', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), lamps.length + doors.length);
+  lamps.forEach(([x, z], i) => pools.setMatrixAt(i, matrix(x, 0.012, z, 0, 11)));
+  doors.forEach((m, i) => pools.setMatrixAt(lamps.length + i, matrix(m.x, 0.02, m.door.z - 0.2, 0, 4.6)));
+  pools.frustumCulled = false; pools.visible = false; scene.add(pools);
 
   // ---- levers ----
   const levers = data.levers.map((l) => {
@@ -365,19 +445,35 @@ export function buildWorld(scene, data, kit, colliders) {
     return Object.assign(l, { position: new THREE.Vector3(x, 0, z), arm, lamp, beam, barrier, paints, module: m, swing: 0 });
   });
   if (levers.length) scene.add(signBoards(levers.map((l) => ({ text: l.name[0].toUpperCase() + l.name.slice(1), x: l.at[0], y: 1.98, z: l.at[1] - 0.38, w: 2.0, h: 0.52 })), { cols: 2, cw: 384, ch: 100, font: 58 }));
+  // Whatever shines in the models shines harder after dark, unless its service is stopped.
+  const shiny = new Map(); let night = 0;
+  kit.traverse((o) => { if (o.isMesh && o.material.emissiveIntensity > 0 && o.material.emissive.getHex()) shiny.set(o.material, o.material.emissiveIntensity); });
+  const glowing = (base) => base * (0.55 + 2.2 * night);
+  function setNight(k) {
+    night = k; pools.visible = k > 0; pools.material.color.set('#ff9f45').multiplyScalar(0.55 * k);
+    for (const [material, base] of shiny) material.emissiveIntensity = glowing(base);
+    for (const l of levers) for (const [material, , base] of l.paints) material.emissiveIntensity = up[l.id] ? glowing(base) : 0;
+    for (const m of shining.signs) m.emissiveIntensity = 0.5 * k;
+    for (const m of shining.labels) m.color.setScalar(1 - 0.22 * k);
+  }
   const dark = new THREE.Color('#4c5566'), lit = new THREE.Color('#ffffff');
   function setPower(id, on) {
     up[id] = on;
     const l = levers.find((q) => q.id === id);
     l.beam.visible = l.barrier.visible = !on; l.lamp.material.color.set(on ? '#46c3d7' : '#ff2e5f');
-    for (const [material, color, glow] of l.paints) { material.color.copy(color); material.emissiveIntensity = on ? glow : 0; if (!on) material.color.lerp(dark, 0.72); }
-    if (l.module) batch.setColorAt(l.module.upper, on ? lit : dark);
+    for (const [material, color, glow] of l.paints) { material.color.copy(color); material.emissiveIntensity = on ? glowing(glow) : 0; if (!on) material.color.lerp(dark, 0.72); }
+    if (l.module) {
+      const m = l.module, door = doors.indexOf(m), plot = unlit[levers.indexOf(l)];
+      batch.setColorAt(m.upper, on ? lit : dark);
+      if (on) plot.set(0, 0, 0, 0); else plot.set(m.x - m.w / 2, m.z - m.d / 2, m.x + m.w / 2, m.z + m.d / 2);
+      if (door >= 0) { pools.setMatrixAt(lamps.length + door, matrix(m.x, 0.02, m.door.z - 0.2, 0, on ? 4.6 : 0)); pools.instanceMatrix.needsUpdate = true; }
+    }
     models.get(l.place)?.traverse((o) => { if (o.isMesh) o.material.emissiveIntensity = on ? 0.25 : 0; o.visible = true; });
   }
   ticks.push((t, dt) => { for (const l of levers) { l.swing += ((up[l.id] ? 0 : 1) - l.swing) * Math.min(1, dt * 9); l.arm.rotation.x = -0.5 + 1.25 * l.swing; } });
 
   return {
-    nav, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, showPapers,
+    nav, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, setNight, lamps, surfaces: { ground, sea, flat: [pools] }, showPapers, wardAt,
     openRoof(m) { if (this.open === m) return; if (this.open) batch.setVisibleAt(this.open.upper, true); if (m) batch.setVisibleAt(m.upper, false); this.open = m; },
   };
 }

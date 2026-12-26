@@ -36,6 +36,12 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #talk .who{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}#talk .who b{color:var(--coral-ink);font-size:17px}#talk .who span{color:var(--soft);font-size:14.5px}
 #talk h2{font-size:21px;margin-top:2px}#talk p{margin:6px 0 14px;font-size:17px;max-width:64ch}
 #talk .options{display:flex;flex-wrap:wrap;gap:8px}
+#talk.wide{width:min(900px,calc(100vw - 32px))}#talk.wide p{max-width:88ch}#talk.wide .options{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 18px;background:#fff;border-top:1px solid #dbe5f3}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 22px;margin-bottom:14px}.groups h3{font-size:15.5px;margin-bottom:5px}
+.mate{display:flex;gap:4px;margin-bottom:4px}.mate button{padding:6px 10px;min-height:36px;font-weight:400;font-size:14.5px;line-height:1.35;color:var(--soft);overflow-wrap:anywhere;min-width:0}.mate button:first-child{flex:1}.mate b{color:var(--blue);font-size:15.5px;font-weight:500}.mate small{display:block;font-size:14px;color:var(--ink)}.mate .proof{flex:none;color:var(--blue)}
+.groups button.more{font-size:14.5px;min-height:36px;padding:5px 10px}#talk .groups p.more{font-size:14.5px;margin:2px 10px;color:var(--soft)}
+@media(max-width:820px){#talk{padding:14px 16px 16px}#talk.wide .options{position:static;margin:0;padding:12px 0 0}#talk .options button{padding:6px 11px;font-size:15px}}
+.ward{display:flex;gap:8px;align-items:center;font-size:14.5px;margin-top:4px}.ward i{width:14px;height:14px;border-radius:4px;flex:none}
 #card{right:18px;top:76px;bottom:24px;width:min(390px,calc(100vw - 36px));padding:20px;overflow:auto;display:flex;flex-direction:column;gap:14px}
 #card h2{font-size:22px;overflow-wrap:anywhere}#card .path{font:14px "Ubuntu Mono",monospace;color:var(--soft);overflow-wrap:anywhere}
 #card dl{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0}#card dl div{background:var(--tint);border-radius:8px;padding:8px 12px}#card dt{font-size:13.5px;color:var(--soft)}#card dd{margin:0;font-weight:700;color:var(--blue);font-size:19px;font-variant-numeric:tabular-nums}
@@ -62,7 +68,27 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #help{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:90vh;overflow:auto;padding:24px;display:grid;gap:16px;z-index:5}
 #fade{position:fixed;inset:0;background:#eaf1fb;opacity:0;pointer-events:none;transition:opacity .22s;z-index:2}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#eaf1fb;color:var(--blue);font-weight:500;z-index:9;text-align:center;padding:24px}
-@media(max-width:820px){#left{top:74px}#card{top:auto;height:52vh}#where b{font-size:17px}#tools{left:18px;gap:6px}#tools button{padding:7px 9px}#find{flex:1}#find input{width:100%}#start{background:#fffffff0}}
+.pick{margin:0 0 8px}.pick button{min-width:112px;text-align:center}.pick button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{background:var(--blue);color:#fff}#slow{font-size:14.5px;color:var(--soft)}
+@media(max-width:820px){#bLight{display:none}#left{top:74px}#card{top:auto;height:52vh}#where b{font-size:17px}#tools{left:18px;gap:6px}#tools button{padding:7px 9px}#find{flex:1}#find input{width:100%}#start{background:#fffffff0}}
+#replay{left:18px;right:18px;bottom:16px;margin:0 auto;max-width:1180px;padding:14px 20px 12px;display:grid;gap:9px;z-index:1}
+#replay header{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;justify-content:space-between}#replay h2{font-size:21px}#replay header span{font-size:14.5px;color:var(--soft)}
+.told{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px 28px;min-height:4.5em}#rNow{font-weight:500;color:var(--blue)}#rStage{font-size:14.5px;color:var(--soft)}
+#chart{position:static;padding:8px;width:min(430px,calc(100vw - 36px))}#chart canvas{display:block;width:100%}
+
+.track{position:relative;height:42px}#rStops i{position:absolute;top:0;height:27px;border-left:2px solid #fff;background:#c9d9f0;border-radius:4px;overflow:hidden;font-style:normal;min-width:4px}
+#rStops i.on{background:var(--blue);color:#fff}#rStops i.worst{box-shadow:inset 0 -5px var(--coral)}#rStops span{display:block;padding:3px 7px;font-size:13.5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--blue)}#rStops i.on span{color:#fff}
+#rTime{position:absolute;left:-8px;width:calc(100% + 16px);top:0;height:42px;margin:0;appearance:none;background:none;cursor:pointer}
+#rTime::-webkit-slider-thumb{appearance:none;width:16px;height:42px;border:0;border-radius:0;background:linear-gradient(var(--coral),var(--coral)) center/3px 100% no-repeat,radial-gradient(circle at 50% 34px,var(--coral) 7px,#0000 7.5px)}
+#rTime::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:7px;background:var(--coral)}
+#replay .row{align-items:center}#rPlay{min-width:92px;text-align:center}#rClock{color:var(--blue);font-weight:500;font-variant-numeric:tabular-nums;flex:1;min-width:9.5em}
+#replay select{font:inherit;min-height:40px;border:0;border-radius:8px;background:var(--tint);color:var(--blue);padding:0 8px}button[aria-pressed=true]{background:var(--blue);color:#fff}
+#rAbout{font-size:13.5px;color:var(--soft)}
+#parcel{right:18px;top:74px;width:min(390px,calc(100vw - 36px));overflow:auto;padding:16px 18px;display:grid;gap:12px;align-content:start}
+#parcel header{display:flex;justify-content:space-between;align-items:center;gap:10px}#parcel h2{font-size:21px}#parcel h3{font-size:15.5px;margin-bottom:4px}#pSum{font-size:14.5px}#pGroups{display:grid;gap:13px}
+.item{padding:7px 0 8px;border-top:1px solid #dce6f5;font-size:14.5px;line-height:1.4}.item .top{display:flex;gap:10px;justify-content:space-between}.item b{font-weight:500;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.item em{font-style:normal;font-size:13px;font-weight:500;color:var(--teal-ink);flex:none}.item dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin:3px 0 0}.item dt{color:var(--soft)}.item dd{margin:0;overflow-wrap:anywhere}.item .fresh{font-weight:500;color:var(--teal-ink)}
+.state{font-weight:500}.state s{color:var(--soft);font-weight:400;margin-right:4px}.state.good{color:#17694a}.state.bad{color:var(--coral-ink)}.state.doubt{color:#7a5200}.item pre{white-space:pre-wrap;font:13px/1.45 "Ubuntu Mono",monospace;max-height:220px;overflow:auto;margin:6px 0 0}.item summary{cursor:pointer;color:var(--blue);font-weight:500}.rest{font-size:14px;color:var(--soft)}
+@media(max-width:820px){#replay{left:8px;right:8px;bottom:8px;padding:10px 12px;gap:7px}#rSay{font-size:14.5px;min-height:0;max-height:7.6em;overflow:auto}#rStops span,#rAbout{display:none}#replay .row{gap:6px}#replay button,#replay select{padding:7px 10px}.told{grid-template-columns:1fr}#chart{display:none}#rClock{position:absolute;right:14px;top:14px;flex:none;min-width:0;font-size:14px}#rCount,#rClock span+span{display:none}#replay h2{font-size:19px;padding-right:60px}#replay .row{gap:5px}#replay button,#replay select{padding:6px 8px;font-size:14.5px;min-height:40px}#rPlay{min-width:74px}#parcel{top:70px;left:8px;right:8px;width:auto}body.replaying #where{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"}}</script>
 </head>
@@ -73,11 +99,22 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 <div id="prompt" hidden></div>
 <div id="left"><div id="where" class="panel" role="status" hidden><b></b><span></span></div>
 <div id="route" class="panel" hidden><div><span id="stage"></span><span id="count"></span></div><b id="stop"></b><div class="bar"><i></i></div></div>
+<div id="chart" class="panel" hidden><canvas width="860" height="380" role="img" aria-label="Map of the calls under way"></canvas></div>
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bHelp">Help</button>
+  <button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
 </div>
+<section id="parcel" class="panel" aria-label="The parcel" hidden><header><h2>In the parcel</h2><button id="pAll">Show everything</button></header><p id="pSum"></p><div id="pGroups"></div></section>
+<section id="replay" class="panel" aria-label="Replay of a real run" hidden>
+  <header><h2 id="rTitle"></h2><span id="rCount"></span></header>
+  <div class="told"><p id="rSay"></p><div><p id="rNow"></p><p id="rStage"></p></div></div>
+  <div class="track"><div id="rStops" aria-hidden="true"></div><input id="rTime" type="range" min="0" step="0.01" value="0" aria-label="Time in the run"></div>
+  <div class="row"><button id="rBack">Back</button><button id="rPlay" class="go">Pause</button><button id="rNext">Next stop</button><button id="rSlowest">Slowest stop</button>
+    <select id="rSpeed" aria-label="Speed"><option value="2">2 times slower</option><option value="5" selected>5 times slower</option><option value="20">20 times slower</option></select>
+    <span id="rClock"><span></span><span></span></span><button id="rParcel" aria-pressed="true">Parcel</button><button id="rCode">Code</button><button id="rLeave">Leave</button></div>
+  <p id="rAbout"></p>
+</section>
 <section id="talk" class="panel" hidden aria-live="polite"></section>
 <section id="card" class="panel" hidden></section>
 <section id="levers" class="panel" hidden><header><h2>Stop a service</h2><button data-close="levers">Close</button></header>
@@ -90,13 +127,20 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
   <dl class="keys">
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold <b>Shift</b> to run. You can also click where you want to go.</dd>
     <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
-    <dt><kbd>E</kbd></dt><dd>Talk to someone or read what is on a bench</dd>
+    <dt><kbd>E</kbd></dt><dd>Talk to whoever is nearest. Ask what they are responsible for and who they work with, and pick a colleague to be taken there.</dd>
     <dt><kbd>C</kbd></dt><dd>Show what the nearest building uses and what uses it</dd>
     <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop or start a service. You can also pull the levers around the city.</dd>
     <dt><kbd>M</kbd></dt><dd>Open the map</dd>
+    <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
+    <dt id="soundKey" hidden><kbd>V</kbd></dt><dd id="soundHelp" hidden>Turn the voices off or on</dd>
   </dl>
+  <h2>Picture</h2>
+  <div class="row pick" role="group" aria-label="Time of day"><button data-light="day">Day</button><button data-light="dusk">Dusk</button></div>
+  <div class="row pick" role="group" aria-label="Picture quality"><button data-quality="best">Best picture</button><button data-quality="faster">Faster</button></div>
+  <p id="slow" hidden>The city was drawing slowly, so it changed to Faster.</p>
   <h2>Reading a building</h2>
   <dl class="keys">
+    <dt><b>Colour, roof</b></dt><dd>The borough, which is a main part of the system or a technology. Its name hangs over the avenue.</dd>
     <dt><b>Size</b></dt><dd>Lines of code. Each workbench is a function or method. When there are too many to fit, the longest are shown.</dd>
     <dt><b>Smoke</b></dt><dd>Changed in the last 90 days. More smoke means more changes.</dd>
     <dt><b>Blue flag</b></dt><dd>At least one test imports it</dd>
