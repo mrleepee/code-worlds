@@ -13,6 +13,19 @@ Press N, or the Dusk button, for evening light with lit windows and wet streets.
 Help has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
 The page changes to it by itself if the first few seconds are slow. The light is all in `light.js`.
 
+Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks
+without them, then pick a colleague and you are taken there. `jobs.js` puts the answers together from the code: descriptions, imports,
+and which function calls which. A call that can't be read from the code for certain is left out, so a missing caller doesn't prove there is none.
+
+People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
+`data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
+the landmark keepers and borough leads, every building's keeper, and what up to six functions in each building are responsible for. Anything else is only shown.
+Run it again after `extract.py`: it records what has changed. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, or the Mute button, turns the voices off.
+
+Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
+The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
+To rebuild them, run `blender/human.py`, then `blender/people.py`; each file starts with its command.
+
 ## Adding a codebase
 
 Make a folder anywhere with a `city.json`, then run `extract.py` on it. Three lines are enough for a city with
@@ -27,13 +40,26 @@ Everything else adds to that. `extract.py` stops and lists what is wrong if a li
 | `repo`, `root`, `tests` | The repository (absolute, `~` or relative to the project folder), and the package and tests inside it |
 | `package` | The name the code imports itself by. Defaults to the root folder's name. `""` if it imports from the root directly |
 | `language` | `python` (the default) or `rust` |
-| `labels`, `split`, `roofs` | District names, how to divide a big package by `words` in file names or by `folders`, roof colours |
+| `labels`, `split` | District names, and how to divide a big package by `words` in file names or by `folders` |
+| `districts` | Districts you choose yourself: `id`, `label` and `files`, each a path or a `folder/`. These are taken out before `split` |
+| `boroughs` | The main parts or technologies, each made of districts and landmarks. One for each package if left out. See below |
+| `sounds` | How a name is said when it isn't said as written: `{"nginx": "engine X"}`. Only the recorded voices use it |
 | `bands` | Districts and squares from south to north. Worked out from size if left out |
-| `landmarks` | The services: `id`, `kind`, `of`, and optionally `keeper`, `talk`, `at`, `in`, `title`, `map`, `records`, `service` with `file` |
+| `landmarks` | The services: `id`, `kind`, `of`, and optionally `keeper`, `talk`, `with`, `uses`, `at`, `in`, `title`, `map`, `records`, `service` with `file` |
 | `ships` | Up to four services outside the system |
-| `people` | Characters who stand at a module |
-| `traffic` | What the simulation needs to know: who plays which role, what each step needs, what happens when it's missing |
+| `people` | Characters who stand at a module, with `talk` and `with` |
+| `traffic` | What the simulation needs to know: who plays which role, what each step needs, what happens when it's missing. `crew` gives the `worker` and `visitor` their `name`, `of`, `talk` and `with` |
 | `guards` | Text that must stay absent from the code, or from one file (`in`), for what is written here to be true |
+
+A borough has an `id`, a `name`, what it is made `of`, a line `about` it, a `color`, a `wall` colour, a `roof` (`hip`, `gable`, `flat` or `saw`),
+and lists of `districts` and `landmarks`. `uses` names the libraries it stands for, and `extract.py` checks that they are imported there.
+Its leader is the keeper of the landmark named in `heart`, or someone described in `lead`. Every district belongs to one borough, and those
+on the same side of the avenue must be next to each other.
+
+`with` lists the people someone works with: `[[who, why, code], ...]`. `who` is a character, a module or a borough, and `code` may be `null`.
+In a landmark, `uses` names the libraries its keeper looks after, so modules that import them are listed as colleagues.
+
+`jobs.json` (optional) says what a module is responsible for when it has no description of its own: `{"module.py": ["Keeping ...", "module.py::function"]}`.
 
 Kinds of landmark: `entrance`, `login`, `api`, `queue`, `scheduler`, `database`, `service`. Their models and usual places are
 in `kinds.json`. Two of the same kind need different `at` values, measured from the middle of their square.
@@ -47,6 +73,21 @@ References to code are `file::function`, `file::Type::method` or `file#some text
 In `traffic`, `roles` can name `front`, `login`, `store`, `queue`, `workers` and `clock`. Leave out what the system doesn't have.
 Set `queueInMemory` when the queue is part of the program and is lost with it. An empty name in `tables` leaves that table out.
 `where` notes the source of each number in `rules`. The page doesn't read it.
+
+## Replaying a real run
+
+A Python program can be recorded once and played back in its city: what ran when, whom it called, and how its records changed.
+
+1. Record it. `record_python.py` marks the program's own functions as they are imported and writes down each call that took a millisecond or more, and each call to a web service, Neo4j, Redis, Bedrock or a file:
+
+       python record_python.py --package PATH --out data/<project>/recording -- MODULE ARGS...
+
+   The recording holds what was sent and stored, so use made-up input. `data/` is never committed.
+2. Beside it, save `about.json` (`began` as a Unix time, `commit`, `on` as a date) and `records.jsonl`, one line per look at the records: `{"at", "kind": "records", "main": {...}, "around": [{"how", "props"}]}`.
+3. In the project folder, write `recording.json`. It gives a name and a place for everything called, and says which fields to show in the parcel.
+4. In `stories.json`, add `"recording": true` to the story and give each stop `seen`, the functions that mark its start (`module.py::Class.method`). Use `"tour": true` for a stop the recording can't show.
+
+`extract.py` then checks the story against the recording. It stops if a stop names code that didn't run, leaves out or invents a call to an outside service, or gives the wrong progress. If the recording isn't on this machine, it says so and leaves the replay out.
 
 ## Rust
 
@@ -70,4 +111,5 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 
 ## Tests
 
-    node --test sim.test.mjs
+    node --test
+    python3 -m unittest replay_test speak_test

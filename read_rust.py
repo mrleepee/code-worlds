@@ -1,4 +1,4 @@
-"""Read a Rust crate or a workspace of crates: its files, what is in them, and which uses which.
+"""Read a Rust crate or a workspace of crates: its files, what is in them, which uses which and who calls on whom.
 
 Needs a parser, so run extract.py with it:
 
@@ -110,6 +110,19 @@ def use_tree(node, base: list[str]):
             yield [*base, *parts], parts[-1]
 
 
+def held(node) -> list[str] | None:
+    """The type a value holds, seen through references and wrappers such as Arc<...> and Option<...>."""
+    while node is not None:
+        if node.type in ("reference_type", "pointer_type"):
+            node = node.child_by_field_name("type")
+        elif node.type == "generic_type" and steps_of(node)[-1:] and steps_of(node)[-1] in ("Arc", "Rc", "Box", "Option", "Result", "Mutex", "RwLock", "Cow"):
+            inside = node.child_by_field_name("type_arguments").named_children
+            node = next((n for n in inside if n.type != "lifetime"), None)
+        else:
+            return steps_of(node) or None
+    return None
+
+
 class File:
     """One source file, read once."""
 
@@ -119,7 +132,7 @@ class File:
         self.broken = root.has_error
         self.functions, self.defines, self.children = [], set(), set()
         self.uses, self.passes_on, self.paths, self.test_paths = [], [], [], []
-        self.tested = False
+        self.tested, self.bodies, self.holds = False, [], {}  # holds: (type, field) -> the type of that field
         docs = []
         for node in root.children:
             if node.type not in ("line_comment", "block_comment") or (line := doc_line(node, inner=True)) is None:
@@ -142,10 +155,24 @@ class File:
             place = {"a": min([node, *attributes], key=lambda n: n.start_point.row).start_point.row + 1, "b": node.end_point.row + 1, "d": first_paragraph(docs)[:260]}
             if node.type in TYPES:
                 self.functions.append({"n": field(node, "name"), "k": "class", "w": TYPES[node.type], **place})
+                self.bodies.append(None)
+                fields = node.child_by_field_name("body")
+                for part in fields.named_children if fields else []:
+                    if part.type == "field_declaration" and (kind := held(part.child_by_field_name("type"))):
+                        self.holds[field(node, "name"), field(part, "name")] = kind
+                    if part.type == "enum_variant" and (inside := part.child_by_field_name("body")) and len(inside.named_children) == 1 and (kind := held(inside.named_children[0])):
+                        self.holds[field(node, "name"), field(part, "name")] = kind
                 if node.type == "trait_item":
                     self.items(node.child_by_field_name("body"), field(node, "name"))
             elif node.type == "function_item":
-                self.functions.append({"n": field(node, "name"), "k": "method" if owner else "function", "o": owner, **place})
+                about = {"n": field(node, "name"), "k": "method" if owner else "function", "o": owner, **place}
+                given = [field(p, "pattern").removeprefix("mut ") for p in node.child_by_field_name("parameters").named_children if p.type == "parameter"]
+                if given:
+                    about["p"] = given
+                if back := " ".join(field(node, "return_type").split()):
+                    about["r"] = back if len(back) <= 70 else back[:67] + "..."
+                self.functions.append(about)
+                self.bodies.append(node)
             elif node.type == "impl_item" and (inside := node.child_by_field_name("body")):
                 self.items(inside, (steps_of(node.child_by_field_name("type")) or [field(node, "type")])[-1])
             elif node.type == "mod_item":
@@ -264,6 +291,109 @@ class Workspace:
                     return behind
         return key
 
+    def place(self, path: list[str], key: str, owner: str) -> tuple[str, str, str] | None:
+        """(file, owner, name) of the function or type of ours that a path names, seen from inside a file."""
+        file = self.files[key]
+        if path[0] == "Self" and owner:
+            return self.method(key, owner, path[1]) if len(path) == 2 else (key, "", owner) if len(path) == 1 else None
+        home = key if path[0] in file.defines else self.find(path, file)
+        if not home:
+            return None
+        while len(path) == 1 and home != key and path[0] not in self.files[home].defines:
+            return None
+        for owner, name in ((path[-2], path[-1]) if len(path) > 1 else ("", ""), ("", self.original(path, file))):
+            if name and (owner, name) in self.where[home]:
+                return home, owner, name
+        return self.method(home, path[-2], path[-1]) if len(path) > 1 else None
+
+    @staticmethod
+    def original(path: list[str], file: File) -> str:
+        """The name a thing was given where it is defined, if this file calls it something else."""
+        return next((source[-1] for source, local in file.uses if len(path) == 1 and local == path[0] and source), path[-1])
+
+    def method(self, key: str, owner: str, name: str) -> tuple[str, str, str] | None:
+        """A method may be written in another file of the crate than its type."""
+        if (owner, name) in self.where[key]:
+            return key, owner, name
+        found = [k for k, f in self.files.items() if f.crate == self.files[key].crate and (owner, name) in self.where[k]]
+        return (found[0], owner, name) if len(found) == 1 else None
+
+    def value(self, node, key: str, owner: str, scope: dict):
+        """The type of a value, as (file, name), where that is one of ours and can be known for certain."""
+        while node.type in ("reference_expression", "try_expression", "await_expression", "parenthesized_expression") and node.named_children:
+            node = node.named_children[-1] if node.type == "reference_expression" else node.named_children[0]
+        if node.type == "self":
+            return (key, owner) if owner else None
+        if node.type == "identifier":
+            return scope.get(text(node))
+        if node.type == "field_expression":
+            on = self.value(node.child_by_field_name("value"), key, owner, scope)
+            kind = on and self.files[on[0]].holds.get((on[1], field(node, "field")))
+            return self.type_at(kind, on[0], on[1]) if kind else None
+        if node.type == "struct_expression":
+            return self.type_at(steps_of(node.child_by_field_name("name")), key, owner)
+        if node.type == "call_expression" and (called := self.called(node, key, owner, scope)):
+            entry = self.files[called[0]].bodies[self.where[called[0]][called[1:]]]
+            back = held(entry.child_by_field_name("return_type")) if entry else None
+            return self.type_at(back, called[0], called[1]) if back else None
+        return None
+
+    def type_at(self, path, key: str, owner: str):
+        found = self.place(path, key, owner) if path else None
+        return (found[0], found[2]) if found and not found[1] else None
+
+    def called(self, node, key: str, owner: str, scope: dict):
+        on = node.child_by_field_name("function")
+        if on.type == "generic_function":
+            on = on.child_by_field_name("function")
+        if on.type == "field_expression":
+            kind = self.value(on.child_by_field_name("value"), key, owner, scope)
+            return self.method(*kind, field(on, "field")) if kind else None
+        path = steps_of(on)
+        return None if not path or len(path) == 1 and path[0] in scope else self.place(path, key, owner)
+
+    def calls(self, key: str, index: int) -> list:
+        """The functions and types one function calls on, in the order it first does, as [file, position]."""
+        file, found = self.files[key], []
+        node, owner = file.bodies[index], file.functions[index].get("o", "")
+        scope = {}
+        for given in node.child_by_field_name("parameters").named_children:
+            if given.type == "parameter":
+                scope[field(given, "pattern").removeprefix("mut ")] = self.type_at(held(given.child_by_field_name("type")), key, owner)
+
+        def visit(part):
+            for child in part.named_children:
+                visit(child)
+            on = None
+            if part.type == "let_declaration" and part.child_by_field_name("pattern").type == "identifier":
+                told, value = part.child_by_field_name("type"), part.child_by_field_name("value")
+                scope[field(part, "pattern")] = self.type_at(held(told), key, owner) if told else self.value(value, key, owner, scope) if value else None
+            elif part.type == "tuple_struct_pattern" and [c.type for c in part.named_children[1:]] == ["identifier"]:  # Kind::This(name) => ...
+                steps = steps_of(part.child_by_field_name("type"))
+                kind = self.type_at(steps[:-1], key, owner)
+                inside = kind and self.files[kind[0]].holds.get((kind[1], steps[-1]))
+                scope[text(part.named_children[1])] = self.type_at(inside, *kind) if inside else None
+            elif part.type == "call_expression":
+                on = self.called(part, key, owner, scope)
+            elif part.type == "struct_expression":
+                kind = self.type_at(steps_of(part.child_by_field_name("name")), key, owner)
+                on = kind and (kind[0], "", kind[1])
+            elif part.type in SCOPED and part.parent.type in ("arguments", "token_tree") and len(steps_of(part)) > 1:
+                on = self.place(steps_of(part), key, owner)  # handed over by name
+            if on:
+                at = [on[0], self.where[on[0]][on[1:]]]
+                if at not in found and at != [key, index]:
+                    found.append(at)
+
+        if body := node.child_by_field_name("body"):
+            visit(body)
+        return found
+
+    def outside(self, file: File) -> list[str]:
+        """Crates from elsewhere that a file uses."""
+        needs = self.crates[file.crate]["needs"] - set(self.crates)
+        return sorted({path[0] for path in file.paths if len(path) > 1 and path[0] in needs})
+
     def reached(self, paths: list, file: File) -> set[str]:
         return {found for path in paths if (found := self.find(path, file))}
 
@@ -275,8 +405,17 @@ def read(root: Path, tests: Path | None, package: str) -> dict:
         raise SystemExit(f"no crate with a src folder under {root}")
     shown = {key: file for key, file in space.files.items() if not file.only_declares}
     modules = {key: {"source": f.source, "lines": f.lines, "name": f.name, "doc": f.doc, "fns": f.functions, "in": [], "tests": int(f.tested)} for key, f in shown.items()}
+    space.where = {key: {(f.get("o", ""), f["n"]): i for i, f in reversed(list(enumerate(file.functions)))} for key, file in space.files.items()}
     for key, file in shown.items():
-        modules[key]["out"] = sorted((space.reached(file.paths, file) & set(shown)) - {key})
+        for index, function in enumerate(file.functions):
+            if file.bodies[index] and (uses := [at for at in space.calls(key, index) if at[0] in shown]):
+                function["uses"] = uses
+        modules[key].update(uses=[], libs=space.outside(file), took={})
+        for path in file.paths:
+            if (target := space.find(path, file)) in shown and target != key and path[-1] not in modules[key]["took"].setdefault(target, []):
+                modules[key]["took"][target].append(path[-1])
+        called = {at[0] for function in file.functions for at in function.get("uses", [])}  # a method can be reached without naming its file
+        modules[key]["out"] = sorted((space.reached(file.paths, file) & set(shown) | called) - {key})
         for target in modules[key]["out"]:
             modules[target]["in"].append(key)
     for file in space.files.values():  # what a lib.rs passes on is meant for other people

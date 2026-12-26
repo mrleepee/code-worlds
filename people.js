@@ -1,40 +1,49 @@
-// Everyone in the city shares one skeleton. A role picks the costume, colours pick the person.
+// Everyone in the city shares one skeleton. A role picks the costume; body, skin, hair and eyes make the person.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-const SKIN = ['#f1c7a5', '#d99b75', '#a9714c', '#7a4d33', '#e8b48f'];
-const HAIR = ['#2b211c', '#5b3a24', '#8d8f96', '#a8552e', '#16171c'];
-const COAT = ['#2f5fae', '#2b8aa0', '#5a6fb0', '#3d4f78', '#7d8fb3', '#23697d'];
-export const ROLES = {
-  you: { parts: ['you__kit', 'short__hair'], coat: '#f3f6fc', trousers: '#2f5fae', skin: '#d99b75', hair: '#2b211c' },
-  courier: { parts: ['courier__kit', 'short__hair'], coat: '#0a377d', trousers: '#26324a', skin: '#a9714c', hair: '#16171c' },
-  harbour: { parts: ['harbour__kit'], coat: '#1d4d6b', trousers: '#16264a', skin: '#e8b48f' },
-  gate: { parts: ['gate__kit'], coat: '#0a377d', trousers: '#26324a', skin: '#7a4d33' },
-  desk: { parts: ['desk__kit', 'bun__hair'], coat: '#46c3d7', trousers: '#26324a', skin: '#f1c7a5', hair: '#a8552e' },
-  sorting: { parts: ['sorting__kit', 'short__hair'], coat: '#f3f6fc', trousers: '#0a377d', skin: '#d99b75', hair: '#8d8f96' },
-  clock: { parts: ['clock__kit', 'short__hair'], coat: '#3d4f78', trousers: '#111827', skin: '#f1c7a5', hair: '#8d8f96' },
-  records: { parts: ['glasses__kit', 'bun__hair'], coat: '#5a6fb0', trousers: '#26324a', skin: '#7a4d33', hair: '#16171c' },
-  archive: { parts: ['robe__kit', 'glasses__kit', 'bun__hair'], coat: '#0a377d', trousers: '#0a377d', skin: '#e8b48f', hair: '#8d8f96' },
-  foreman: { parts: ['foreman__kit'], coat: '#2f5fae', trousers: '#26324a', skin: '#a9714c' },
-};
-/** A worker of a workshop, always the same one for the same name. */
-export function workerLook(name) {
-  let h = 7;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const pick = (list, salt) => list[Math.floor(h / salt) % list.length];
-  return { parts: [h % 2 ? 'bun__hair' : 'short__hair', ...(h % 5 === 0 ? ['glasses__kit'] : [])], coat: pick(COAT, 3), trousers: '#26324a', skin: pick(SKIN, 11), hair: pick(HAIR, 29) };
-}
+import { EXPRESSIONS, clothMaterial, eyeMaterial, eyeball, eyesOf, growHair, hairMaterial, lashMaterial, mould, mouthMaterial, recipe, skinMaterial, spectacles } from './faces.js';
 
 const SPEED = { Walk: 1.7, Run: 4.1, Carry: 1.7, CarryRun: 3.8 };   // metres per second the clip was drawn for
 
-export class People {
-  constructor(gltf) { this.gltf = gltf; this.materials = new Map(); this.all = new Set(); }
+const KITS = ['clock__kit', 'courier__kit', 'desk__kit', 'foreman__kit', 'gate__kit', 'harbour__kit', 'paper__kit', 'robe__kit', 'sorting__kit', 'you__kit'];
+const BODY = ['head', 'hands', 'coat', 'trousers', 'shoes'], FAR = { count: 230, width: 0.012, steps: 5 }, NEAR = { count: 7500, width: 0.0013, steps: 10 };
+const groupOf = (o) => ['face', ...BODY, ...KITS].find((g) => o.name === g || o.name.startsWith(g + '_') || o.parent?.name === g);
 
-  _material(source, color) {
-    const key = source.name + color;
-    if (!this.materials.has(key)) { const m = source.clone(); m.color.set(color); this.materials.set(key, m); }
-    return this.materials.get(key);
+export class People {
+  constructor(gltf) {
+    this.gltf = gltf; this.materials = new Map(); this.shapes = new Map(); this.all = new Set(); this.ball = eyeball(12);
+    this.face = {}; const spare = [];
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.userData.group = groupOf(o); if (o.userData.group === 'face') { this.face[o.material.name] = o; spare.push(o); } } });
+    for (const o of spare) o.removeFromParent();                       // the full face is only built for someone you talk to
+    gltf.scene.traverse((o) => { if (o.isMesh) o.userData.shape = BODY.includes(o.userData.group) ? o.userData.group : o.name; });
+    this.moulds = new Map(); gltf.scene.traverse((o) => { if (o.isMesh && o.morphTargetDictionary) this.moulds.set(o.userData.shape, o); });
   }
+
+  _once(store, key, make) { if (!store.has(key)) store.set(key, make()); return store.get(key); }
+
+  _material(source, color) { return this._once(this.materials, source.name + color, () => { const m = source.clone(); m.color.set(color); return m; }); }
+
+  /** Everything about a look that takes time to make, kept while it is likely to be needed again. */
+  shape(look) {
+    const key = JSON.stringify(look), had = this.shapes.get(key);
+    if (had) { this.shapes.delete(key); this.shapes.set(key, had); return had; }
+    const parts = recipe(look.body), sex = { female: look.body.female ?? 0, old: look.body.old ?? 0 }, set = { key, parts, meshes: new Map() };
+    set.skin = skinMaterial({ ...look, hair: look.tint, ...sex });
+    set.hairs = hairMaterial(look.tint); set.eye = this._once(this.materials, 'eye' + look.iris, () => eyeMaterial(look.iris));
+    set.head = mould(this.moulds.get('head'), parts); set.meshes.set('head', set.head);
+    set.seed = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 7);
+    set.hair = growHair(set.head, { hair: look.hair, hat: look.hat, seed: set.seed }, FAR);
+    set.eyes = eyesOf(mould(this.face.eye, parts));
+    if (look.glasses) set.glasses = spectacles(set.eyes, set.head);
+    this.shapes.set(key, set);
+    if (this.shapes.size > 70) for (const [k, old] of this.shapes) {
+      if ([...this.all].some((p) => p.set === old)) continue;
+      for (const g of [...old.meshes.values(), old.hair, old.glasses]) g?.dispose(); old.skin.dispose(); old.hairs.dispose(); this.shapes.delete(k); break;
+    }
+    return set;
+  }
+  mesh(set, name) { return this._once(set.meshes, name, () => mould(this.moulds.get(name), set.parts)); }
 
   make(look, scene) {
     const person = new Person(SkeletonUtils.clone(this.gltf.scene), this);
@@ -45,14 +54,27 @@ export class People {
   }
 }
 
+// How the mouth stands for each kind of sound. speak.py says which letter is which.
+const SOUNDS = { '-': {}, m: { pucker: 0.08 }, f: { open: 0.03, stretch: 0.2 }, a: { open: 0.42, stretch: 0.1 }, o: { open: 0.28, pucker: 0.4 }, u: { open: 0.1, pucker: 0.6 }, i: { open: 0.1, stretch: 0.5 }, e: { open: 0.16, stretch: 0.2 } };
+const turned = new THREE.Vector3(), AHEAD = new THREE.Vector3(0, 0, 1);
 class Person {
   constructor(root, people) {
     this.root = root; this.people = people;
     this.mixer = new THREE.AnimationMixer(root);
     this.actions = Object.fromEntries(people.gltf.animations.map((c) => [c.name, this.mixer.clipAction(c)]));
     this.clip = null; this.heading = 0; this.path = null; this.speed = 0;
-    root.scale.setScalar(1.04);
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.userData.first = o.material; } });
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.userData.group !== 'hands'; o.receiveShadow = true; o.frustumCulled = false; o.userData.first = o.material;
+      if (o.userData.group === 'head') this.headMesh = o;
+    });
+    // Eyes and hair hang from the head bone, but are placed as if the figure stood at rest.
+    const { skeleton } = this.headMesh, at = skeleton.bones.findIndex((b) => b.name.startsWith('head'));
+    this.neck = skeleton.bones[at]; this.skull = new THREE.Group(); this.skull.matrixAutoUpdate = false; this.skull.matrix.copy(skeleton.boneInverses[at]);
+    this.neck.add(this.skull);
+    this.eyes = [0, 1].map(() => new THREE.Mesh(people.ball)); this.hair = new THREE.Mesh(); this.hair.frustumCulled = false;
+    this.glasses = new THREE.Mesh(undefined, this.people._once(people.materials, 'wire', () => new THREE.MeshStandardMaterial({ color: '#2a2320', metalness: 0.6, roughness: 0.35 })));
+    this.skull.add(...this.eyes, this.hair, this.glasses);
     this.play('Idle');
     this.mixer.update(Math.random() * 3);
   }
@@ -60,18 +82,90 @@ class Person {
   get position() { return this.root.position; }
 
   dress(look) {
-    this.look = look;
-    const show = new Set(['base', ...look.parts]);
+    this.close(false);
+    this.look = look; const set = this.set = this.people.shape(look), show = new Set([...BODY, ...look.parts]), { moulds } = this.people;
+    this.root.scale.setScalar(look.tall ?? 0.99);
     this.root.traverse((o) => {
-      if (!o.isMesh) return;
-      const group = [...(this._groups ??= new Set(['base', ...['bun__hair', 'short__hair', 'clock__kit', 'courier__kit', 'desk__kit', 'foreman__kit', 'gate__kit', 'glasses__kit', 'harbour__kit', 'paper__kit', 'robe__kit', 'sorting__kit', 'you__kit']]))]
-        .find((g) => o.name === g || o.name.startsWith(g + '_') || o.parent?.name === g);
-      o.userData.group = group;
-      o.visible = show.has(group);
-      const name = o.userData.first.name;
-      o.material = look[name] ? this.people._material(o.userData.first, look[name]) : o.userData.first;
+      if (!o.isMesh || !o.userData.first) return;
+      const first = o.userData.first, { name } = first;
+      o.visible = show.has(o.userData.group);
+      if (o.visible && moulds.has(o.userData.shape)) o.geometry = this.people.mesh(set, o.userData.shape);
+      o.material = name === 'skin' ? set.skin : ['coat', 'trousers'].includes(o.userData.shape) ? this.people._once(this.people.materials, 'cloth' + look[name], () => clothMaterial(first, look[name])) : look[name] && typeof look[name] === 'string' ? this.people._material(first, look[name]) : first;
     });
+    this.hair.geometry = set.hair; this.hair.material = set.hairs;
+    this.glasses.visible = Boolean(set.glasses); if (set.glasses) this.glasses.geometry = set.glasses;
+    this.eyes.forEach((e, i) => { e.material = set.eye; e.position.copy(set.eyes[i].at); e.scale.setScalar(set.eyes[i].r); e.quaternion.identity(); });
   }
+
+  /** From further off, eyes, fingers and shoes' shadows are too small to see. */
+  detail(on) {
+    if (this.fine === on) return;
+    this.fine = on; this.eyes.forEach((e) => { e.visible = on; });
+    this.root.traverse((o) => { if (o.userData.first) o.castShadow = on ? o.userData.group !== 'hands' : o.userData.group === 'coat' || o.userData.group === 'trousers'; });
+  }
+
+  /** Swap in the full face, with every hair, or put it away again. It is the same head, so the change does not show. */
+  close(on) {
+    if (on === Boolean(this.near)) return;
+    if (!on) {
+      for (const o of this.near.made) { o.removeFromParent(); o.geometry.dispose(); if (o.userData.own) o.material.dispose(); }
+      this.near = null; this.headMesh.visible = this.hair.visible = true; this.eyes.forEach((e) => { e.geometry = this.people.ball; e.quaternion.identity(); });
+      return;
+    }
+    const { face } = this.people, { set, look, headMesh } = this, made = [], parts = {};
+    for (const [name, source] of Object.entries(face)) {
+      if (name === 'eye') continue;
+      const o = new THREE.SkinnedMesh(mould(source, set.parts, true), name === 'skin' ? set.skin : name === 'lash' ? lashMaterial(look.body.female ? 1 : 0.62) : mouthMaterial(name));
+      if (name === 'teeth') { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 0.9, p.getY(i) - (source.geometry.attributes.position.getY(i) > 1.6 ? 0.003 : 0.0045), p.getZ(i) - 0.003); }
+      o.userData.own = name !== 'skin'; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = name === 'skin';
+      o.bind(headMesh.skeleton, headMesh.bindMatrix); headMesh.parent.add(o); made.push(o); parts[name] = o;
+    }
+    const hair = new THREE.Mesh(growHair(parts.skin.geometry, { hair: look.hair, hat: look.hat, seed: set.seed }, NEAR), set.hairs);
+    hair.frustumCulled = false; this.skull.add(hair); made.push(hair);
+    this.people.fineBall ??= eyeball(48); this.eyes.forEach((e) => { e.geometry = this.people.fineBall; });
+    headMesh.visible = this.hair.visible = false;
+    this.near = { made, rest: look.body.bigEyes ? 0.12 : 0.05, faces: Object.values(parts), now: Object.fromEntries(EXPRESSIONS.map((k) => [k, 0])), blink: 1.5, t: 0, talk: 0, beat: 0, shape: {}, voice: null, gaze: new THREE.Vector2(), drift: new THREE.Vector2(), wait: 0 };
+  }
+
+  /** Move the mouth with a recorded voice, or without one for about as long as it takes to say this. */
+  say(text, voice = null) { if (this.near) { this.near.talk = voice ? 0 : Math.min(14, 0.6 + text.length * 0.055); this.near.voice = voice; } }
+
+  _express(dt, camera) {
+    const f = this.near, want = Object.fromEntries(EXPRESSIONS.map((k) => [k, 0]));
+    f.t += dt; f.talk = Math.max(0, f.talk - dt);
+    const sound = f.voice?.shape() ?? null, talking = f.talk > 0 || sound !== null;
+    if (sound !== null) {
+      Object.assign(want, SOUNDS[sound]); want.smile = 0.1;
+      if ((f.beat -= dt) <= 0) { f.beat = 0.5 + Math.random(); f.lift = Math.random() < 0.5 ? 0.4 * Math.random() : 0; }
+      want.browsUp = f.lift ?? 0;
+    } else if (f.talk > 0) {
+      if ((f.beat -= dt) <= 0) {                                            // a new mouth shape for each sound, with pauses for breath
+        const r = Math.random(); f.beat = 0.07 + 0.09 * Math.random();
+        f.shape = r < 0.14 ? {} : r < 0.5 ? { open: 0.16 + 0.24 * Math.random() } : r < 0.72 ? { open: 0.1, stretch: 0.45 } : r < 0.88 ? { open: 0.1, pucker: 0.5 } : { open: 0.05, smile: 0.3 };
+        if (Math.random() < 0.03) f.beat = 0.35, f.shape = {};
+        if (Math.random() < 0.12) f.lift = Math.random() < 0.7 ? 0.45 * Math.random() : 0;
+      }
+      Object.assign(want, f.shape); want.browsUp = f.lift ?? 0; want.smile = Math.max(want.smile, 0.1);
+    } else { want.smile = 0.24 + 0.05 * Math.sin(f.t * 0.7); want.browsUp = 0.08; }
+    for (const k of EXPRESSIONS) if (k !== 'blink') f.now[k] += (want[k] - f.now[k]) * Math.min(1, dt * (k === 'browsUp' || k === 'smile' ? 6 : sound === null ? 17 : 26));
+    if ((f.blink -= dt) < -0.17) f.blink = Math.random() < 0.15 ? 0.12 : 1.6 + 3.6 * Math.random();
+    f.now.blink = f.blink < 0 ? Math.sin(Math.min(1, -f.blink / 0.17) * Math.PI) ** 0.7 : 0; f.now.blink = Math.max(f.now.blink, f.rest);
+    for (const o of f.faces) EXPRESSIONS.forEach((k, i) => { o.morphTargetInfluences[i] = f.now[k]; });
+    // Eyes hold yours, with the small jumps real eyes make.
+    if ((f.wait -= dt) <= 0) { f.wait = 0.4 + 1.6 * Math.random(); const far = talking && Math.random() < 0.25 ? 0.22 : 0.025; f.drift.set((Math.random() - 0.5) * far * 2, (Math.random() - 0.5) * far); }
+    this._skull();
+    turned.copy(camera.position); this.skull.worldToLocal(turned); turned.sub(this.set.eyes[0].at).setX(turned.x + this.set.eyes[0].at.x);
+    const yaw = Math.atan2(turned.x, turned.z), pitch = Math.atan2(turned.y, Math.hypot(turned.x, turned.z));
+    f.turn = (f.turn ?? 0) + (Math.max(-0.5, Math.min(0.5, yaw * 0.7 + (f.turn ?? 0) * 0.7)) - (f.turn ?? 0)) * Math.min(1, dt * 3);
+    f.nod = (f.nod ?? 0) + ((talking ? 0.025 * Math.sin(f.t * 2.3) + 0.02 * Math.sin(f.t * 3.7) : 0) - (f.nod ?? 0)) * Math.min(1, dt * 4);
+    f.gaze.lerp(turned.set(Math.max(-0.5, Math.min(0.5, yaw + f.drift.x)), Math.max(-0.35, Math.min(0.35, pitch + f.drift.y)), 0), Math.min(1, dt * 30));
+    turned.set(Math.sin(f.gaze.x) * Math.cos(f.gaze.y), Math.sin(f.gaze.y), Math.cos(f.gaze.x) * Math.cos(f.gaze.y));
+    this.eyes.forEach((e) => e.quaternion.setFromUnitVectors(AHEAD, turned));
+  }
+
+  _skull() { this.neck.updateWorldMatrix(true, false); this.skull.matrixWorld.multiplyMatrices(this.neck.matrixWorld, this.skull.matrix); }
+  /** The point between the eyes, in the world. */
+  gazeFrom(to) { this._skull(); const [a, b] = this.set.eyes; return to.copy(a.at).add(b.at).multiplyScalar(0.5).applyMatrix4(this.skull.matrixWorld); }
 
   carry(on) { this.root.traverse((o) => { if (o.isMesh && o.userData.group === 'paper__kit') o.visible = on; }); this.carrying = on; }
 
@@ -87,8 +181,8 @@ class Person {
 
   face(x, z) { this.heading = Math.atan2(x - this.position.x, z - this.position.z); }
 
-  /** Walk along points. Returns true once there. */
-  follow(dt, speed) {
+  /** Walk along points. Returns true once there. A quiet walk leaves the choice of clip to stride(). */
+  follow(dt, speed, quiet = false) {
     if (!this.path?.length) return true;
     let left = speed * dt;
     const p = this.position;
@@ -98,8 +192,17 @@ class Person {
       if (d <= left) { p.x = to.x; p.z = to.z; left -= d; this.path.shift(); } else { p.x += (dx / d) * left; p.z += (dz / d) * left; left = 0; }
     }
     const fast = speed > 2.6;
-    this.play(this.carrying ? (fast ? 'CarryRun' : 'Carry') : fast ? 'Run' : 'Walk', speed);
+    if (!quiet) this.play(this.carrying ? (fast ? 'CarryRun' : 'Carry') : fast ? 'Run' : 'Walk', speed);
     return !this.path.length;
+  }
+
+  /** Pick the clip from the ground really covered, so nobody runs on the spot against a wall. */
+  stride(covered, dt) {
+    const v = dt > 0 ? covered / dt : 0;
+    this.pace = (this.pace ?? 0) + ((v > 25 ? 0 : v) - (this.pace ?? 0)) * Math.min(1, dt * 14);
+    this.moving = this.pace > (this.moving ? 0.4 : 0.9);
+    this.fast = this.pace > (this.fast ? 2.3 : 3);
+    this.play(!this.moving ? 'Idle' : this.fast ? 'Run' : 'Walk', Math.max(1, this.pace));
   }
 
   update(dt) {
@@ -107,5 +210,6 @@ class Person {
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.root.rotation.y += turn * Math.min(1, dt * 11);
     this.mixer.update(dt);
+    if (this.near) { this.neck.rotateY(this.near.turn ?? 0); this.neck.rotateX(this.near.nod ?? 0); this._express(dt, this.people.camera); }
   }
 }

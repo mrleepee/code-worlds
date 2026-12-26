@@ -3,12 +3,12 @@
     python3 extract.py projects/code_worlds
 
 Everything measurable comes from the code: which buildings exist, their size, their
-workbenches (functions), who imports whom, recent changes and tests. The project folder
+workbenches (functions), who imports and calls whom, recent changes and tests. The project folder
 holds what a person wrote. README.md describes its files. Lines in them can point at code,
 and this script stops if that code is gone.
 
-Output goes to data/<project>/ (not committed): world.json, and src/ with a copy of each
-module so the page can show it. data/cities.json lists the cities built so far.
+Output goes to data/<project>/ (not committed): world.json, src/ with a copy of each module so
+the page can show it, and a replay file for each story that was recorded. data/cities.json lists the cities built so far.
 """
 
 import importlib
@@ -20,6 +20,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import replay
+
 HERE = Path(__file__).parent
 KINDS = json.loads((HERE / "kinds.json").read_text())
 READERS = {"python": "read_python", "rust": "read_rust"}  # loaded when a city needs one: some want a parser installed
@@ -30,7 +32,10 @@ STREET = 6.5  # between rows of buildings
 GAP = 1.6  # between neighbours
 BERTHS = [-31.5, -16.5, 16.5, 31.5]  # where ships can lie
 PLAZAS = {"arrivals": {"depth": 46, "name": "Arrivals square"}, "square": {"depth": 66, "name": "Archive square"}}
-ROOFS = ["#0a377d", "#1b7f93", "#3f5f92", "#5b769f"]
+COLOURS = ["#0a377d", "#b03a2e", "#0b7a66", "#6b4fa0", "#8c4a1f", "#1f6fb2", "#a3386c", "#4f6b3a", "#8a5a00", "#4a5670", "#146f82", "#7a6a55"]
+WALLS = ["#fbfcff", "#f3e3c8", "#e2ece0", "#e9e4f3", "#efd9c9", "#dfe9f5", "#f5e4e8", "#ebe6da"]
+SHAPES = ["hip", "gable", "flat", "saw"]  # of the roofs
+SHORE, GATE = -22.0, -30.0  # the quay ends at the first, the ground for the city's gate at the second
 
 
 def git(repo: Path, *args) -> str:
@@ -60,7 +65,8 @@ class City:
         self.conf = part("city.json", None)
         if self.conf is None:
             sys.exit(f"{folder} has no city.json")
-        self.levers, self.stories = part("levers.json", []), part("stories.json", [])
+        self.levers, self.stories, self.jobs = part("levers.json", []), part("stories.json", []), part("jobs.json", {})
+        self.recording = part("recording.json", None)
         self.repo = (folder / Path(self.conf["repo"]).expanduser()).resolve()
         self.root = self.repo / self.conf["root"]
         if not self.root.is_dir():
@@ -69,19 +75,30 @@ class City:
         self.landmarks = [dict(m) for m in self.conf.get("landmarks", [])]
         if not any(m["kind"] == "entrance" for m in self.landmarks):
             self.landmarks.insert(0, {"id": "entrance", "kind": "entrance", "of": "where requests arrive"})
-        self.problems = []
+        self.problems, self.gathered = [], self.conf.get("districts", [])
         tests = self.repo / self.conf["tests"] if "tests" in self.conf else None
         reader = importlib.import_module(READERS[self.conf.get("language", "python")])
         self.modules = reader.read(self.root, tests, self.conf.get("package", self.root.name))
         churn = changes_in_90_days(self.repo, self.root)
         for key, module in self.modules.items():
             module["churn"], module["district"] = churn[key], self.district_of(key)
+        for place in self.gathered:
+            for name in place["files"]:
+                self.check(any(self.covers(name, key) for key in self.modules), f"district {place['id']}: there is no {name}")
 
     def check(self, fine, text):
         if not fine:
             self.problems.append(text)
 
+    @staticmethod
+    def covers(name: str, module_id: str) -> bool:
+        """A file, or a folder if it ends in a slash."""
+        return module_id == name or name.endswith("/") and module_id.startswith(name)
+
     def district_of(self, module_id: str) -> str:
+        for place in self.gathered:
+            if any(self.covers(name, module_id) for name in place["files"]):
+                return place["id"]
         package = module_id.split("/")[0] if "/" in module_id else "(root)"
         for part in self.split.get(package, []):
             names, folders = set(part.get("words", [])), set(part.get("folders", []))
@@ -112,11 +129,7 @@ class City:
         modules, members = self.modules, defaultdict(list)
         for key, module in modules.items():
             members[module["district"]].append(key)
-        named = {**self.conf.get("labels", {}), **{f"{pkg}/{p['id']}": p["label"] for pkg, parts in self.split.items() for p in parts}}
-        weight = Counter()
-        for name, keys in members.items():
-            weight[name.split("/")[0]] += sum(modules[k]["lines"] for k in keys)
-        roofs = self.conf.get("roofs") or {name: ROOFS[min(i, 3)] for i, (name, _) in enumerate(weight.most_common(7))}
+        named = {**self.conf.get("labels", {}), **{f"{pkg}/{p['id']}": p["label"] for pkg, parts in self.split.items() for p in parts}, **{p["id"]: p["label"] for p in self.gathered}}
         self.districts, self.plazas, z = [], [], -30.0  # z falls to the north; the shore is at 0
         for band in self.bands({name: sum(modules[k]["lines"] for k in keys) for name, keys in members.items()}):
             if "plaza" in band:
@@ -155,12 +168,79 @@ class City:
                     at = cursor - 3
                     x0, x1 = sorted((sign * AVENUE / 2, sign * (AVENUE / 2 + BLOCK)))
                     label = named.get(name) or ("Entry points" if name == "(root)" else name.replace("_", " ").capitalize())
-                    self.districts.append({"id": name, "label": label, "roof": roofs.get(name.split("/")[0], "#48617f"), "side": side,
+                    self.districts.append({"id": name, "label": label, "side": side,
                                            "x0": x0, "x1": x1, "z0": round(top, 2), "z1": round(at, 2), "modules": keys})
                     at -= 2
                 ends.append(at)
             z = min(ends) - 2
         self.north = z
+
+    def place_boroughs(self, landmarks: list) -> list:
+        """Group districts and landmarks under the main components, and work out what ground each one covers."""
+        ground, marks = {d["id"]: d for d in self.districts}, {m["id"]: m for m in landmarks}
+        named = {d["id"]: d["label"] for d in self.districts}
+        given = self.conf.get("boroughs")
+        if given is None:  # a borough for each package
+            packages = defaultdict(list)
+            for name in ground:
+                packages[name.split("/")[0]].append(name)
+            given = [{"id": p, "name": named.get(p) or p.replace("_", " ").capitalize(), "districts": names} for p, names in packages.items()]
+        out, owner = [], {}
+        for i, borough in enumerate(given):
+            who = f"borough {borough['id']}"
+            for kind, known in (("districts", ground), ("landmarks", marks)):
+                for name in borough.get(kind, []):
+                    self.check(name in known, f"{who}: there is no {kind[:-1]} called {name}")
+                    self.check(name not in owner, f"{who}: {name} is already in {owner.get(name)}")
+                    owner[name] = borough["id"]
+            mine = [d for d in borough.get("districts", []) if d in ground]
+            held = [m for d in mine for m in ground[d]["modules"]]
+            uses = Counter(lib for m in held for lib in self.modules[m]["libs"])
+            for lib in borough.get("uses", []):
+                self.check(uses[lib], f"{who}: nothing in it imports {lib}")
+            style = {"color": COLOURS[i % len(COLOURS)], "wall": WALLS[i % len(WALLS)], "roof": SHAPES[i % len(SHAPES)], **{k: borough[k] for k in ("color", "wall", "roof") if k in borough}}
+            self.check(style["roof"] in SHAPES, f"{who}: a roof can be {', '.join(SHAPES)}, not {style['roof']}")
+            for name in mine:
+                ground[name].update(borough=borough["id"], color=style["color"], wall=style["wall"], shape=style["roof"])
+            main = ", ".join(lib for lib, n in uses.most_common(2) if n * 3 >= len(held))
+            out.append({"id": borough["id"], "name": borough["name"], "of": borough.get("of", f"mostly {main}" if main else ""), "about": borough.get("about", ""), **style,
+                        "districts": mine, "landmarks": [m for m in borough.get("landmarks", []) if m in marks], "uses": uses.most_common(6), "areas": [], "signs": []})
+        for name in sorted(set(ground) - set(owner)):
+            self.problems.append(f"district {name} is in no borough")
+
+        for borough in out:
+            for side in ("west", "east"):
+                row = [d for d in self.districts if d["side"] == side]
+                spans = [d for d in row if d["id"] in borough["districts"]]
+                if not spans:
+                    continue
+                between = [d["id"] for d in row if spans[0]["z0"] >= d["z0"] and d["z1"] >= spans[-1]["z1"] and d not in spans]
+                self.check(not between, f"borough {borough['id']} is cut in two by {', '.join(between)}: put its districts next to each other in \"bands\"")
+                borough["areas"].append([spans[0]["x0"], spans[-1]["z1"], spans[0]["x1"], spans[0]["z0"]])
+        self.share_squares(out, marks, owner)
+        for borough in out:
+            for side in (-1, 1):
+                starts = [z1 for x0, _, x1, z1 in borough["areas"] if z1 <= GATE and (x0 + x1) * side > 0]
+                if starts:
+                    borough["signs"].append([side, max(starts)])
+        return out
+
+    def share_squares(self, boroughs: list, marks: dict, owner: dict) -> None:
+        """A square is shared by the boroughs whose landmarks stand on it, from west to east."""
+        areas, reach = {b["id"]: b["areas"] for b in boroughs}, AVENUE / 2 + BLOCK
+        gate = any(m["kind"] == "login" and m["id"] in owner for m in marks.values())
+        for mark in marks.values():
+            if mark["id"] in owner and mark["kind"] in ("entrance", "login"):
+                areas[owner[mark["id"]]].append([-reach, SHORE if gate else GATE, reach, 0.0] if mark["kind"] == "entrance" else [-reach, GATE, reach, SHORE])
+        for plaza in self.plazas:
+            here = sorted((m["x"], owner[m["id"]]) for m in marks.values() if m["id"] in owner and plaza["z1"] < m["z"] < plaza["z0"])
+            west = -reach
+            for (x, name), after in zip(here, [*here[1:], None]):
+                if after and after[1] == name:
+                    continue
+                east = reach if not after else 0.0 if x < 0 < after[0] else round((x + after[0]) / 2, 2)
+                areas[name].append([west, plaza["z1"], east, plaza["z0"]])
+                west = east
 
     def place_landmarks(self) -> list:
         plazas, out, taken = {p["id"]: p for p in self.plazas}, [], {}
@@ -194,6 +274,19 @@ class City:
                 text = records.get("written", "{}").replace("{}", wanted)
                 self.check(text in code, f"records of {mark['id']}: {text} is not used in the code")
         return records and {"centre": records["centre"], "main": records.get("main", []), "links": records["links"]}
+
+    def replay(self, story, ships):
+        """The recorded run behind a story, if there is one. It is kept in a file of its own."""
+        if not story.get("recording"):
+            return None
+        folder = HERE / "data" / self.id / "recording"
+        if not (folder / "about.json").exists():
+            print(f"story {story['id']} has not been recorded on this machine, so its replay is left out and its claims are not checked")
+            return None
+        found, problems = replay.build(folder, self.recording, story, ships, self.repo, self.conf["root"])
+        self.problems += problems
+        self.replays[story["id"]] = found
+        return {"button": story.get("replay", "Replay a real run"), "file": f"replay-{story['id']}.json"}
 
     # ---- what people wrote, checked against the code ----
     def check_service(self, who: str, item: dict) -> None:
@@ -230,8 +323,17 @@ class City:
     def answers(self, lines) -> list:
         return [{"q": q, "a": a, "code": self.resolve(ref)} for q, a, ref in lines]
 
+    def person(self, who: str, about: dict) -> dict:
+        """What somebody says about their job, and whom they work with directly. Those named must exist."""
+        links = []
+        for name, why, ref in about.get("with", []):
+            kind = next((k for k, known in (("module", self.modules), ("cast", self.people), ("borough", self.wards)) if name in known), None)
+            self.check(kind, f"{who} works with {name}, but there is nobody called that")
+            links.append({"kind": kind, "id": name, "why": why, "code": self.resolve(ref)})
+        return {"talk": self.answers(about.get("talk", [])), "with": links}
+
     def build(self) -> dict:
-        self.extra = {}
+        self.extra, self.replays = {}, {}
         self.lay_out()
         landmarks = self.place_landmarks()
         by_id = {m["id"]: m for m in landmarks}
@@ -240,18 +342,40 @@ class City:
         ships = [{"name": name, "x": x} for name, x in zip(berths, BERTHS if len(berths) != 2 else BERTHS[1:3])]
         ship_at = {s["name"]: s["x"] for s in ships}
 
-        cast = []
+        boroughs, given = self.place_boroughs(landmarks), {b["id"]: b for b in self.conf.get("boroughs", [])}
+        self.wards = {b["id"] for b in boroughs}
+        self.people = {m["id"] for m in self.landmarks if "keeper" in m} | {p["id"] for p in self.conf.get("people", [])}
+        libraries = Counter(lib for m in self.modules.values() for lib in m["libs"])
+        for name, (_, ref) in self.jobs.items():
+            self.check(name in self.modules, f"jobs.json: no module {name}")
+        jobs = {name: {"a": a, "code": self.resolve(ref)} for name, (a, ref) in self.jobs.items()}
+
+        cast, ward_of = [], {name: b for b in boroughs for name in b["landmarks"]}
         for mark in self.landmarks:
             if "keeper" in mark and mark["id"] in by_id:
-                at = by_id[mark["id"]]
-                cast.append({"id": mark["id"], "name": mark["keeper"], "of": mark["of"], "role": at["model"], "at": at["post"], "talk": self.answers(mark.get("talk", []))})
+                at, ward, who = by_id[mark["id"]], ward_of.get(mark["id"]), f"landmark {mark['id']}"
+                for lib in mark.get("uses", []):
+                    self.check(libraries[lib], f"{who}: nothing imports {lib}")
+                self.check(mark.get("with") or mark.get("uses"), f"{who}: say who {mark['keeper']} works with, in \"with\" or \"uses\"")
+                leads = given.get(ward and ward["id"], {}).get("heart") == mark["id"]
+                cast.append({"id": mark["id"], "name": mark["keeper"], "of": mark["of"], "role": at["model"], "at": at["post"], "borough": ward and ward["id"], "leads": leads,
+                             "serves": mark.get("uses", []), **self.person(who, mark)})
+        for borough in boroughs:
+            about = given.get(borough["id"], {})
+            if any(c["borough"] == borough["id"] and c["leads"] for c in cast) or not borough["signs"]:
+                self.check(not about.get("heart") or about["heart"] in self.people, f"borough {borough['id']}: nobody keeps {about.get('heart')}")
+                continue
+            lead, (side, z) = about.get("lead", {}), borough["signs"][0]
+            cast.append({"id": f"lead {borough['id']}", "name": lead.get("name", "Borough lead"), "of": borough["of"] or borough["name"], "role": "lead", "at": [side * (AVENUE / 2 - 1.6), round(z - 2.4, 2)],
+                         "borough": borough["id"], "leads": True, "serves": [], **self.person(f"the lead of {borough['id']}", lead)})
         for person in self.conf.get("people", []):
             module = self.modules.get(person["at"])
             if not module:
                 self.problems.append(f"{person['id']}: no module {person['at']}")
                 continue
             spot = [round(module["x"] - 3, 2), round(module["z"] + module["d"] / 2 + 1.1, 2)]
-            cast.append({"id": person["id"], "name": person["name"], "of": person["of"], "role": person.get("role", "foreman"), "at": spot, "talk": self.answers(person.get("talk", []))})
+            cast.append({"id": person["id"], "name": person["name"], "of": person["of"], "role": person.get("role", "foreman"), "at": spot, "module": person["at"],
+                         "borough": next(d.get("borough") for d in self.districts if d["id"] == module["district"]), "leads": False, "serves": [], **self.person(person["id"], person)})
 
         def known_place(at):
             return at in self.modules or (at[0] == "@" and at[1:] in by_id)
@@ -261,12 +385,15 @@ class City:
             who, stops = f"story {story['id']}", []
             source = "".join(self.modules[name]["source"] for name in story.get("stages_in", []) if name in self.modules)
             for stop in story["stops"]:
+                if isinstance(stop.get("out"), str):
+                    stop["out"] = [stop["out"]]
                 self.check(known_place(stop["at"]), f"{who}: no place {stop['at']}")
-                self.check("out" not in stop or stop["out"] in ship_at, f"{who}: no ship {stop.get('out')}")
+                for name in stop.get("out", []):
+                    self.check(name in ship_at, f"{who}: no ship {name}")
                 if source and stop["stage"] not in story.get("stages_ours", []):
                     self.check(f'"{stop["stage"]}"' in source, f"{who}: the code no longer reports stage {stop['stage']}")
-                stops.append({**stop, "code": self.resolve(stop.get("code"))})
-            stories.append({**{k: story[k] for k in ("id", "button", "guide")}, "stops": stops})
+                stops.append({**{k: v for k, v in stop.items() if k not in ("seen", "tour", "asked")}, "code": self.resolve(stop.get("code"))})
+            stories.append({**{k: story[k] for k in ("id", "button")}, "guide": {**story["guide"], **self.person(who, story["guide"])}, "stops": stops, "replay": self.replay(story, set(ship_at))})
 
         levers = []
         for lever in self.levers:
@@ -295,17 +422,21 @@ class City:
             for wanted in [*traffic["roles"].values(), *(step["needs"] for step in traffic.get("steps", []))]:
                 self.check(wanted in ids, f"traffic: no lever {wanted}")
             self.check(traffic.get("workshop") is None or traffic["workshop"] in self.modules, f"traffic: no module {traffic.get('workshop')}")
+            crew = {role: {**about, **self.person(f"traffic: {role}", about)} for role, about in traffic.get("crew", {}).items()}
+            traffic = {**traffic, "crew": crew}
         for guard in self.conf.get("guards", []):  # a claim that holds only while this text is absent
             found = [key for key, m in self.modules.items() if key == guard.get("in", key) and guard["absent"] in m["source"]]
             self.check(not found, f"{', '.join(found)} now has \"{guard['absent']}\": {guard['because']}")
 
         if self.problems:
             sys.exit(f"{self.id} no longer matches its code:\n  " + "\n  ".join(self.problems))
-        keep = ("name", "district", "lines", "doc", "fns", "out", "in", "exported", "churn", "tests", "x", "z", "w", "d", "h")
+        for name, job in jobs.items():
+            self.modules[name]["job"] = job
+        keep = ("name", "district", "lines", "doc", "job", "fns", "out", "in", "uses", "took", "libs", "exported", "churn", "tests", "x", "z", "w", "d", "h")
         return {
-            "id": self.id, "title": self.conf["title"], "invite": self.conf.get("invite", ""),
+            "id": self.id, "title": self.conf["title"], "invite": self.conf.get("invite", ""), "sounds": self.conf.get("sounds", {}),
             "commit": git(self.repo, "rev-parse", "--short", "HEAD"), "edited": bool(git(self.repo, "status", "--porcelain", "--", self.conf["root"])), "root": self.conf["root"], "north": round(self.north, 1), "avenue": AVENUE,
-            "districts": self.districts, "plazas": self.plazas, "landmarks": landmarks, "ships": ships, "cast": cast,
+            "boroughs": boroughs, "districts": self.districts, "plazas": self.plazas, "landmarks": landmarks, "ships": ships, "cast": cast,
             "levers": levers, "stories": stories, "traffic": traffic,
             "modules": {k: {f: m[f] for f in keep if f in m} for k, m in self.modules.items()},
         }
@@ -323,6 +454,8 @@ def main() -> None:
         (out / "src" / (key.replace("/", "__") + ".txt")).write_text(module["source"], encoding="utf-8")
     for name, path in city.extra.items():
         (out / "src" / name).write_text(path.read_text(), encoding="utf-8")
+    for name, found in city.replays.items():
+        (out / f"replay-{name}.json").write_text(json.dumps(found, separators=(",", ":")))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     index = HERE / "data" / "cities.json"
     cities = json.loads(index.read_text()) if index.exists() else []
@@ -338,6 +471,8 @@ def main() -> None:
     print(f"{len(modules)} modules, {sum(len(m['fns']) for m in modules.values())} functions and classes, "
           f"{sum(len(m['out']) for m in modules.values())} imports, {len(city.districts)} districts, avenue {-city.north:.0f} m, commit {world['commit'] or 'none'}")
     print(f"{sum(not m['tests'] for m in modules.values())} with no test importing them, {len(unused)} imported by nothing in the package")
+    for b in world["boroughs"]:
+        print(f"  {b['name']} ({b['of'] or 'no main library'}): {', '.join(b['districts'] + b['landmarks'])}")
     for d in city.districts:
         print(f"  {d['id']:24}{len(d['modules']):4}  {d['side']}  z {d['z0']:.0f} to {d['z1']:.0f}")
 
