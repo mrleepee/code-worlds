@@ -156,7 +156,7 @@ async function putToClaude(about, q) {
     if (news.kind === 'looking') { claude.think(true); words.textContent = `${news.text}…`; heard = 0; return; }
     claude.think(false);
     if (news.kind === 'text') { words.textContent = news.text; claude.say(news.text.slice(heard)); heard = news.text.length; return; }
-    if (news.kind === 'done') session = news.session;
+    session = news.kind === 'done' ? news.session : null;                 // after a failure, start afresh: the old conversation may be what failed
     $('talk').ariaBusy = 'false'; askClaude(about, { q, text: news.text, failed: news.kind === 'error' });
   }, mine.signal);
 }

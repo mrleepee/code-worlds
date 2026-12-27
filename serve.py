@@ -59,18 +59,21 @@ def find_claude(path: str | None = None) -> tuple[str | None, str]:
     return None, MISSING
 
 
-def kept_private(repo: Path, home: Path | None = None) -> list[str]:
-    """Files Claude may not open: the usual secrets, and whatever the repository and this user already rule out."""
-    home, rules = home or Path.home(), []
-    for base, file in ((home / ".claude", home / ".claude/settings.json"), (repo, repo / ".claude/settings.json"), (repo, repo / ".claude/settings.local.json")):
+def kept_private(repo: Path, own: Path | None = None) -> list[str]:
+    """What Claude may not use or open: whatever this user and the repository already rule out, and the usual secrets."""
+    own, rules = own or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").absolute(), []
+    for base, file in ((own, own / "settings.json"), (repo, repo / ".claude/settings.json"), (repo, repo / ".claude/settings.local.json")):
         try:
-            denied = json.loads(file.read_text(encoding="utf-8")).get("permissions", {}).get("deny", [])
+            settings = json.loads(file.read_text(encoding="utf-8"))
+            denied = settings.get("permissions", {}).get("deny", [])
+            if not isinstance(denied, list) or not all(isinstance(rule, str) for rule in denied):
+                raise TypeError
         except FileNotFoundError:
             continue
-        for rule in denied:
-            if isinstance(rule, str) and rule.startswith("Read("):
-                # One slash means "from where this rule is written", which is lost when the rule is passed on.
-                rules.append(re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule))
+        except (OSError, ValueError, AttributeError, TypeError) as problem:  # going on could open what it meant to rule out
+            raise ValueError(f"I can't tell which files are private, because {file} can't be read. Put it right, then ask me again.") from problem
+        # One slash means "from where this rule is written", which is lost when the rule is passed on.
+        rules += [re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule) for rule in denied]
     return rules + [f"Read({name})" for name in SECRETS]
 
 
@@ -181,7 +184,9 @@ class Page(http.server.SimpleHTTPRequestHandler):
     def ask(self, repo: Path, prompt: str, session: str | None):
         try:
             run = subprocess.Popen(command(self.claude, repo, session, self.model), cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
-        except (OSError, json.JSONDecodeError) as problem:
+        except ValueError as problem:
+            return self.answer(503, {"text": str(problem)})
+        except OSError as problem:
             return self.answer(503, {"text": f"I couldn't start Claude Code: {problem}"})
         lines: queue.Queue = queue.Queue()
 

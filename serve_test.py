@@ -8,6 +8,7 @@ import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import serve
 
@@ -132,14 +133,31 @@ class Serving(unittest.TestCase):
             time.sleep(0.1)
         self.fail("still running")
 
+    def settings(self, folder, permissions):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "settings.json").write_text(json.dumps({"permissions": permissions}))
+
     def test_private_files_stay_private(self):
-        home = self.room / "home"
-        for folder, rules in ((home / ".claude", ["Read(/notes/**)", "Bash(rm *)"]), (self.repo / ".claude", ["Read(/billing/**)", "Read(./plans)", "Read(//etc/**)"])):
-            folder.mkdir(parents=True)
-            (folder / "settings.json").write_text(json.dumps({"permissions": {"deny": rules}}))
-        kept = serve.kept_private(self.repo, home)
-        self.assertEqual(kept[:4], [f"Read(/{home}/.claude/notes/**)", f"Read(/{self.repo}/billing/**)", "Read(./plans)", "Read(//etc/**)"])
+        own = self.room / "own"
+        self.settings(own, {"deny": ["Read(/notes/**)", "Read"]})
+        self.settings(self.repo / ".claude", {"deny": ["Read(/billing/**)", "Read(./plans)", "Read(//etc/**)"]})
+        kept = serve.kept_private(self.repo, own)
+        self.assertEqual(kept[:5], [f"Read(/{own}/notes/**)", "Read", f"Read(/{self.repo}/billing/**)", "Read(./plans)", "Read(//etc/**)"])
         self.assertIn("Read(.env)", kept)
+
+    def test_your_settings_are_found_where_claude_code_keeps_them(self):
+        own = self.room / "elsewhere"
+        self.settings(own, {"deny": ["Read(/notes/**)"]})
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(own)}):
+            self.assertEqual(serve.kept_private(self.repo)[0], f"Read(/{own}/notes/**)")
+
+    def test_nothing_is_asked_when_settings_cannot_be_read(self):
+        for wrong in (None, {"deny": None}, {"deny": [3]}):
+            self.settings(self.repo / ".claude", wrong)
+            self.assertIn(str(self.repo / ".claude/settings.json"), self.news()[0]["text"])
+        (self.repo / ".claude/settings.json").write_text("{")
+        self.assertIn(str(self.repo / ".claude/settings.json"), self.news()[0]["text"])
+        self.assertFalse(self.log.exists())
 
 
 def alive(pid):
