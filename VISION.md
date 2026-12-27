@@ -25,7 +25,8 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Guided stories, and levers that stop a service | Done, but written by hand for each city |
 | Replay of a real run | Done for Python, one run at a time |
 | Buildings that stay put between builds | Done |
-| A fast ride, a new model for Claude, better opening help | In progress |
+| Opening help: first steps to do in the city | Done |
+| A fast ride, and a new model for Claude | In progress |
 | **Different inputs, different code paths** | **In progress: the next big thing** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
@@ -46,13 +47,14 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 **Replay.** One real run of a Python program can be recorded and played back at your own pace, with the calls it made and how its records changed. The story is checked against the recording.
 
+**Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Help starts from what you want to know.
+
 ## In progress
 
 None of this is on `main` yet.
 
 - **A fast ride** through the city, with Claude flying beside you.
 - **A new model for Claude**, in place of the lantern-headed figure.
-- **Opening help** that gets a newcomer doing something, in place of a list of keys.
 - **Code paths**, described next.
 
 ## The next big thing: inputs that change the story

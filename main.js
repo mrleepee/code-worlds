@@ -765,12 +765,14 @@ claude.away = recall('claude') === 'away';
 const busiest = modules.reduce((best, m) => (m.in.length + m.out.length > (best ? best.in.length + best.out.length : 0) ? m : best), null);
 const greeter = cast.reduce((best, c) => (!best || dist(c.position, you.position) < dist(best.position, you.position) ? c : best), null);
 const progress = new Progress(firstSteps({ person: greeter?.info.name.toLowerCase(), example: busiest?.name }), recall('steps'));
-let walked = 0, shownSteps = '', dotted = null;                         // dotted: the trail to the greeter, while it is there
+let walked = 0, shownSteps = '', dotted = null, insisted = false;       // dotted: the trail to the greeter, while it is there. insisted: asked for in the middle of a story
 function did(id) { if (progress.did(id)) remember('steps', progress.keep); }
 /** Your own steps count. Jumps, and being led by a guide, don't. */
 function countWalk(from) { if (!you.trailing && (keys.size || you.path?.length)) walked += Math.min(1, dist(from, you.position)); if (walked > 4) did('walk'); }
 function updateSteps() {
-  const now = progress.now, led = !$('route').hidden && journey.auto;     // whoever follows a guide needs nothing else yet
+  if ($('route').hidden) insisted = false;
+  // Whoever is with a guide needs nothing else yet. The guide waits at 15, so further off than 20 you have gone your own way.
+  const now = progress.now, led = !$('route').hidden && !insisted && (journey.auto || dist(courier.position, you.position) < 20);
   const shown = !replay.on && $('start').hidden && !led && (Boolean(now) || progress.finished);
   const lead = shown && now?.id === 'talk' && greeter;
   if (lead && !trail && !dotted) { trailTo(nav.centre(nav.open(greeter.position.x, greeter.position.z + 2))); dotted = trail; }
@@ -783,7 +785,7 @@ function updateSteps() {
   $('steps').querySelector(':scope > p').hidden = !progress.finished; $('stepsClose').textContent = progress.finished ? 'Close' : 'Skip';
 }
 $('stepsClose').onclick = () => { progress.close(); remember('steps', progress.keep); renderer.domElement.focus({ preventScroll: true }); };
-$('stepsAgain').onclick = () => { progress.again(); walked = 0; journey.auto = false; remember('steps', progress.keep); shut('help'); };
+$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; remember('steps', progress.keep); shut('help'); };
 
 function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
