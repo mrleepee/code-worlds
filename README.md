@@ -19,6 +19,7 @@ and which function calls which. A call that can't be read from the code for cert
 
 Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and type a question about that person, building or district.
 `serve.py` passes it to the [Claude Code](https://claude.com/claude-code) installed on your computer, so it runs on your own account, and the page never sees your sign-in.
+If you are signed in, an `ANTHROPIC_API_KEY` set in your terminal is left out, so questions are never charged to it. It is used if you aren't signed in, or if `ANTHROPIC_BASE_URL` is set.
 Claude Code works in the city's repository with only the tools that read files. It skips the usual files for secrets, and any that your
 Claude Code settings already deny. Its hooks and other settings are left out. The code it reads goes to Claude, as in any Claude Code session, and the conversation is kept in your Claude Code history.
 It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude and `asking.js` says what is sent.

@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = "Read,Grep,Glob"
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*", ".npmrc", ".netrc", ".git-credentials", "credentials*", "secrets/**"]
 OLDEST = (2, 1, 248)  # the first Claude Code with --restricted
+KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 LONGEST = 300  # seconds for one answer
 MANNER = """You are the companion who walks beside someone through a 3D city drawn from the codebase in the working directory.
 Each building is a module, each borough a part of the system, and the people are its functions and services.
@@ -75,6 +76,19 @@ def kept_private(repo: Path, own: Path | None = None) -> list[str]:
         # One slash means "from where this rule is written", which is lost when the rule is passed on.
         rules += [re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule) for rule in denied]
     return rules + [f"Read({name})" for name in SECRETS]
+
+
+def surroundings(claude: str) -> dict[str, str]:
+    """The environment for Claude Code. An API key set for other programs would be used instead of the person's own sign-in, so it is left out if they have one."""
+    own = {name: value for name, value in os.environ.items() if name not in KEYS}
+    if len(own) == len(os.environ) or "ANTHROPIC_BASE_URL" in own:  # no key, or a key for a server of their own
+        return dict(os.environ)
+    try:
+        said = subprocess.run([claude, "auth", "status"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, env=own).stdout
+        signed_in = json.loads(said)["loggedIn"] is True
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        signed_in = False
+    return own if signed_in else dict(os.environ)
 
 
 def command(claude: str, repo: Path, session: str | None, model: str | None) -> list[str]:
@@ -183,7 +197,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
 
     def ask(self, repo: Path, prompt: str, session: str | None):
         try:
-            run = subprocess.Popen(command(self.claude, repo, session, self.model), cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+            run = subprocess.Popen(command(self.claude, repo, session, self.model), cwd=repo, env=surroundings(self.claude), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
         except ValueError as problem:
             return self.answer(503, {"text": str(problem)})
         except OSError as problem:
