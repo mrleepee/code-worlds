@@ -399,7 +399,7 @@ export function buildWorld(scene, data, kit, colliders) {
   if (gantries.length) scene.add(signBoards(gantries, { cols: 2, cw: 890, ch: 240, font: 104 }));
   let turn = 0;
   for (const m of modules) {
-    if (Math.abs(m.x) - m.w / 2 > data.avenue / 2 + 3.5) continue;
+    if (Math.abs(m.x) - m.w / 2 > data.avenue / 2 + 9) continue;   // not the first plot from the avenue
     const x = Math.sign(m.x) * (data.avenue / 2 + 0.9);
     (turn++ % 3 === 2 ? lamps : trees).push([x, m.z]);
   }
