@@ -9,6 +9,7 @@ and this script stops if that code is gone.
 
 Output goes to data/<project>/ (not committed): world.json, src/ with a copy of each module so
 the page can show it, and a replay file for each story that was recorded. data/cities.json lists the cities built so far.
+places.json in the project folder is written too: it keeps buildings where they are in the next build (see places.py).
 """
 
 import importlib
@@ -21,15 +22,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import replay
+from places import AVENUE, BLOCK, Places
 
 HERE = Path(__file__).parent
 KINDS = json.loads((HERE / "kinds.json").read_text())
 READERS = {"python": "read_python", "rust": "read_rust"}  # loaded when a city needs one: some want a parser installed
 
-AVENUE = 14  # width of the central street, metres
-BLOCK = 104  # how far a district reaches from the avenue
-STREET = 6.5  # between rows of buildings
-GAP = 1.6  # between neighbours
 BERTHS = [-31.5, -16.5, 16.5, 31.5]  # where ships can lie
 PLAZAS = {"arrivals": {"depth": 46, "name": "Arrivals square"}, "square": {"depth": 66, "name": "Archive square"}}
 COLOURS = ["#0a377d", "#b03a2e", "#0b7a66", "#6b4fa0", "#8c4a1f", "#1f6fb2", "#a3386c", "#4f6b3a", "#8a5a00", "#4a5670", "#146f82", "#7a6a55"]
@@ -50,11 +48,6 @@ def changes_in_90_days(repo: Path, root: Path) -> Counter:
     return Counter(line.removeprefix(top).removeprefix(prefix) for line in log.splitlines())
 
 
-def footprint(lines: int) -> tuple[float, float]:
-    side = min(15.0, 4.6 + 0.155 * math.sqrt(lines))
-    return round(side, 2), round(side * 0.86, 2)
-
-
 class City:
     def __init__(self, folder: Path):
         def part(name, empty):
@@ -67,6 +60,7 @@ class City:
             sys.exit(f"{folder} has no city.json")
         self.levers, self.stories, self.jobs = part("levers.json", []), part("stories.json", []), part("jobs.json", {})
         self.recording = part("recording.json", None)
+        self.places = Places(part("places.json", {}))
         self.repo = (folder / Path(self.conf["repo"]).expanduser()).resolve()
         self.root = self.repo / self.conf["root"]
         if not self.root.is_dir():
@@ -109,34 +103,61 @@ class City:
 
     # ---- where things stand ----
     def bands(self, sizes: dict) -> list:
-        """Squares and districts from south to north, as written down or worked out here."""
-        bands = [dict(b) for b in self.conf.get("bands", [])]
-        placed = {d for b in bands for side in ("west", "east") for d in b.get(side, [])}
-        new = sorted(set(sizes) - placed, key=lambda d: -sizes[d])
-        if bands:
-            if new:  # a package nobody has given a place yet still gets ground
-                bands.append({"west": new[::2], "east": new[1::2]})
-            return bands
-        rows = [{"west": new[i : i + 1], "east": new[i + 1 : i + 2]} for i in range(0, len(new), 2)]
+        """Squares and districts from south to north: as written down, then as they were in the last build, then as worked out here."""
+        given, known = [dict(b) for b in self.conf.get("bands", [])], self.places.bands
         used = {m.get("in") or KINDS[m["kind"]].get("plaza") for m in self.landmarks}
-        first = [{"plaza": "arrivals"}] if "arrivals" in used or self.conf.get("traffic") else []
-        middle = [{"plaza": "square"}] if "square" in used else []
-        half = (len(rows) + 1) // 2
-        return [*first, *rows[:half], *middle, *rows[half:]]
+        wanted = [name for name in PLAZAS if name in used or name == "arrivals" and self.conf.get("traffic")]
+        placed = {d for b in given for side in ("west", "east") for d in b.get(side, [])}
+        if known:
+            rest = [b if "plaza" in b else {side: [d for d in b.get(side, []) if d not in placed] for side in ("west", "east")} for b in known]
+            bands = given + [b for b in rest if ("plaza" not in b if given else b.get("plaza") in (None, *wanted)) and any(b.values())]
+        else:
+            new = sorted(set(sizes) - placed, key=lambda d: (-sizes[d], d))
+            if given:  # a package nobody has given a place yet still gets ground
+                return given + ([{"west": new[::2], "east": new[1::2]}] if new else [])
+            bands = [{"west": new[i : i + 1], "east": new[i + 1 : i + 2]} for i in range(0, len(new), 2)]
+        if not given:
+            there = {b.get("plaza") for b in bands}
+            if "square" in wanted and "square" not in there:
+                bands.insert((len(bands) + 1) // 2, {"plaza": "square"})
+            if "arrivals" in wanted and "arrivals" not in there:
+                bands.insert(0, {"plaza": "arrivals"})
+        self.add_districts(bands, sizes)
+        return bands
+
+    def add_districts(self, bands: list, sizes: dict) -> None:
+        """Put districts that are new since the last build next to the rest of their borough, or at the north end."""
+        ward = {d: b["id"] for b in self.conf.get("boroughs", []) for d in b.get("districts", [])}
+        borough = (lambda d: ward.get(d)) if "boroughs" in self.conf else (lambda d: d.split("/")[0])
+        placed = {d for b in bands for side in ("west", "east") for d in b.get(side, [])}
+        for name in sorted(set(sizes) - placed, key=lambda d: (-sizes[d], d)):
+            family = [(b[side], i) for b in bands for side in ("west", "east") for i, d in enumerate(b.get(side, [])) if borough(d) and borough(d) == borough(name)]
+            if family:
+                row, i = family[-1]
+                row.insert(i + 1, name)
+            elif bands and "plaza" not in bands[-1] and not bands[-1].get("east"):
+                bands[-1]["east"] = [name]
+            else:
+                bands.append({"west": [name], "east": []})
 
     def lay_out(self) -> None:
-        """Place districts along the avenue, south to north, and buildings in rows inside them."""
-        modules, members = self.modules, defaultdict(list)
+        """Place districts along the avenue, south to north, and buildings on their plots inside them."""
+        modules, members, places = self.modules, defaultdict(list), self.places
         for key, module in modules.items():
             members[module["district"]].append(key)
         named = {**self.conf.get("labels", {}), **{f"{pkg}/{p['id']}": p["label"] for pkg, parts in self.split.items() for p in parts}, **{p["id"]: p["label"] for p in self.gathered}}
+        bands = self.bands({name: sum(modules[k]["lines"] for k in keys) for name, keys in members.items()})
+        places.settle(bands)
         self.districts, self.plazas, z = [], [], -30.0  # z falls to the north; the shore is at 0
-        for band in self.bands({name: sum(modules[k]["lines"] for k in keys) for name, keys in members.items()}):
+        for band in bands:
             if "plaza" in band:
                 plaza = {**PLAZAS.get(band["plaza"], {"depth": 46, "name": band["plaza"]}), **band}
-                self.plazas.append({"id": band["plaza"], "name": plaza["name"], "about": plaza.get("about", ""), "z0": z, "z1": z - plaza["depth"]})
-                z -= plaza["depth"]
+                z = places.start(f"plaza {band['plaza']}", z)
+                self.plazas.append({"id": band["plaza"], "name": plaza["name"], "about": plaza.get("about", ""), "z0": z, "z1": round(z - plaza["depth"], 2)})
+                z = self.plazas[-1]["z1"]
                 continue
+            if not any(members.get(name) for side in ("west", "east") for name in band.get(side, [])):
+                continue  # its code is gone for now; its place is kept
             ends = []
             for side, sign in (("west", -1), ("east", 1)):
                 at = z
@@ -144,32 +165,16 @@ class City:
                     keys = sorted(members.get(name, []), key=lambda k: -modules[k]["lines"])
                     if not keys:
                         continue
-                    top, row, x = at, [], 0.0
-                    rows = []
-                    for key in keys:
-                        w, _ = footprint(modules[key]["lines"])
-                        if row and x + w > BLOCK - 4:
-                            rows.append(row)
-                            row, x = [], 0.0
-                        row.append((key, x))
-                        x += w + GAP
-                    rows.append(row)
-                    cursor = at - 2
-                    for row in rows:
-                        depth = max(footprint(modules[k]["lines"])[1] for k, _ in row)
-                        front = cursor - STREET  # doors line up on the street
-                        for key, offset in row:
-                            w, d = footprint(modules[key]["lines"])
-                            modules[key].update(
-                                x=round(sign * (AVENUE / 2 + 3 + offset + w / 2), 2), z=round(front - d / 2, 2), w=w, d=d,
-                                h=round(min(17.0, 3.9 + modules[key]["lines"] / 290), 2),
-                            )
-                        cursor = front - depth
-                    at = cursor - 3
+                    lines = {k: modules[k]["lines"] for k in keys}
+                    top = places.start(name, at)
+                    places.assign(name, lines)
+                    stands, at = places.build(name, lines, sign, top)
+                    for key, spot in stands.items():
+                        modules[key].update(spot)
                     x0, x1 = sorted((sign * AVENUE / 2, sign * (AVENUE / 2 + BLOCK)))
                     label = named.get(name) or ("Entry points" if name == "(root)" else name.replace("_", " ").capitalize())
                     self.districts.append({"id": name, "label": label, "side": side,
-                                           "x0": x0, "x1": x1, "z0": round(top, 2), "z1": round(at, 2), "modules": keys})
+                                           "x0": x0, "x1": x1, "z0": top, "z1": at, "modules": keys})
                     at -= 2
                 ends.append(at)
             z = min(ends) - 2
@@ -448,7 +453,8 @@ class City:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    city = City(Path(sys.argv[1]).resolve())
+    folder = Path(sys.argv[1]).resolve()
+    city = City(folder)
     world = city.build()
     out = HERE / "data" / city.id
     shutil.rmtree(out / "src", ignore_errors=True)  # only ever written below
@@ -460,6 +466,10 @@ def main() -> None:
     for name, found in city.replays.items():
         (out / f"replay-{name}.json").write_text(json.dumps(found, separators=(",", ":")))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
+    kept = json.dumps(city.places.saved(), indent=1) + "\n"
+    where = folder / "places.json"
+    if not where.exists() or where.read_text() != kept:
+        where.write_text(kept)
     index = HERE / "data" / "cities.json"
     cities = json.loads(index.read_text()) if index.exists() else []
     entry = {"id": city.id, "title": world["title"]}
@@ -474,6 +484,10 @@ def main() -> None:
     print(f"{len(modules)} modules, {sum(len(m['fns']) for m in modules.values())} functions and classes, "
           f"{sum(len(m['out']) for m in modules.values())} imports, {len(city.districts)} districts, avenue {-city.north:.0f} m, commit {world['commit'] or 'none'}")
     print(f"{sum(not m['tests'] for m in modules.values())} with no test importing them, {len(unused)} imported by nothing in the package")
+    if city.places.reordered:
+        print("the order of the districts has changed, so they were placed again")
+    if city.places.pushed:
+        print(f"moved north to make room, each in one piece: {', '.join(city.places.pushed)}")
     for b in world["boroughs"]:
         print(f"  {b['name']} ({b['of'] or 'no main library'}): {', '.join(b['districts'] + b['landmarks'])}")
     for d in city.districts:
