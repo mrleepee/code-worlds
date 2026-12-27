@@ -11,6 +11,7 @@ import { JOB, Jobs, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { MODEL, makeClaude } from './companion.js';
+import { firstSteps, pieces, Progress } from './steps.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -116,7 +117,7 @@ function drawGroup({ title, people: known, more, all }) {
 let cameFrom = null;
 function converse(ref, person = null, q = JOB) {
   const { who, of } = jobs.who(ref), a = jobs.ask(ref, q), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
-  asked = ref;
+  asked = ref; if (person) did('talk');
   const about = { ref, person, said: { q: a.q, text: a.text } };
   talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
     ...jobs.questions(ref).filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
@@ -137,6 +138,7 @@ const showClaude = (on) => { claude.away = !on; remember('claude', on ? 'here' :
 /** The panel for asking. With `last`, it shows what was just answered and leaves room for the next question. */
 function askClaude(about = topic ?? { ref: around() }, last = null) {
   if (replay.on) return;
+  did('ask');
   for (const id of ['card', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
   showClaude(true); if (dist(claude.position, you.position) > 3.5 || !claude.root.visible) { claude.root.visible = true; claude.join(you, look.yaw, nav); }
   const { name } = subjectOf(about.ref, jobs), send = (q) => putToClaude(about, q);
@@ -182,7 +184,7 @@ function askCast(person) {
 
 let links = null, linked = null;
 function clearLinks() { if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
-function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
+function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
 function showModule(m) {
   if (linked && linked !== m) clearLinks();
@@ -669,7 +671,7 @@ const index = modules.flatMap((m) => [{ text: m.name, sub: districtOf.get(m.dist
 function search() {
   const q = input.value.trim().toLowerCase().replaceAll(' ', '_');
   const found = q.length < 2 ? [] : index.filter((i) => i.text.toLowerCase().includes(q)).sort((a, b) => a.rank - b.rank || a.text.length - b.text.length).slice(0, 8);
-  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: () => { $('hits').hidden = true; input.value = ''; input.blur(); travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.sub }))));
+  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: () => { $('hits').hidden = true; input.value = ''; input.blur(); did('find'); travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.sub }))));
   $('hits').hidden = !found.length;
 }
 input.oninput = search;
@@ -712,7 +714,7 @@ function atMap(e) {
   return { name: [l?.of, ward && `${ward.name} (${ward.of})`, !l && d?.label].filter(Boolean).join('. '), to: { x, z } };
 }
 map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').textContent = h.name || 'Open ground'; };
-map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); travel(open_); };
+map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); did('find'); travel(open_); };
 
 // ---- start ----
 $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bLevers').onclick = toggleLevers;
@@ -724,8 +726,9 @@ $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.lever
 document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
 if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; else $('invented').remove();
 $('others').replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
-$('bFree').onclick = () => { shut('start'); open('help'); };
-$('intro').textContent = `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} boroughs. Everyone you meet has a job here. ${data.invite || 'Wander about and ask the people who work here.'}`;
+if (!data.stories.length) $('bFree').textContent = 'Start exploring';
+$('bFree').onclick = () => shut('start');
+$('intro').textContent = `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
@@ -759,12 +762,38 @@ setMood(MOODS[new URLSearchParams(location.search).get('light')] ? new URLSearch
 setQuality(recall('quality') === 'faster' ? 'faster' : 'best');
 claude.away = recall('claude') === 'away';
 
+// ---- first steps ----
+const busiest = modules.reduce((best, m) => (m.in.length + m.out.length > (best ? best.in.length + best.out.length : 0) ? m : best), null);
+const greeter = cast.reduce((best, c) => (!best || dist(c.position, you.position) < dist(best.position, you.position) ? c : best), null);
+const progress = new Progress(firstSteps({ person: greeter?.info.name.toLowerCase(), example: busiest?.name }), recall('steps'));
+let walked = 0, shownSteps = '', dotted = null, insisted = false;       // dotted: the trail to the greeter, while it is there. insisted: asked for in the middle of a story
+function did(id) { if (progress.did(id)) remember('steps', progress.keep); }
+/** Your own steps count. Jumps, and being led by a guide, don't. */
+function countWalk(from) { if (!you.trailing && (keys.size || you.path?.length)) walked += Math.min(1, dist(from, you.position)); if (walked > 4) did('walk'); }
+function updateSteps() {
+  if ($('route').hidden) insisted = false;
+  // Whoever is with a guide needs nothing else yet. The guide waits at 15, so further off than 20 you have gone your own way.
+  const now = progress.now, led = !$('route').hidden && !insisted && (journey.auto || dist(courier.position, you.position) < 20);
+  const shown = !replay.on && $('start').hidden && !led && (Boolean(now) || progress.finished);
+  const lead = shown && now?.id === 'talk' && greeter;
+  if (lead && !trail && !dotted) { trailTo(nav.centre(nav.open(greeter.position.x, greeter.position.z + 2))); dotted = trail; }
+  if (!lead && dotted) { if (trail === dotted) trailTo(null); dotted = null; }
+  const state = JSON.stringify([shown, now?.id, [...progress.done]]);
+  if (state === shownSteps) return;
+  shownSteps = state; $('steps').hidden = !shown;
+  $('steps').querySelector('ol').replaceChildren(...progress.steps.map((s) => el('li', { className: s === now ? 'now' : progress.done.has(s.id) ? 'done' : '' },
+    el('b', { textContent: s.title }), ...(progress.done.has(s.id) ? [el('span', { className: 'unseen', textContent: ' (done)' })] : []), ...(s === now ? [el('p', {}, ...pieces(s.how).map(([text, key]) => (key ? el('kbd', { textContent: text }) : text)))] : []))));
+  $('steps').querySelector(':scope > p').hidden = !progress.finished; $('stepsClose').textContent = progress.finished ? 'Close' : 'Skip';
+}
+$('stepsClose').onclick = () => { progress.close(); remember('steps', progress.keep); renderer.domElement.focus({ preventScroll: true }); };
+$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; remember('steps', progress.keep); shut('help'); };
+
 function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 
 function step(dt) {
   clock += dt;
-  movePlayer(dt); updateJourney(dt);
+  const { x, z } = you.position; movePlayer(dt); countWalk({ x, z }); updateJourney(dt);
   const p = you.position;
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;
   if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
@@ -772,7 +801,7 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); updateCrowd(dt); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  moveCamera(dt); updateLabels(); updateWhere();
+  moveCamera(dt); updateLabels(); updateWhere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);

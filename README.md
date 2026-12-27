@@ -10,6 +10,8 @@ That builds the example, a small city drawn from this repository's own Python.
 
 Open http://localhost:8767/ for the first city, or add `?city=<project>` for another.
 
+The first steps in the top left corner show a newcomer what to do, and tick themselves off. They are listed in `steps.js`; Help shows them again.
+
 Press N, or the Dusk button, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way.
 Help has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
 The page changes to it by itself if the first few seconds are slow. The light is all in `light.js`.
