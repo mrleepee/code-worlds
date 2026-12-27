@@ -81,6 +81,7 @@ class Lantern extends beside(Person) {
 }
 
 const PARTS = ['Shell', 'Arm_L', 'Arm_R', 'Eye_L', 'Eye_R', 'Foot_Inner_L', 'Foot_Inner_R', 'Foot_Outer_L', 'Foot_Outer_R'], SIZE = 1.1, STRIDE = 1.5;   // STRIDE is metres for one full step cycle
+const SINK = 0.06, TUCK = 0.55, LEAN = 0.16;   // how far limbs reach into the shell, and how far feet and body tilt in flight
 /** Clawd is small and has no skeleton, so the parts are moved here. Walking along a path and turning are the same as for everyone. */
 class Clawd extends beside(Object) {
   constructor(model) {
@@ -93,7 +94,18 @@ class Clawd extends beside(Object) {
     this.heading = 0; this.path = null; this.clip = 'Idle'; this.speed = 0;
     this.mood = { t: 0, blink: 2, talk: 0, lively: 0, step: 0, going: 0, turn: 0, tilt: 0, look: 0, flying: 0, up: false, thinking: false, near: false };
     model.updateMatrixWorld(true);
-    this.jetsAt = PARTS.slice(5).map((n) => { const p = this.parts[n].getWorldPosition(new THREE.Vector3()); this.root.worldToLocal(p); return [p.x, p.y * 0.35, p.z]; });
+    // Limbs only just touch the shell, so a swing would open a gap. Reach each one further in, its far end staying where it is.
+    const box = new THREE.Box3(), feet = PARTS.slice(5), tips = {};
+    for (const n of ['Arm_L', 'Arm_R', ...feet]) {
+      const p = this.parts[n], at = p.getWorldPosition(new THREE.Vector3()), axis = n.startsWith('Arm') ? 'x' : 'y'; box.setFromObject(p);
+      const out = Math.abs(box.max[axis] - at[axis]) > Math.abs(box.min[axis] - at[axis]) ? box.max[axis] - at[axis] : box.min[axis] - at[axis], long = Math.abs(out) / SIZE; tips[n] = out / SIZE / p.scale[axis];
+      p.position[axis] -= Math.sign(out) * SINK; p.scale[axis] *= (long + SINK) / long;
+    }
+    // Where the soles are while flying, measured from the root: that is where flames belong.
+    this.body.rotation.x = LEAN; for (const n of feet) this.parts[n].rotation.x = TUCK;
+    model.updateMatrixWorld(true);
+    this.jetsAt = feet.map((n) => { const p = this.parts[n]; return this.root.worldToLocal(p.localToWorld(new THREE.Vector3(0, tips[n], 0))).toArray(); });
+    this.body.rotation.x = 0; for (const n of feet) this.parts[n].rotation.x = 0;
   }
   get position() { return this.root.position; }
   play(name, speed = 0) { this.clip = name; this.speed = speed; }
@@ -116,10 +128,10 @@ class Clawd extends beside(Object) {
     if (m.near) { const c = this.people.camera.position; yaw = Math.atan2(c.x - this.position.x, c.z - this.position.z) - this.root.rotation.y; yaw = Math.max(-0.5, Math.min(0.5, Math.atan2(Math.sin(yaw), Math.cos(yaw)))); }
     to('turn', yaw, 4); to('tilt', m.thinking ? 0.07 : 0, 4); to('look', m.thinking ? Math.sin(m.t * 2.4) : 0, 7);
     const swing = Math.sin(m.step) * 0.62 * m.going, hop = Math.abs(Math.cos(m.step)) * 0.045 * m.going, beat = Math.sin(m.t * 9) * m.lively;
-    parts.Foot_Inner_L.rotation.x = parts.Foot_Outer_R.rotation.x = swing + 0.55 * m.flying; parts.Foot_Inner_R.rotation.x = parts.Foot_Outer_L.rotation.x = -swing + 0.55 * m.flying;
+    parts.Foot_Inner_L.rotation.x = parts.Foot_Outer_R.rotation.x = swing + TUCK * m.flying; parts.Foot_Inner_R.rotation.x = parts.Foot_Outer_L.rotation.x = -swing + TUCK * m.flying;
     // Breathing and talking squash the shell a little, never so far that the feet leave the ground.
     this.body.scale.set(SIZE * (1 - 0.012 * beat), SIZE * (1 + 0.008 * Math.sin(m.t * 2) + 0.022 * beat), SIZE); this.body.position.y = hop;
-    this.body.rotation.set(0.05 * m.going + 0.16 * m.flying, m.turn, m.tilt * Math.sin(m.t * 1.3) + 0.035 * Math.sin(m.step) * m.going);
+    this.body.rotation.set(0.05 * m.going + LEAN * m.flying, m.turn, m.tilt * Math.sin(m.t * 1.3) + 0.035 * Math.sin(m.step) * m.going);
     const wave = 0.18 * Math.sin(m.t * 6.3) * m.lively, idle = 0.05 * Math.sin(m.t * 2);
     parts.Arm_L.rotation.set(0, -0.35 * swing, idle + wave + 0.12 * m.lively + 0.22 * m.flying); parts.Arm_R.rotation.set(0, -0.35 * swing, -idle + 0.18 * Math.sin(m.t * 5.1 + 1) * m.lively - 0.12 * m.lively - 0.22 * m.flying);
     if ((m.blink -= dt) < -0.14) m.blink = 1.8 + 3.5 * Math.random();
