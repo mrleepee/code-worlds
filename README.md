@@ -1,6 +1,7 @@
 # Code worlds
 
 A walkable 3D city drawn from a codebase. One building is one module.
+What it is for, what works today and what comes next are in [VISION.md](VISION.md).
 
     python3 extract.py projects/code_worlds
     python3 serve.py
