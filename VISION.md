@@ -21,11 +21,11 @@ These rules are drawn from how the project already works. A new idea should fit 
 |---|---|
 | A city from a Python or Rust codebase | Done |
 | People who explain their jobs, aloud if you record voices | Done |
-| Claude beside you, answering from the code | Done |
+| Claude beside you, answering from the code, as Clawd if you have the model | Done |
 | Guided stories, and levers that stop a service | Done, but written by hand for each city |
 | Replay of a real run | Done for Python, one run at a time |
 | Buildings that stay put between builds | Done |
-| A fast ride, a new model for Claude, better opening help | In progress |
+| A fast ride, better opening help | In progress |
 | **Different inputs, different code paths** | **In progress: the next big thing** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
@@ -40,7 +40,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 **People.** Everyone can say what they are responsible for, how it works, whom they work with and what breaks without them. The answers are put together from the code. Kokoro can record voices for the main lines.
 
-**Claude.** Claude walks beside you and takes typed questions about the person, building or district in front of you, using your own Claude Code with only the tools that read files.
+**Claude.** Claude walks beside you and takes typed questions about the person, building or district in front of you, using your own Claude Code with only the tools that read files. Claude appears as Clawd where the model file is in your copy, and has a lantern for a head everywhere else. The model is not part of this repository.
 
 **Stories and levers.** A guide can lead you through a route. A lever stops a service, and a simulation shows what happens to the work. Both need someone to describe them in the project folder first.
 
@@ -51,7 +51,6 @@ These rules are drawn from how the project already works. A new idea should fit 
 None of this is on `main` yet.
 
 - **A fast ride** through the city, with Claude flying beside you.
-- **A new model for Claude**, in place of the lantern-headed figure.
 - **Opening help** that gets a newcomer doing something, in place of a list of keys.
 - **Code paths**, described next.
 
