@@ -82,6 +82,14 @@
      [
       "read_python_test.py",
       7.89
+     ],
+     [
+      "record_paths.py",
+      8.93
+     ],
+     [
+      "record_paths_test.py",
+      7.49
      ]
     ]
    }

@@ -11,6 +11,7 @@ import { JOB, Jobs, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { Companion, LOOK } from './companion.js';
+import { Paths } from './paths.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -292,6 +293,9 @@ async function startReplay(story) {
   for (const p of [...owners, ...workers]) p.root.visible = false;           // the everyday traffic is invented, and this is not
   replay.begin(story, run); $('traffic').hidden = true;
 }
+
+// ---- how the way through the code changes with the input ----
+let paths = null;
 
 // ---- levers and the traffic they interrupt ----
 const sim = new Sim(data.levers.map((l) => l.id), data.traffic), leverOf = new Map(world.levers.map((l) => [l.id, l]));
@@ -627,6 +631,7 @@ function findTarget() {
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
   for (const c of cast) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
+  if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
   if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
@@ -647,7 +652,7 @@ function updateLabels() {
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
-    place($('prompt'), target.at, target.at.fn ? 1.75 : 2.4);
+    place($('prompt'), target.at, target.at.label ?? (target.at.fn ? 1.75 : 2.4));
   } else $('prompt').hidden = true;
 }
 const about = (p) => p.about || data.landmarks.filter((l) => l.z < p.z0 && l.z > p.z1).map((l) => l.of).join(', ');
@@ -762,7 +767,7 @@ function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); cam
 addEventListener('resize', size); size();
 
 function step(dt) {
-  clock += dt;
+  clock += dt; paths?.tick(dt);
   movePlayer(dt); updateJourney(dt);
   const p = you.position;
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;
@@ -771,14 +776,15 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); updateCrowd(dt); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  moveCamera(dt); updateLabels(); updateWhere();
+  moveCamera(dt); paths?.film(dt); updateLabels(); updateWhere();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
     light.follow(0, -50);
   }
 }
+Paths.load({ $, el, scene, camera, home, nav, byId, you, look, talk, shut, showCode, travel, place, busy: () => replay.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; } }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { get paths() { return paths; }, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = $('start').hidden = false; $('start').querySelector('button').focus();

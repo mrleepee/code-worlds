@@ -1,0 +1,44 @@
+{
+ "title": "Building a small city",
+ "about": "A made-up shop with a few files is turned into a city. Change what goes in and see which way the builder goes.",
+ "run": "extract",
+ "args": ["{files}/city"],
+ "copy": ["*.py", "kinds.json"],
+ "needs": ["tree_sitter", "tree_sitter_rust"],
+ "files": {
+  "shop/till.py": ["\"\"\"Takes the money.\"\"\"", "from shelf import price", "", "", "def pay(item):", "    return price(item)"],
+  "shop/shelf.py": ["\"\"\"Knows what things cost.\"\"\"", "", "", "def price(item):", "    return 3"],
+  "shop/Cargo.toml": ["[package]", "name = \"shop\"", "version = \"0.1.0\""],
+  "shop/src/lib.rs": ["//! The shop.", "pub mod till;", "pub mod shelf;", "pub fn open() {}"],
+  "shop/src/till.rs": ["//! Takes the money.", "use crate::shelf::price;", "pub fn pay() -> u32 { price() }"],
+  "shop/src/shelf.rs": ["//! Knows what things cost.", "pub fn price() -> u32 { 3 }"],
+  "shop/NOTES.md": ["The till opens at nine."],
+  "city/stories.json": "[{\"id\": \"day\", \"button\": \"A day\", \"guide\": {\"name\": \"Baker\", \"of\": \"the shop\"}, \"stops\": [{\"at\": \"@entrance\", \"title\": \"Morning\", \"stage\": \"open\", \"say\": \"We open at nine.\", \"code\": \"NOTES.md#opens at nine\"}]}]"
+ },
+ "inputs": [
+  {"id": "language", "ask": "What is the shop written in?", "choices": [
+   {"id": "python", "label": "Python", "files": {"city/city.json": {"title": "Shop", "repo": "../shop", "root": ".", "package": ""}}},
+   {"id": "rust", "label": "Rust", "files": {"city/city.json": {"title": "Shop", "repo": "../shop", "root": ".", "language": "rust"}}}
+  ]},
+  {"id": "notes", "ask": "Is the line that a story quotes still there?", "choices": [
+   {"id": "true", "label": "Yes, still there"},
+   {"id": "gone", "label": "No, it is gone", "since": {"files": {"shop/NOTES.md": ["The till opens at ten."]}}}
+  ]},
+  {"id": "built", "ask": "Has its city been built before?", "choices": [
+   {"id": "never", "label": "Never"},
+   {"id": "same", "label": "Yes, nothing changed", "earlier": true},
+   {"id": "added", "label": "Yes, then a file was added", "earlier": true, "since": {"files": {"shop/oven.py": ["\"\"\"Bakes.\"\"\""], "shop/src/oven.rs": ["//! Bakes.", "pub fn bake() {}"]}}},
+   {"id": "swapped", "label": "Yes, then a file was replaced", "earlier": true, "since": {"without": ["shop/shelf.py", "shop/src/shelf.rs"], "files": {"shop/oven.py": ["\"\"\"Bakes.\"\"\""], "shop/src/oven.rs": ["//! Bakes.", "pub fn bake() {}"]}}}
+  ]}
+ ],
+ "words": {
+  "extract.py::City.bands#known": {"ask": "Has this city been built before?", "yes": "Keep its order", "no": "Lay it out"},
+  "places.py::Places.assign#left": {"ask": "Is there an empty plot that fits?", "yes": "Take that plot", "no": "Find new ground", "skipped": "No new building needed a plot."},
+  "extract.py::City.resolve#what in line": {"ask": "Is the quoted line still there?", "yes": "Point at it", "no": "Note a problem"},
+  "extract.py::City.build#self.problems": {"ask": "Is anything written here untrue?", "yes": "Stop and say so", "no": "Carry on"}
+ },
+ "calls": {
+  "extract.py > read_python.py": "The language picks the reader from a table, so there is no gate here.",
+  "extract.py > read_rust.py": "The language picks the reader from a table, so there is no gate here."
+ }
+}
