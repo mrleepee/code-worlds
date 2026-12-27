@@ -194,6 +194,26 @@ export function buildWorld(scene, data, kit, colliders) {
   const marks = new Map(data.landmarks.map((l) => [l.id, l])), all = (kind) => data.landmarks.filter((l) => l.kind === kind);
   const runs = (mark) => data.levers.every((l) => l.place !== mark.id || up[l.id]);     // nobody has stopped it
   const nav = new Nav({ x0: -116, x1: 116, z0: data.north - 8, z1: 2 });
+  // What stands in the way of anyone flying, with its full height.
+  const tall = [], box3 = new THREE.Box3(), tower = (x0, z0, x1, z1, height) => tall.push({ x0, z0, x1, z1, height });
+  /** A big model is mostly gaps, so its height is taken for each 2 m square, and equal neighbours are joined. */
+  const stands = (o) => {
+    const high = new Map(), corner = new THREE.Vector3(); o.updateMatrixWorld(true);
+    o.traverse((n) => {
+      if (!n.isMesh) return;
+      const { position } = n.geometry.attributes, { index } = n.geometry;
+      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+        box3.makeEmpty(); for (let k = 0; k < 3; k++) box3.expandByPoint(corner.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(n.matrixWorld));
+        if (box3.max.y < 1) continue;
+        for (let a = Math.floor(box3.min.x / 2); a <= box3.max.x / 2; a++) for (let b = Math.floor(box3.min.z / 2); b <= box3.max.z / 2; b++) high.set(`${a},${b}`, Math.max(high.get(`${a},${b}`) ?? 0, Math.ceil(box3.max.y)));
+      }
+    });
+    for (const [key, height] of high) {
+      const [a, b] = key.split(',').map(Number); if (high.get(`${a - 1},${b}`) === height) continue;
+      let to = a + 1; while (high.get(`${to},${b}`) === height) to++;
+      tower(a * 2, b * 2, to * 2, b * 2 + 2, height);
+    }
+  };
   const shade = (o) => o.traverse((n) => { if (n.isMesh) { n.castShadow = n.receiveShadow = true; } });
   const matrix = (x, y, z, r = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r), new THREE.Vector3(s, s, s));
   const scatter = (name, matrices, shadow = true) => {
@@ -241,7 +261,7 @@ export function buildWorld(scene, data, kit, colliders) {
   const landmarks = {};
   for (const { id, model, height, x, z } of data.landmarks) {
     const o = kit.getObjectByName(model).clone(true);
-    o.position.set(x, 0, z); shade(o); scene.add(o);
+    o.position.set(x, 0, z); shade(o); scene.add(o); stands(o);
     landmarks[id] = o;
     for (const [a, b, c, d] of colliders[model] ?? []) nav.add([a + x, b + z, c + x, d + z], height, id);
   }
@@ -250,7 +270,7 @@ export function buildWorld(scene, data, kit, colliders) {
   data.ships.forEach(({ name, x }, i) => {
     const ship = kit.getObjectByName('ship').clone(true), board = label(name, { size: 1.9 });
     ship.position.set(x, -0.4, 19); ship.rotation.y = x < 0 ? Math.PI : Math.PI; shade(ship);
-    board.position.set(x, 13.2, 14); scene.add(ship, board);
+    board.position.set(x, 13.2, 14); scene.add(ship, board); stands(ship);
     ships[name] = new THREE.Vector3(x, 8, 19); hulls[name] = ship;
     ticks.push((t) => { ship.position.y = -0.4 + 0.12 * Math.sin(t * 0.9 + i); ship.rotation.z = 0.016 * Math.sin(t * 0.7 + i * 2); });
   });
@@ -332,7 +352,7 @@ export function buildWorld(scene, data, kit, colliders) {
       model.add(new THREE.Mesh(new THREE.TubeGeometry(curve, self ? 30 : 1, 0.07, 8), new THREE.MeshStandardMaterial({ color: '#0a377d', roughness: 0.5 })));
       const tag = label(link, { size: 0.36, color: '#ffffff', bg: '#0a377d' }); tag.position.copy(self ? p.clone().add(new THREE.Vector3(0, -2, 0)) : p.clone().lerp(q, 0.55)); model.add(tag);
     }
-    model.position.set(mark.x, 0, mark.z); scene.add(model); models.set(mark.id, model);
+    model.position.set(mark.x, 0, mark.z); scene.add(model); tower(mark.x - 9.5, mark.z - 9.5, mark.x + 9.5, mark.z + 9.5, 11); models.set(mark.id, model);
     ticks.push((t, dt) => { if (runs(mark)) model.rotation.y += dt * 0.06; });
   }
 
@@ -347,6 +367,7 @@ export function buildWorld(scene, data, kit, colliders) {
     m.upper = batch.addInstance(batch.addGeometry(uppers[i]));
     batch.setMatrixAt(m.upper, matrix(m.x, 0, m.z));
     for (const box of groundFloor(floor, m)) nav.add(box, m.h, m);
+    tower(m.x - m.w / 2 - 0.5, m.z - m.d / 2 - 0.5, m.x + m.w / 2 + 0.5, m.z + m.d / 2 + 0.5, m.h + (m.churn ? 3.4 : 0.3 + Math.min(3, m.d * 0.3)));
     m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
     m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
     const size = (fn) => fn.b - fn.a, list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
@@ -390,6 +411,7 @@ export function buildWorld(scene, data, kit, colliders) {
     posts.box(foot - 0.16, 0, z - 0.16, foot + 0.16, 7.75, z + 0.16, '#16264a');
     posts.box(Math.min(foot, s * 0.4), 7.55, z - 0.12, Math.max(foot, s * 0.4), 7.75, z + 0.12, '#16264a');
     posts.box(mid - 3.2, 5.75, z - 0.08, mid + 3.2, 7.55, z + 0.08, b.color);
+    tower(Math.min(foot, s * 0.4), z - 0.3, Math.max(foot, s * 0.4), z + 0.3, 7.8);
     nav.add([foot - 0.2, z - 0.2, foot + 0.2, z + 0.2], 2);
     for (const r of [0, Math.PI]) gantries.push({ text: b.name, sub: b.of, x: mid, y: 5.8, z: z + (r ? -0.1 : 0.1), w: 6.3, h: 1.7, r, bg: b.color });
   }
@@ -410,8 +432,13 @@ export function buildWorld(scene, data, kit, colliders) {
   }
   for (let i = 0; i < 220; i++) { const s = i % 2 ? 1 : -1, r = hash(`tree${i}`); trees.push([s * (119 + (r % 90)), -4 - ((r >> 8) % Math.round(-n))]); }
   for (const [x, z] of [...trees, ...lamps]) if (Math.abs(x) < 114) nav.add([x - 0.22, z - 0.22, x + 0.22, z + 0.22], 0.5);
-  scatter('tree', trees.map(([x, z]) => matrix(x, -0.05, z, x * 7 + z, 0.85 + (hash(`${x}${z}`) % 40) / 100)));
+  const grown = (x, z) => 0.85 + (hash(`${x}${z}`) % 40) / 100;
+  scatter('tree', trees.map(([x, z]) => matrix(x, -0.05, z, x * 7 + z, grown(x, z))));
   scatter('lamp', lamps.map(([x, z]) => matrix(x, 0, z)));
+  for (const [name, spots, size] of [['tree', trees, grown], ['lamp', lamps, () => 1]]) {
+    box3.setFromObject(kit.getObjectByName(name)); const wide = (box3.max.x - box3.min.x) / 2, high = box3.max.y - box3.min.y;
+    for (const [x, z] of spots) { const k = size(x, z); tower(x - wide * k, z - wide * k, x + wide * k, z + wide * k, high * k); }
+  }
   const cloth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 1.5, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.9 }), lamps.length);     // banners in the borough's colour
   lamps.forEach(([x, z], i) => { cloth.setMatrixAt(i, matrix(x + Math.sign(x) * 0.5, 2.85, z)); cloth.setColorAt(i, new THREE.Color(wardAt(x + Math.sign(x), z)?.color ?? '#0a377d')); });
   cloth.castShadow = true; cloth.computeBoundingSphere(); scene.add(cloth);
@@ -473,7 +500,7 @@ export function buildWorld(scene, data, kit, colliders) {
   ticks.push((t, dt) => { for (const l of levers) { l.swing += ((up[l.id] ? 0 : 1) - l.swing) * Math.min(1, dt * 9); l.arm.rotation.x = -0.5 + 1.25 * l.swing; } });
 
   return {
-    nav, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, setNight, lamps, surfaces: { ground, sea, flat: [pools] }, showPapers, wardAt,
+    nav, tall, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, setNight, lamps, surfaces: { ground, sea, flat: [pools] }, showPapers, wardAt,
     openRoof(m) { if (this.open === m) return; if (this.open) batch.setVisibleAt(this.open.upper, true); if (m) batch.setVisibleAt(m.upper, false); this.open = m; },
   };
 }

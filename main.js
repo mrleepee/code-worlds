@@ -11,6 +11,7 @@ import { JOB, Jobs, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { MODEL, makeClaude } from './companion.js';
+import { Ride } from './ride.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -71,6 +72,9 @@ const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ..
 const claude = makeClaude(people, scene, clawd);
 claude.position.set(2.4, 0, -5); claude.root.visible = false;
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const ride = new Ride(scene, world.tall, { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm);
 
 // ---- panels ----
 const open = (id) => { $(id).hidden = false; };
@@ -138,7 +142,7 @@ const showClaude = (on) => { claude.away = !on; remember('claude', on ? 'here' :
 function askClaude(about = topic ?? { ref: around() }, last = null) {
   if (replay.on) return;
   for (const id of ['card', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
-  showClaude(true); if (dist(claude.position, you.position) > 3.5 || !claude.root.visible) { claude.root.visible = true; claude.join(you, look.yaw, nav); }
+  showClaude(true); if (dist(claude.position, you.position) > 3.5 || !claude.root.visible) { claude.root.visible = true; if (!ride.on) claude.join(you, look.yaw, nav); }
   const { name } = subjectOf(about.ref, jobs), send = (q) => putToClaude(about, q);
   const input = el('input', { type: 'text', maxLength: 1000, placeholder: last ? 'Ask something else' : `Ask about ${name}`, ariaLabel: `Your question about ${name}`, autocomplete: 'off' });
   const form = el('form', { className: 'ask', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); } }, input, el('button', { textContent: 'Ask', className: 'go' }));
@@ -219,8 +223,33 @@ function trailTo(to) {
 function travel(to, then = null) {
   if (replay.on) replay.leave();
   const p = to.door ?? to;
+  if (ride.on && !then) { flyTo({ x: p.x, z: p.z + (to.door ? 1.6 : 0) }, true); return; }
   $('fade').style.opacity = 1;
-  setTimeout(() => { journey.auto = false; you.path = null; you.position.set(p.x, 0, p.z + (to.door ? 1.6 : 0)); you.heading = Math.PI; you.root.rotation.y = Math.PI; look.yaw = 0; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
+  setTimeout(() => { hopOff(); journey.auto = false; you.path = null; you.position.set(p.x, 0, p.z + (to.door ? 1.6 : 0)); you.heading = Math.PI; you.root.rotation.y = Math.PI; look.yaw = 0; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
+}
+
+// ---- the flying carpet ----
+function flyTo(to, land = false) { look.over = null; journey.auto = false; ride.flight.go(to, land); }
+function hopOff() { if (!ride.on) return; ride.stop(you, claude); drawRide(); }
+/** On from anywhere. Off at the door of the building below, or on the nearest open ground. */
+function toggleRide() {
+  if (replay.on) return;
+  for (const id of ['talk', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
+  if (!ride.on) { trailTo(null); you.path = null; you.trailing = journey.auto = false; ride.start(you); drawRide(); return; }
+  const { x, z } = you.position, m = modules.find((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2);
+  ride.flight.land(m ? ride.flight.clearing(m.door.x, m.door.z + 1.6, nav) : ride.flight.clearing(x, z, nav));
+}
+function drawRide() { $('riding').hidden = !ride.on; $('bRide').textContent = ride.on ? 'Land' : 'Fly'; $('bRide').setAttribute('aria-pressed', ride.on); }
+function steerRide(dt) {
+  const held = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
+  const forward = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'), up = held('Space') - held('KeyX'), turn = held('KeyA', 'ArrowLeft') - held('KeyD', 'ArrowRight');
+  if ((forward || up || turn) && !$('talk').hidden) shut('talk');
+  if (talkingTo) ride.flight.to = null;
+  if (forward || up || turn) look.over = null;
+  ride.turn = (ride.turn ?? 0) + (turn * 1.75 - (ride.turn ?? 0)) * Math.min(1, dt * 7);
+  look.yaw += ride.turn * dt;
+  if (turn) ride.flight.to = ride.flight.mode === 'land' ? ride.flight.to : null;
+  if (ride.step(dt, you, { forward, up, fast: held('ShiftLeft', 'ShiftRight') === 1, steer: look.yaw + Math.PI })) hopOff(); else if (ride.flight.to) easeBehind(dt);
 }
 
 // ---- stories: someone to follow, stop by stop ----
@@ -232,6 +261,7 @@ function placeOf(at) {
 }
 function startJourney(story = data.stories[0]) {
   if (replay.on) replay.leave();
+  hopOff();
   ['talk', 'card', 'help', 'map', 'levers', 'start'].forEach((id) => { $(id).hidden = true; });
   clearLinks(); trailTo(null);
   Object.assign(journey, { story, at: -1, state: 'off', auto: true });
@@ -275,7 +305,7 @@ function updateJourney(dt) {
   const gap = dist(courier.position, you.position);
   if (courier.path?.length && gap > 15) { courier.play('Hold'); courier.face(you.position.x, you.position.z); courier.waiting = true; } else if (courier.path?.length && !(courier.waiting && gap > 8)) { courier.waiting = false; courier.follow(dt, 6.4); } else if (!courier.path?.length) {
     courier.play('Hold'); courier.face(you.position.x, you.position.z);
-    if (gap < (journey.auto ? 3 : 5.5)) tellStop();
+    if (gap < (journey.auto ? 3 : 5.5) && !ride.on) tellStop();
   }
 }
 
@@ -284,11 +314,11 @@ const replay = new Replay({ $, el, scene, data, modules, courier, helpers: runne
   fade() { $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 120); },
   turn() { you.position.copy(courier.position); aim.set(you.position.x, 1.55, you.position.z); },
   look(at) { const close = at.startsWith('@'); if (close !== this.close) { this.close = close; look.want = close ? 9 : 17; look.pitch = close ? 0.3 : 0.5; } },
-  left() { this.close = null; $('bLevers').hidden = false; you.root.visible = true; you.path = null; look.want = 9; look.pitch = 0.36; const p = nav.centre(nav.open(courier.position.x, courier.position.z + 1.6)); you.position.set(p.x, 0, p.z); renderer.domElement.focus({ preventScroll: true }); } });
+  left() { this.close = null; $('bRide').hidden = $('bLevers').hidden = false; you.root.visible = true; you.path = null; look.want = 9; look.pitch = 0.36; const p = nav.centre(nav.open(courier.position.x, courier.position.z + 1.6)); you.position.set(p.x, 0, p.z); renderer.domElement.focus({ preventScroll: true }); } });
 async function startReplay(story) {
   const run = await fetch(`${home}/${story.replay.file}`).then((r) => { if (!r.ok) throw new Error(`${story.replay.file} is missing. Run extract.py again.`); return r.json(); });
   ['talk', 'card', 'help', 'map', 'levers', 'start', 'route', 'code'].forEach((id) => { $(id).hidden = true; });
-  $('bLevers').hidden = true; clearLinks(); trailTo(null); startAll(); talkingTo = null; Object.assign(journey, { state: 'off', auto: false }); inside = null;
+  hopOff(); $('bRide').hidden = $('bLevers').hidden = true; clearLinks(); trailTo(null); startAll(); talkingTo = null; Object.assign(journey, { state: 'off', auto: false }); inside = null;
   for (const [name, p] of Object.entries(run.places)) { const m = p.at && markOf.get(p.at.slice(1)); replay.places[name] = p.ship ? world.ships[p.ship] : m ? new THREE.Vector3(m.x, 5, m.z) : null; }
   for (const p of [...owners, ...workers]) p.root.visible = false;           // the everyday traffic is invented, and this is not
   replay.begin(story, run); $('traffic').hidden = true;
@@ -382,13 +412,15 @@ addEventListener('keydown', (e) => {
   if (typing() || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return;
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
+  if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { $('bSound').click(); return; }
   if (e.code === 'KeyL' && data.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
   if (e.key === '/') { e.preventDefault(); $('find').querySelector('input').focus(); return; }
-  if (e.code.startsWith('Arrow') && document.activeElement === renderer.domElement) e.preventDefault();
+  if (e.code === 'Space' && document.activeElement?.tagName === 'BUTTON') return;                 // it presses the button
+  if ((e.code.startsWith('Arrow') || e.code === 'Space') && document.activeElement === renderer.domElement) e.preventDefault();
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -408,7 +440,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (drag.moved > 5) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
   const p = ray.ray.intersectPlane(plane, new THREE.Vector3());
-  if (p && !replay.on && p.distanceTo(you.position) < 90) { you.path = nav.path(you.position, { x: p.x, z: p.z }); journey.auto = false; }
+  if (p && !replay.on && ride.on && p.distanceTo(you.position) < 400) { if (talkingTo) shut('talk'); flyTo(p); } else if (p && !replay.on && p.distanceTo(you.position) < 90) { you.path = nav.path(you.position, { x: p.x, z: p.z }); journey.auto = false; }
 });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); look.want = Math.min(34, Math.max(3.5, look.want * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 
@@ -446,6 +478,7 @@ function movePlayer(dt) {
     if (replay.mode === 'walk' && courier.path?.length) easeYaw(courier.heading + Math.PI, dt);
     return;
   }
+  if (ride.on) { steerRide(dt); return; }
   const p = you.position, x0 = p.x, z0 = p.z;
   walkPlayer(dt);
   if (!you.path?.length) { standClear(p, dt); nav.collide(p); }        // a planned route is already clear, and being pushed off it is what made you shake
@@ -507,9 +540,13 @@ function glide(s, to, time, dt) {
   return s.at;
 }
 /** While you talk, the view comes in on the other person's face. at runs from 0, your own view, to 1. */
-const shot = { at: 0, t: 0, v: 0, who: null, head: new THREE.Vector3(), rel: new THREE.Vector3(), from: 0, fresh: true }, WIDE = camera.fov, CLOSE = 27, calm = matchMedia('(prefers-reduced-motion: reduce)');
+const shot = { at: 0, t: 0, v: 0, who: null, head: new THREE.Vector3(), rel: new THREE.Vector3(), from: 0, fresh: true }, WIDE = camera.fov, CLOSE = 27;
 const spot = new THREE.Vector3(), level = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+let zoom = 0;                                                         // the view widens with speed
 function closeUp(dt) {
+  zoom += (ride.rush * 13 - zoom) * Math.min(1, dt * 3);
+  const lens = WIDE + zoom + (CLOSE - WIDE - zoom) * shot.at;
+  if (Math.abs(camera.fov - lens) > 0.01) { camera.fov = lens; camera.updateProjectionMatrix(); }
   if (!shot.who) return;
   const on = talkingTo === shot.who && !$('talk').hidden && $('card').hidden && $('levers').hidden && $('map').hidden;
   shot.v += ((on ? 1 : -1) - shot.v) * Math.min(1, dt * 5);                              // turns round gently if you leave half way in
@@ -517,7 +554,6 @@ function closeUp(dt) {
   if (!shot.t) { if (talkingTo !== shot.who) { shot.who.close(false); shot.who = null; } }
   portrait.value = shot.at * (inside || light.mood.night ? 2.1 : 0.6);
   you.root.visible = shot.at < 0.35;
-  if (camera.fov !== (camera.fov = WIDE + (CLOSE - WIDE) * shot.at)) camera.updateProjectionMatrix();
   if (!shot.who || !shot.at) return;
   const p = shot.who; p.gazeFrom(spot); shot.head.lerp(spot, Math.min(1, dt * 5));
   const to = Math.atan2(you.position.x - p.position.x, you.position.z - p.position.z) + 0.32;
@@ -540,13 +576,13 @@ function moveCamera(dt) {
   if (down !== moveCamera.down) { moveCamera.down = down; if (down) camera.setViewOffset(innerWidth, innerHeight, 0, down, innerWidth, innerHeight); else camera.clearViewOffset(); }
   look.lift = glide(lift, inside ? 1 : 0, 0.55, dt);
   const pitch = look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift;
-  aim.lerp(eye.set(you.position.x, 1.55, you.position.z), Math.min(1, dt * 12));
+  aim.lerp(eye.set(you.position.x, you.position.y + 1.55, you.position.z), Math.min(1, dt * 12));
   if (aim.distanceTo(eye) > 12) aim.copy(eye);
   const dir = new THREE.Vector3(Math.sin(look.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(look.yaw) * Math.cos(pitch));
   // Come in quickly for a wall, and stay in for a moment, so that passing a row of buildings does not pump the view.
-  const want = Math.max(1.5, clearDistance(eye, dir, look.want) - 0.25);
+  const want = Math.max(1.5, clearDistance(eye, dir, look.want + (ride.on ? 3 : 0) + ride.rush * 3) - 0.25);
   if (want <= reach.near + 0.05 || (reach.held -= dt) <= 0) { if (want <= reach.near + 0.05) reach.held = 0.45; reach.near = want; }
-  look.d = glide(reach, Math.min(reach.near, look.want), reach.near < reach.at ? 0.24 + 0.05 * (reach.at - reach.near) : 0.8, dt);
+  look.d = glide(reach, reach.near, reach.near < reach.at ? 0.24 + 0.05 * (reach.at - reach.near) : 0.8, dt);
   camera.position.copy(aim).addScaledVector(dir, look.d);
   // Showing connections lifts the view until you walk again.
   look.rise = glide(rise, look.over ? 1 : 0, 0.8, dt);
@@ -567,7 +603,7 @@ function moveCamera(dt) {
 let crowdAt = -1, wanted = null;
 const seen = new THREE.Frustum(), sight = new THREE.Matrix4(), body = new THREE.Sphere(new THREE.Vector3(), 2);
 function updateCrowd(dt) {
-  if (clock - crowdAt > 0.5) {
+  if (clock - crowdAt > 0.5 && ride.speed < 14) {                              // dressing people takes time, and at speed they are only specks
     crowdAt = clock;
     const near = modules.map((m) => [dist(m.door, you.position), m]).filter(([d]) => d < 48).sort((a, b) => a[0] - b[0]).slice(0, keepers.length).map(([, m]) => m);
     for (const k of keepers) if (k.module && !near.includes(k.module)) { k.module = null; k.root.visible = false; }
@@ -615,15 +651,16 @@ function updateCrowd(dt) {
 /** Claude keeps beside you, and stands still while anyone is talking. */
 function updateClaude(dt) {
   const here = !claude.away && !replay.on;
-  if (here && !claude.root.visible) claude.join(you, look.yaw, nav);
+  if (here && !claude.root.visible && !ride.on) claude.join(you, look.yaw, nav);
   claude.root.visible = here;
   if (!here) return;
+  if (ride.on) { ride.escort(dt, you, claude, talkingTo === claude); return; }
   if (talkingTo) { claude.path = null; claude.play('Idle'); const at = talkingTo === claude ? you : talkingTo; claude.face(at.position.x, at.position.z); } else claude.walkBeside(you, look.yaw, nav, dt);
 }
 
 function findTarget() {
   const p = you.position, options = [];
-  if (replay.on) { target = null; return; }
+  if (replay.on || ride.on) { target = null; return; }
   const add = (d, reach, text, run, at) => { if (d < reach) options.push({ score: d / reach, text, run, at }); };
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
@@ -715,7 +752,7 @@ map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').text
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); travel(open_); };
 
 // ---- start ----
-$('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bLevers').onclick = toggleLevers;
+$('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
@@ -767,9 +804,10 @@ function step(dt) {
   movePlayer(dt); updateJourney(dt);
   const p = you.position;
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;
-  if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
+  if (ride.on && (p.y > (inside?.h ?? 0) + 2 || !inside)) inside = null;                        // the roof shuts once you are out through it
+  else if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
-  updateTraffic(dt); updateClaude(dt); updateCrowd(dt); findTarget(); world.tick(clock, dt);
+  updateTraffic(dt); updateClaude(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   moveCamera(dt); updateLabels(); updateWhere();
@@ -781,5 +819,5 @@ function step(dt) {
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = $('start').hidden = false; $('start').querySelector('button').focus();
