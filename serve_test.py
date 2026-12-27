@@ -110,6 +110,16 @@ class Serving(unittest.TestCase):
         self.page.claude = None
         self.assertIn("isn't installed", self.news()[0]["text"])
 
+    def test_an_old_claude_code_is_passed_over(self):
+        for name, version in (("old", "2.0.31"), ("new", "2.1.248"), ("newer", "2.2.0")):
+            (self.room / name).mkdir()
+            (self.room / name / "claude").write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+            (self.room / name / "claude").chmod(0o755)
+        path = lambda *names: os.pathsep.join(str(self.room / n) for n in names)  # noqa: E731
+        self.assertEqual(serve.find_claude(path("old", "new", "newer")), (str(self.room / "new/claude"), ""))
+        self.assertIn("2.0.31", serve.find_claude(path("old"))[1])
+        self.assertEqual(serve.find_claude(path("nowhere")), (None, serve.MISSING))
+
     def test_claude_stops_when_you_walk_away(self):
         answer = self.send("wait")
         while not self.log.exists() or not self.log.read_text():

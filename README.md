@@ -21,7 +21,7 @@ Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and t
 `serve.py` passes it to the [Claude Code](https://claude.com/claude-code) installed on your computer, so it runs on your own account, and the page never sees your sign-in.
 Claude Code works in the city's repository with only the tools that read files. It skips the usual files for secrets, and any that your
 Claude Code settings already deny. Its hooks and other settings are left out. The code it reads goes to Claude, as in any Claude Code session, and the conversation is kept in your Claude Code history.
-`--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude and `asking.js` says what is sent.
+It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude and `asking.js` says what is sent.
 
 People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
@@ -50,7 +50,7 @@ Everything else adds to that. `extract.py` stops and lists what is wrong if a li
 | `districts` | Districts you choose yourself: `id`, `label` and `files`, each a path or a `folder/`. These are taken out before `split` |
 | `boroughs` | The main parts or technologies, each made of districts and landmarks. One for each package if left out. See below |
 | `sounds` | How a name is said when it isn't said as written: `{"nginx": "engine X"}`. Only the recorded voices use it |
-| `bands` | Districts and squares from south to north. Worked out from size if left out |
+| `bands` | Districts and squares from south to north. Worked out from size in the first build if left out |
 | `landmarks` | The services: `id`, `kind`, `of`, and optionally `keeper`, `talk`, `with`, `uses`, `at`, `in`, `title`, `map`, `records`, `service` with `file` |
 | `ships` | Up to four services outside the system |
 | `people` | Characters who stand at a module, with `talk` and `with` |
@@ -69,6 +69,10 @@ In a landmark, `uses` names the libraries its keeper looks after, so modules tha
 
 Kinds of landmark: `entrance`, `login`, `api`, `queue`, `scheduler`, `database`, `service`. Their models and usual places are
 in `kinds.json`. Two of the same kind need different `at` values, measured from the middle of their square.
+
+`places.json` is written by `extract.py` and says where everything stands, so buildings stay in place from one build to the next. Share it with the
+project folder and everyone gets the same city. A building keeps its door where it is; once it fills its plot, it only grows taller. A new module takes a plot that has come free,
+or the end of a row. When a district needs another row, what is north of it moves as one, and `extract.py` says so. Delete the file to lay the city out afresh.
 
 `levers.json` (optional) says what stops working when each service is stopped. `place` is a landmark, a module or `ship:<name>`.
 
@@ -118,4 +122,4 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest record_test replay_test serve_test speak_test
+    python3 -m unittest places_test record_test replay_test serve_test speak_test

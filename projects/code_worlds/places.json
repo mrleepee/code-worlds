@@ -1,0 +1,101 @@
+{
+ "bands": [
+  {
+   "west": [
+    "(root)"
+   ],
+   "east": [
+    "blender"
+   ]
+  }
+ ],
+ "starts": {
+  "(root)": -30.0,
+  "blender": -30.0
+ },
+ "rows": {
+  "(root)": [
+   {
+    "depth": 8.46,
+    "plots": [
+     [
+      "extract.py",
+      9.84
+     ],
+     [
+      "read_rust.py",
+      9.52
+     ],
+     [
+      "read_python.py",
+      8.88
+     ],
+     [
+      "record_python.py",
+      8.58
+     ],
+     [
+      "speak.py",
+      8.22
+     ],
+     [
+      "replay.py",
+      8.15
+     ],
+     [
+      "places_test.py",
+      7.74
+     ],
+     [
+      "places.py",
+      7.49
+     ],
+     [
+      "serve.py",
+      8.62
+     ],
+     [
+      "serve_test.py",
+      7.92
+     ]
+    ]
+   },
+   {
+    "depth": 6.2,
+    "plots": [
+     [
+      "replay_test.py",
+      7.21
+     ],
+     [
+      "record_test.py",
+      6.92
+     ],
+     [
+      "speak_test.py",
+      6.92
+     ]
+    ]
+   }
+  ],
+  "blender": [
+   {
+    "depth": 8.39,
+    "plots": [
+     [
+      "blender/kit.py",
+      9.75
+     ],
+     [
+      "blender/people.py",
+      9.23
+     ],
+     [
+      "blender/human.py",
+      8.78
+     ]
+    ]
+   }
+  ]
+ }
+}
