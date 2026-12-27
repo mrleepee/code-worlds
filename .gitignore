@@ -5,6 +5,9 @@ data/
 projects/*
 !projects/code_worlds/
 
+# The Clawd model isn't ours to publish
+/clawd/
+
 *.blend
 *.blend1
 __pycache__/

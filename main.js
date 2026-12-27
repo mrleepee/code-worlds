@@ -10,7 +10,7 @@ import { ENDS, Sim } from './sim.js';
 import { JOB, Jobs, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
-import { Companion, LOOK } from './companion.js';
+import { MODEL, makeClaude } from './companion.js';
 import { firstSteps, pieces, Progress } from './steps.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,15 +19,16 @@ const num = (n) => n.toLocaleString('en-GB');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const loader = new GLTFLoader();
-let cities, home, data, kit, cast3d, colliders;
+let cities, home, data, kit, cast3d, colliders, clawd;
 try {
   cities = await fetch('data/cities.json').then((r) => { if (!r.ok) throw new Error('None has been read yet. Run extract.py with a project folder.'); return r.json(); });
   const wanted = new URLSearchParams(location.search).get('city') ?? cities[0].id;
   if (!cities.some((c) => c.id === wanted)) throw new Error(`There is no city called ${wanted}. Try ${cities.map((c) => c.id).join(' or ')}.`);
   home = `data/${wanted}`;
-  [data, colliders, kit, cast3d] = await Promise.all([
+  [data, colliders, kit, cast3d, clawd] = await Promise.all([
     fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run extract.py again.`); return r.json(); }),
     fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
+    loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
   ]);
 } catch (error) { $('load').textContent = `The city could not be built. ${error.message}`; throw error; }
@@ -68,7 +69,7 @@ const keepers = Array.from({ length: 11 }, () => { const p = people.make(workerL
 const hands = Array.from({ length: 6 }, () => { const p = people.make(workerLook('y'), scene); p.root.visible = false; return p; });
 const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ...ROLES.courier, ...workerLook(`runner${i}`), parts: ['courier__kit'], hat: ROLES.courier.hat }, scene); p.carry(true); p.root.visible = false; return p; });
 
-const claude = people.make(LOOK, scene, Companion);
+const claude = makeClaude(people, scene, clawd);
 claude.position.set(2.4, 0, -5); claude.root.visible = false;
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
 
@@ -526,7 +527,7 @@ function closeUp(dt) {
   // The panel covers the bottom, so the face goes in the middle of what is left.
   const tall = Math.tan(THREE.MathUtils.degToRad(CLOSE / 2)), free = on ? (shot.free = Math.max(0.3, $('talk').getBoundingClientRect().top / innerHeight)) : shot.free, room = free - 0.08;
   shot.room = shot.room && shot.at > 0.05 ? shot.room + (room - shot.room) * Math.min(1, dt * 5) : room;
-  const far = Math.max(0.95, 0.4 / (shot.room * 2 * tall), 0.3 / (2 * tall * camera.aspect)), low = (1 - 2 * (0.08 + shot.room * 0.52)) * tall * far;
+  const { tall: high, wide } = p.frame ?? { tall: 0.4, wide: 0.3 }, far = Math.max(0.95, high / (shot.room * 2 * tall), wide / (2 * tall * camera.aspect)), low = (1 - 2 * (0.08 + shot.room * 0.52)) * tall * far;
   // Kept as a distance from you, so that walking off, or meeting someone else, never makes the view jump.
   spot.set(shot.head.x + Math.sin(shot.from) * far, shot.head.y - low, shot.head.z + Math.cos(shot.from) * far).sub(you.position);
   if (on) shot.rel.lerp(spot, shot.fresh ? 1 : Math.min(1, dt * 8));
@@ -645,7 +646,7 @@ function place(tag, at, y) {
 }
 let shownPrompt = '';
 function updateLabels() {
-  for (const c of [...cast, courier, claude, ...workers]) { const d = dist(c.position, you.position); if (c.root.visible && d < 34 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, 2.35); else c.tag.hidden = true; }
+  for (const c of [...cast, courier, claude, ...workers]) { const d = dist(c.position, you.position); if (c.root.visible && d < 34 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
