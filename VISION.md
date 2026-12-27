@@ -47,7 +47,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 **Replay.** One real run of a Python program can be recorded and played back at your own pace, with the calls it made and how its records changed. The story is checked against the recording.
 
-**Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Help starts from what you want to know.
+**Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Nothing opens by itself after the first visit. Help starts from what you want to know.
 
 **A fast ride.** A flying carpet crosses the city at up to three times running speed and keeps itself above the roofs. It can be steered or sent to a place, and it lands at the door of the building below. Claude flies beside you and can be asked things in the air.
 
