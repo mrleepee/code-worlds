@@ -1,6 +1,7 @@
 # Code worlds
 
 A walkable 3D city drawn from a codebase. One building is one module.
+What it is for, what works today and what comes next are in [VISION.md](VISION.md).
 
     python3 extract.py projects/code_worlds
     python3 serve.py
@@ -8,6 +9,8 @@ A walkable 3D city drawn from a codebase. One building is one module.
 That builds the example, a small city drawn from this repository's own Python.
 
 Open http://localhost:8767/ for the first city, or add `?city=<project>` for another.
+
+The first steps in the top left corner show a newcomer what to do, and tick themselves off. They are listed in `steps.js`; Help shows them again.
 
 Press N, or the Dusk button, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way.
 Help has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
@@ -22,7 +25,7 @@ Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and t
 If you are signed in, an `ANTHROPIC_API_KEY` set in your terminal is left out, so questions are never charged to it. It is kept if you aren't signed in, if `ANTHROPIC_BASE_URL` is set, or if you use Claude through Bedrock, Vertex or Foundry.
 Claude Code works in the city's repository with only the tools that read files. It skips the usual files for secrets, and any that your
 Claude Code settings already deny. Its hooks and other settings are left out. The code it reads goes to Claude, as in any Claude Code session, and the conversation is kept in your Claude Code history.
-It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude and `asking.js` says what is sent.
+It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude, as Clawd if you have that model at `clawd/assets/Clawd.glb` (git ignores the folder, so it isn't published), and `asking.js` says what is sent.
 
 People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
