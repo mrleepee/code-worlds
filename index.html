@@ -18,7 +18,7 @@ button{min-height:40px;padding:7px 14px;border:0;border-radius:8px;background:va
 button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}button.go:hover{background:#0d469f}
 :focus-visible{outline:3px solid #46c3d7;outline-offset:2px}
 .panel{position:fixed;background:#fff;border-radius:12px;box-shadow:0 8px 30px #0a377d33}
-[hidden]{display:none!important}
+[hidden]{display:none!important}.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #left{position:fixed;left:18px;top:16px;display:grid;gap:10px;width:min(340px,calc(100vw - 36px));justify-items:start;pointer-events:none}#left .panel{position:static}
 #where{padding:10px 16px}
 #where b{display:block;color:var(--blue);font-size:19px;line-height:1.2}#where span{font-size:14.5px;color:var(--soft)}
@@ -61,12 +61,17 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #levers li button:first-of-type{min-width:74px;text-align:center}
 #traffic{padding:12px 16px 14px;width:100%;pointer-events:auto}#traffic h2{font-size:17px}#traffic p{font-size:14.5px;line-height:1.4;margin:3px 0 8px;overflow-wrap:anywhere}#traffic dl{margin:0 0 10px;display:grid;grid-template-columns:1fr auto;font-size:15px;row-gap:1px}#traffic dd{margin:0;text-align:right;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}#traffic .bad{color:var(--coral-ink)}#traffic button{min-height:36px;padding:5px 12px;font-size:15px}
 #prompt{position:fixed;left:0;top:0;pointer-events:none;background:var(--blue);color:#fff;font-weight:500;padding:7px 13px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px #0a377d55}
-#prompt kbd,.keys kbd{font:inherit;font-weight:700;background:#fff;color:var(--blue);border-radius:4px;padding:0 7px;margin-right:6px}
+#prompt kbd,.keys kbd,#steps kbd{font:inherit;font-weight:700;background:#fff;color:var(--blue);border-radius:4px;padding:0 7px;margin-right:6px}
 .name{position:fixed;left:0;top:0;pointer-events:none;color:#fff;background:#0a377dcc;font-size:14px;font-weight:500;padding:2px 9px;border-radius:6px;white-space:nowrap}
 #start{inset:0;border-radius:0;background:linear-gradient(90deg,#fffffff2 0,#ffffffd9 34%,#fff0 68%);box-shadow:none;display:flex;align-items:center;padding:6vw;z-index:6}
 #start>div{max-width:470px;display:grid;gap:18px}#start h1{font-size:clamp(34px,4.6vw,54px)}#start p{font-size:18px}#start #others{font-size:15.5px}#others a{color:var(--blue);font-weight:500}
-.keys{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0;font-size:15.5px}.keys dt kbd{background:var(--tint);margin:0 3px 0 0;display:inline-block}.keys dd{margin:0}
-#help{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:90vh;overflow:auto;padding:24px;display:grid;gap:16px;z-index:5}
+body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
+.keys{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0;font-size:15.5px;line-height:1.4}.keys kbd,#steps kbd{background:var(--tint);margin:0 3px 0 0;display:inline-block}.keys dd kbd,#steps kbd{margin:0;padding:0 6px}.keys dd{margin:0}.keys dt b{color:var(--blue);font-weight:500}
+#help{left:50%;top:50%;transform:translate(-50%,-50%);width:min(980px,94vw);max-height:94vh;overflow:auto;padding:20px 24px;display:grid;gap:16px;z-index:5}#help header{display:flex;justify-content:space-between;align-items:center;gap:12px}#help h3{font-size:18px;margin-bottom:8px}
+#help .columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px 32px;align-items:start}#help .columns>div{display:grid;gap:18px}#help .asks{grid-template-columns:minmax(0,10.5em) 1fr}
+#steps{padding:12px 16px 14px;width:100%;pointer-events:auto}#steps header{display:flex;justify-content:space-between;align-items:center;gap:12px}#steps h2{font-size:17px}#steps header button{min-height:32px;padding:3px 10px;font-size:14.5px}
+#steps ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px;font-size:15px;line-height:1.4;color:var(--soft)}#steps li{padding-left:24px;position:relative}#steps li::before{content:"";position:absolute;left:0;top:3px;width:14px;height:14px;border:2px solid #b9c8e0;border-radius:50%}
+#steps li.done::before{border-color:var(--teal-ink);background:var(--teal-ink)}#steps li.done::after{content:"";position:absolute;left:5px;top:5px;width:5px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}#steps li.now::before{border-color:var(--coral)}#steps li.now b{color:var(--blue)}#steps li b{font-weight:500}#steps li p,#steps>p{color:var(--ink);font-size:15px;line-height:1.5}#steps>p{margin-top:4px}
 #fade{position:fixed;inset:0;background:#eaf1fb;opacity:0;pointer-events:none;transition:opacity .22s;z-index:2}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#eaf1fb;color:var(--blue);font-weight:500;z-index:9;text-align:center;padding:24px}
 .pick{margin:0 0 8px}.pick button{min-width:112px;text-align:center}.pick button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{background:var(--blue);color:#fff}#slow{font-size:14.5px;color:var(--soft)}
@@ -100,6 +105,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 <div id="prompt" hidden></div>
 <div id="left"><div id="where" class="panel" role="status" hidden><b></b><span></span></div>
 <div id="route" class="panel" hidden><div><span id="stage"></span><span id="count"></span></div><b id="stop"></b><div class="bar"><i></i></div></div>
+<section id="steps" class="panel" aria-label="First steps" hidden><header><h2>First steps</h2><button id="stepsClose">Skip</button></header><ol></ol><p hidden>You know your way around. Help has everything else.</p></section>
 <div id="chart" class="panel" hidden><canvas width="860" height="380" role="img" aria-label="Map of the calls under way"></canvas></div>
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
@@ -123,34 +129,45 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
   <ul></ul><div class="row"></div></section>
 <section id="map" class="panel" hidden><header><h2>Pick a place to go</h2><button data-close="map">Close</button></header><canvas width="2320" height="1320"></canvas><p id="mapname" style="min-height:26px;margin-top:8px"></p></section>
 <section id="code" class="panel" hidden><header><b></b><div class="row"><button id="copy">Copy path</button><button data-close="code">Close</button></div></header><pre tabindex="0"></pre></section>
-<section id="help" class="panel" hidden>
-  <h2>Getting around</h2>
-  <dl class="keys">
-    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold <b>Shift</b> to run. You can also click where you want to go.</dd>
-    <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
-    <dt><kbd>E</kbd></dt><dd>Talk to whoever is nearest. Ask what they are responsible for and who they work with, and pick a colleague to be taken there.</dd>
-    <dt><kbd>Q</kbd></dt><dd>Ask Claude, who walks beside you, about whoever you are talking to or wherever you are. Claude looks in the code itself.</dd>
-    <dt><kbd>C</kbd></dt><dd>Show what the nearest building uses and what uses it</dd>
-    <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop or start a service. You can also pull the levers around the city.</dd>
-    <dt><kbd>M</kbd></dt><dd>Open the map</dd>
-    <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
-    <dt id="soundKey" hidden><kbd>V</kbd></dt><dd id="soundHelp" hidden>Turn the voices off or on</dd>
-  </dl>
-  <h2>Picture</h2>
+<section id="help" class="panel" aria-label="Help" hidden>
+  <header><h2>Help</h2><button data-close="help">Close</button></header>
+  <div class="columns"><div>
+  <div><h3>What would you like to know?</h3>
+  <dl class="keys asks">
+    <dt><b>What does this do?</b></dt><dd>Walk up to the person at its door and press <kbd>E</kbd></dd>
+    <dt><b>What breaks if I change it?</b></dt><dd>Ask them “What breaks without you?”</dd>
+    <dt><b>What is it connected to?</b></dt><dd>Stand by it and press <kbd>C</kbd>. Teal lines go to what it uses, pink lines to what uses it.</dd>
+    <dt><b>Where is that function?</b></dt><dd>Press <kbd>/</kbd> and type its name. You are taken there and shown the code.</dd>
+    <dt><b>Where is everything?</b></dt><dd>Press <kbd>M</kbd> for the map, and click a place to go there</dd>
+    <dt><b>Anything else</b></dt><dd>Press <kbd>Q</kbd> to ask Claude, who reads the code to answer</dd>
+  </dl></div>
+  <div><h3>Picture</h3>
   <div class="row pick" role="group" aria-label="Time of day"><button data-light="day">Day</button><button data-light="dusk">Dusk</button></div>
   <div class="row pick" role="group" aria-label="Picture quality"><button data-quality="best">Best picture</button><button data-quality="faster">Faster</button></div>
-  <p id="slow" hidden>The city was drawing slowly, so it changed to Faster.</p>
-  <h2>Reading a building</h2>
+  <p id="slow" hidden>The city was drawing slowly, so it changed to Faster.</p></div>
+  <div class="row stories"><button id="stepsAgain">Show the first steps</button></div>
+  <p id="commit" style="font-size:14.5px;color:var(--soft)"></p>
+  </div><div>
+  <div><h3>Getting around</h3>
   <dl class="keys">
-    <dt><b>Colour, roof</b></dt><dd>The borough, which is a main part of the system or a technology. Its name hangs over the avenue.</dd>
-    <dt><b>Size</b></dt><dd>Lines of code. Each workbench is a function or method. When there are too many to fit, the longest are shown.</dd>
-    <dt><b>Smoke</b></dt><dd>Changed in the last 90 days. More smoke means more changes.</dd>
+    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, or click where you want to go</dd>
+    <dt><kbd>Shift</kbd></dt><dd>Hold to run</dd>
+    <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
+    <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop a service and see what goes wrong. The levers around the city do the same.</dd>
+    <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
+    <dt id="soundKey" hidden><kbd>V</kbd></dt><dd id="soundHelp" hidden>Turn the voices off or on</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
+  </dl></div>
+  <div><h3>Reading a building</h3>
+  <dl class="keys">
+    <dt><b>Colour, roof</b></dt><dd>Its borough, which is a main part of the system or a technology</dd>
+    <dt><b>Size</b></dt><dd>Lines of code. Each workbench is a function; if they don’t all fit, the longest are shown.</dd>
+    <dt><b>Smoke</b></dt><dd>Changed in the last 90 days. More smoke, more changes.</dd>
     <dt><b>Blue flag</b></dt><dd>At least one test imports it</dd>
     <dt><b>Dark windows</b></dt><dd>Nothing else in the package imports it. It may still be run directly.</dd>
     <dt><b>Scaffolding</b></dt><dd>It has no description of itself yet</dd>
-  </dl>
-  <p id="commit" style="font-size:14.5px;color:var(--soft)"></p>
-  <div class="row stories"><button class="go" data-close="help">Back to the city</button></div>
+  </dl></div>
+  </div></div>
 </section>
 <section id="start" class="panel" hidden><div>
   <h1></h1>
