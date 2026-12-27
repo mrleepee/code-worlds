@@ -466,6 +466,7 @@ def main() -> None:
     for name, found in city.replays.items():
         (out / f"replay-{name}.json").write_text(json.dumps(found, separators=(",", ":")))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
+    (out / "repo.json").write_text(json.dumps({"path": str(city.repo)}))  # where serve.py sends Claude to look
     kept = json.dumps(city.places.saved(), indent=1) + "\n"
     where = folder / "places.json"
     if not where.exists() or where.read_text() != kept:

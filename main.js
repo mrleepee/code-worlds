@@ -9,6 +9,8 @@ import { portrait } from './faces.js';
 import { ENDS, Sim } from './sim.js';
 import { JOB, Jobs, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
+import { ask, briefing, placesIn, subjectOf } from './asking.js';
+import { Companion, LOOK } from './companion.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -65,9 +67,13 @@ const keepers = Array.from({ length: 11 }, () => { const p = people.make(workerL
 const hands = Array.from({ length: 6 }, () => { const p = people.make(workerLook('y'), scene); p.root.visible = false; return p; });
 const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ...ROLES.courier, ...workerLook(`runner${i}`), parts: ['courier__kit'], hat: ROLES.courier.hat }, scene); p.carry(true); p.root.visible = false; return p; });
 
+const claude = people.make(LOOK, scene, Companion);
+claude.position.set(2.4, 0, -5); claude.root.visible = false;
+claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
+
 // ---- panels ----
 const open = (id) => { $(id).hidden = false; };
-const shut = (id) => { $(id).hidden = true; if (id === 'talk') { talkingTo = null; if (journey.state === 'talk') journey.state = 'paused'; } if (id === 'card') { clearLinks(); } renderer.domElement.focus({ preventScroll: true }); };
+const shut = (id) => { $(id).hidden = true; if (id === 'talk') { question?.abort(); talkingTo = topic = null; if (journey.state === 'talk') journey.state = 'paused'; } if (id === 'card') { clearLinks(); } renderer.domElement.focus({ preventScroll: true }); };
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => shut(b.dataset.close); });
 
 const sources = new Map();
@@ -85,16 +91,18 @@ async function showCode(at) {
 
 const voices = new Voices(home);
 let talkingTo = null;
-function talk({ who, of, title, text, options, person, voice, groups = [] }) {
-  talkingTo = person ?? null;
+let topic = null;                                                     // what the open conversation is about, as { ref, said }
+function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null }) {
+  question?.abort(); talkingTo = person ?? null; topic = about;
   if (person) { if (shot.who !== person) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }
   const heard = voices.say(voice, text); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' })), ...(title ? [el('h2', { textContent: title })] : []),
-    el('p', { textContent: text }), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
+    el('p', { textContent: text }), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
     el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
   $('talk').classList.toggle('wide', groups.length > 0); $('talk').scrollTop = 0;
   open('talk'); ($('talk').querySelector('.go') ?? $('talk').querySelector('.options button')).focus({ preventScroll: true });
+  form?.querySelector('input').focus({ preventScroll: true });
 }
 /** Colleagues, each a button that takes you to them. */
 function drawGroup({ title, people: known, more, all }) {
@@ -108,12 +116,50 @@ let cameFrom = null;
 function converse(ref, person = null, q = JOB) {
   const { who, of } = jobs.who(ref), a = jobs.ask(ref, q), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
   asked = ref;
-  talk({ who, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
+  const about = { ref, person, said: { q: a.q, text: a.text } };
+  talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
     ...jobs.questions(ref).filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
-    a.code && ['Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }],
+    a.code && ['Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
     ref.kind === 'guide' && ['Back to the story', tellStop, true], back && [`Back to ${jobs.who(back).who}`, () => meet(back)], ['Goodbye', () => shut('talk')]] });
 }
 let asked = null;
+
+// ---- Claude, who looks in the code when nobody here can say more ----
+let question = null, session = null;                                 // the question being answered, and the conversation it belongs to
+/** What you are standing in: a building, a district, or else the city. */
+function around() {
+  if (inside) return { kind: 'module', id: inside.id };
+  const { x, z } = you.position, d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1);
+  return d ? { kind: 'district', id: d.id } : { kind: 'city' };
+}
+const showClaude = (on) => { claude.away = !on; remember('claude', on ? 'here' : 'away'); };
+/** The panel for asking. With `last`, it shows what was just answered and leaves room for the next question. */
+function askClaude(about = topic ?? { ref: around() }, last = null) {
+  if (replay.on) return;
+  for (const id of ['card', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
+  showClaude(true); if (dist(claude.position, you.position) > 3.5 || !claude.root.visible) { claude.root.visible = true; claude.join(you, look.yaw, nav); }
+  const { name } = subjectOf(about.ref, jobs), send = (q) => putToClaude(about, q);
+  const input = el('input', { type: 'text', maxLength: 1000, placeholder: last ? 'Ask something else' : `Ask about ${name}`, ariaLabel: `Your question about ${name}`, autocomplete: 'off' });
+  const form = el('form', { className: 'ask', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); } }, input, el('button', { textContent: 'Ask', className: 'go' }));
+  talk({ who: 'Claude Agent', of: `about ${name}, using your own Claude Code`, about, person: claude, title: last?.q ?? `What would you like to know about ${name}?`, text: last?.text ?? 'I’ll look in the code itself and tell you what I find.', form, options: [
+    ...placesIn(last?.text ?? '', data).map((at) => [at.name, () => showCode(at)]),
+    ...(last ? [] : ['What does this do, and why?', 'What should I know before changing it?', 'What could go wrong here?'].map((q) => [q, () => send(q)])),
+    last?.failed && ['Try again', () => send(last.q)], about.person && about.ref.kind !== 'guide' && [`Back to ${jobs.who(about.ref).who}`, () => converse(about.ref, about.person)],
+    journey.state === 'paused' && ['Back to the story', tellStop], ['Walk on my own', () => { shut('talk'); showClaude(false); }], ['Goodbye', () => shut('talk')]] });
+}
+async function putToClaude(about, q) {
+  talk({ who: 'Claude Agent', of: `about ${subjectOf(about.ref, jobs).name}`, about, person: claude, title: q, text: 'Let me look.', options: [['Stop', () => askClaude(about)]] });
+  const mine = question = new AbortController(), words = $('talk').querySelector('p'); let heard = 0;
+  $('talk').ariaBusy = 'true'; claude.think(true);
+  await ask({ city: data.id, question: q, about: briefing(subjectOf(about.ref, jobs), about.said, data), session }, (news) => {
+    if (mine.signal.aborted) return;
+    if (news.kind === 'looking') { claude.think(true); words.textContent = `${news.text}…`; heard = 0; return; }
+    claude.think(false);
+    if (news.kind === 'text') { words.textContent = news.text; claude.say(news.text.slice(heard)); heard = news.text.length; return; }
+    session = news.kind === 'done' ? news.session : null;                 // after a failure, start afresh: the old conversation may be what failed
+    $('talk').ariaBusy = 'false'; askClaude(about, { q, text: news.text, failed: news.kind === 'error' });
+  }, mine.signal);
+}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const castOf = (id) => cast.find((c) => c.info.id === id);
 /** Go to someone and start talking. */
@@ -214,7 +260,7 @@ function tellStop() {
     return;
   }
   for (const name of stop.out ?? []) sendBeam(courier.position, world.ships[name]);
-  talk({ who: guide.name, of: stop.out?.length ? `${guide.of}, calling ${stop.out.join(' and ')}` : guide.of, person: courier, voice: ROLES.courier.voice, title: stop.title, text: stop.say, options: [
+  talk({ who: guide.name, of: stop.out?.length ? `${guide.of}, calling ${stop.out.join(' and ')}` : guide.of, person: courier, voice: ROLES.courier.voice, about: { ref: stop.at[0] !== '@' ? { kind: 'module', id: stop.at } : castOf(stop.at.slice(1)) ? { kind: 'cast', id: stop.at.slice(1) } : { kind: 'city' }, said: { q: stop.title, text: stop.say } }, title: stop.title, text: stop.say, options: [
     [last ? `Thank the ${guide.name.toLowerCase()}` : 'Carry on', nextStop, true], stop.code && ['Show me the code', () => showCode(stop.code)],
     stop.at[0] !== '@' && ['About this building', () => showModule(byId.get(stop.at))], [JOB, () => converse({ kind: 'guide', id: journey.story.id }, courier)]] });
 }
@@ -334,6 +380,7 @@ addEventListener('keydown', (e) => {
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
   if (typing() || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return;
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
+  if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { $('bSound').click(); return; }
@@ -564,6 +611,15 @@ function updateCrowd(dt) {
   }
 }
 
+/** Claude keeps beside you, and stands still while anyone is talking. */
+function updateClaude(dt) {
+  const here = !claude.away && !replay.on;
+  if (here && !claude.root.visible) claude.join(you, look.yaw, nav);
+  claude.root.visible = here;
+  if (!here) return;
+  if (talkingTo) { claude.path = null; claude.play('Idle'); const at = talkingTo === claude ? you : talkingTo; claude.face(at.position.x, at.position.z); } else claude.walkBeside(you, look.yaw, nav, dt);
+}
+
 function findTarget() {
   const p = you.position, options = [];
   if (replay.on) { target = null; return; }
@@ -587,7 +643,7 @@ function place(tag, at, y) {
 }
 let shownPrompt = '';
 function updateLabels() {
-  for (const c of [...cast, courier, ...workers]) { const d = dist(c.position, you.position); if (c.root.visible && d < 34 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, 2.35); else c.tag.hidden = true; }
+  for (const c of [...cast, courier, claude, ...workers]) { const d = dist(c.position, you.position); if (c.root.visible && d < 34 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, 2.35); else c.tag.hidden = true; }
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
@@ -658,7 +714,7 @@ map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').text
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); travel(open_); };
 
 // ---- start ----
-$('bMap').onclick = toggleMap; $('bLevers').onclick = toggleLevers;
+$('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
@@ -700,6 +756,7 @@ function watchPace(ms) {
 }
 setMood(MOODS[new URLSearchParams(location.search).get('light')] ? new URLSearchParams(location.search).get('light') : MOODS[recall('light')] ? recall('light') : 'day');
 setQuality(recall('quality') === 'faster' ? 'faster' : 'best');
+claude.away = recall('claude') === 'away';
 
 function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
@@ -711,7 +768,7 @@ function step(dt) {
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;
   if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
-  updateTraffic(dt); updateCrowd(dt); findTarget(); world.tick(clock, dt);
+  updateTraffic(dt); updateClaude(dt); updateCrowd(dt); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   moveCamera(dt); updateLabels(); updateWhere();
@@ -723,5 +780,5 @@ function step(dt) {
 }
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = $('start').hidden = false; $('start').querySelector('button').focus();

@@ -1,0 +1,175 @@
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+import serve
+
+SESSION = "8c2e1252-0e42-45e9-8e1f-2ca333649e45"
+FAKE = """#!PYTHON
+import json, os, sys, time
+asked = sys.stdin.read()
+def say(**event): print(json.dumps(event), flush=True)
+def part(event): say(type="stream_event", event=event)
+open(LOG, "w").write(json.dumps({"args": sys.argv[1:], "asked": asked, "cwd": os.getcwd(), "pid": os.getpid()}))
+if "wait" in asked:
+    time.sleep(60)
+if "signed out" in asked:
+    say(type="assistant", error="authentication_failed", message={"content": []})
+    sys.exit(1)
+if "strange" in asked:
+    say(type="assistant", error="unknown", message={"content": []})
+    say(type="result", subtype="success", is_error=True, result="Something new", session_id="SESSION")
+    sys.exit(1)
+if "stops" in asked:
+    sys.exit(1)
+say(type="assistant", message={"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": os.getcwd() + "/shop/pay.py"}}]})
+part({"type": "message_start"})
+part({"type": "content_block_delta", "delta": {"type": "text_delta", "text": "It pays."}})
+say(type="result", subtype="success", is_error=False, result="It pays.", session_id="SESSION")
+"""
+
+
+class Serving(unittest.TestCase):
+    def setUp(self):
+        room = tempfile.TemporaryDirectory()
+        self.addCleanup(room.cleanup)
+        self.room = Path(room.name).resolve()
+        self.repo, self.log = self.room / "repo", self.room / "log.json"
+        self.repo.mkdir()
+        (self.room / "data/shop").mkdir(parents=True)
+        (self.room / "data/cities.json").write_text('[{"id": "shop"}]')
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo)}))
+        fake = self.room / "claude"
+        fake.write_text(FAKE.replace("LOG", repr(str(self.log))).replace("PYTHON", sys.executable).replace("SESSION", SESSION))
+        fake.chmod(0o755)
+        page = type("Page", (serve.Page,), {"claude": str(fake), "model": None, "data": self.room / "data"})
+        self.page = page
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), page)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.port = self.server.server_address[1]
+        nobody = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.room / "nobody")})  # not the settings of whoever runs this
+        nobody.start()
+        self.addCleanup(nobody.stop)
+
+    def send(self, question="What is it?", method="POST", path="/ask", body=None, **headers):
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(link.close)
+        sent = {"Host": f"localhost:{self.port}", "Origin": f"http://localhost:{self.port}", "Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}}
+        body = body if body is not None else {"city": "shop", "question": question, "about": "They are in shop.", "session": None}
+        link.request(method, path, json.dumps(body), {k: v for k, v in sent.items() if v})
+        return link.getresponse()
+
+    def news(self, *args, **more):
+        return [json.loads(line) for line in self.send(*args, **more).read().splitlines() if line.strip()]
+
+    def test_an_answer_comes_back_in_parts(self):
+        self.assertEqual(self.news(), [{"kind": "looking", "text": "Reading shop/pay.py"}, {"kind": "again"}, {"kind": "text", "text": "It pays."},
+                                       {"kind": "done", "text": "It pays.", "session": SESSION}])
+        ran = json.loads(self.log.read_text())
+        self.assertEqual(ran["cwd"], str(self.repo))
+        self.assertIn("They are in shop.", ran["asked"])
+
+    def test_claude_can_only_read(self):
+        self.news()
+        args = json.loads(self.log.read_text())["args"]
+        self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
+        for flag in ("--restricted", "--strict-mcp-config"):
+            self.assertIn(flag, args)
+        self.assertNotIn("--resume", args)
+
+    def test_a_second_question_goes_on_from_the_first(self):
+        self.news(body={"city": "shop", "question": "And then?", "about": "", "session": SESSION})
+        args = json.loads(self.log.read_text())["args"]
+        self.assertEqual(args[args.index("--resume") + 1], SESSION)
+
+    def test_other_sites_cannot_ask(self):
+        for headers in ({"Origin": "https://evil.example"}, {"Origin": None}, {"Host": "evil.example"}, {"Content_Type": "text/plain"}):
+            self.assertEqual(self.send(**headers).status, 403, headers)
+        self.assertEqual(self.send(method="GET", path="/data/cities.json", Host="evil.example").status, 403)
+        self.assertFalse(self.log.exists())
+
+    def test_bad_questions_are_refused(self):
+        good = {"city": "shop", "question": "What?", "about": "", "session": None}
+        for wrong in ({"city": "../.."}, {"question": "  "}, {"session": "--dangerously-skip-permissions"}, {"about": None}):
+            self.assertEqual(self.send(body={**good, **wrong}).status, 400, wrong)
+        self.assertEqual(self.send(body=[]).status, 400)
+
+    def test_what_went_wrong_is_said_in_words(self):
+        self.assertIn("isn't signed in", self.news("signed out")[0]["text"])
+        self.assertIn("Something new", self.news("strange")[0]["text"])
+        self.assertIn("stopped before", self.news("stops")[0]["text"])
+        (self.room / "data/shop/repo.json").unlink()
+        self.assertIn("extract.py", self.news()[0]["text"])
+        self.page.claude = None
+        self.assertIn("isn't installed", self.news()[0]["text"])
+
+    def test_an_old_claude_code_is_passed_over(self):
+        for name, version in (("old", "2.0.31"), ("new", "2.1.248"), ("newer", "2.2.0")):
+            (self.room / name).mkdir()
+            (self.room / name / "claude").write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+            (self.room / name / "claude").chmod(0o755)
+        path = lambda *names: os.pathsep.join(str(self.room / n) for n in names)  # noqa: E731
+        self.assertEqual(serve.find_claude(path("old", "new", "newer")), (str(self.room / "new/claude"), ""))
+        self.assertIn("2.0.31", serve.find_claude(path("old"))[1])
+        self.assertEqual(serve.find_claude(path("nowhere")), (None, serve.MISSING))
+
+    def test_claude_stops_when_you_walk_away(self):
+        answer = self.send("wait")
+        while not self.log.exists() or not self.log.read_text():
+            time.sleep(0.05)
+        pid = json.loads(self.log.read_text())["pid"]
+        answer.close()
+        for _ in range(100):
+            if not alive(pid):
+                return
+            time.sleep(0.1)
+        self.fail("still running")
+
+    def settings(self, folder, permissions):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "settings.json").write_text(json.dumps({"permissions": permissions}))
+
+    def test_private_files_stay_private(self):
+        own = self.room / "own"
+        self.settings(own, {"deny": ["Read(/notes/**)", "Read"]})
+        self.settings(self.repo / ".claude", {"deny": ["Read(/billing/**)", "Read(./plans)", "Read(//etc/**)"]})
+        kept = serve.kept_private(self.repo, own)
+        self.assertEqual(kept[:5], [f"Read(/{own}/notes/**)", "Read", f"Read(/{self.repo}/billing/**)", "Read(./plans)", "Read(//etc/**)"])
+        self.assertIn("Read(.env)", kept)
+
+    def test_your_settings_are_found_where_claude_code_keeps_them(self):
+        own = self.room / "elsewhere"
+        self.settings(own, {"deny": ["Read(/notes/**)"]})
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(own)}):
+            self.assertEqual(serve.kept_private(self.repo)[0], f"Read(/{own}/notes/**)")
+
+    def test_nothing_is_asked_when_settings_cannot_be_read(self):
+        for wrong in (None, {"deny": None}, {"deny": [3]}):
+            self.settings(self.repo / ".claude", wrong)
+            self.assertIn(str(self.repo / ".claude/settings.json"), self.news()[0]["text"])
+        (self.repo / ".claude/settings.json").write_text("{")
+        self.assertIn(str(self.repo / ".claude/settings.json"), self.news()[0]["text"])
+        self.assertFalse(self.log.exists())
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    unittest.main()

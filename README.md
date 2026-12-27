@@ -3,7 +3,7 @@
 A walkable 3D city drawn from a codebase. One building is one module.
 
     python3 extract.py projects/code_worlds
-    python3 -m http.server 8767 --bind 127.0.0.1
+    python3 serve.py
 
 That builds the example, a small city drawn from this repository's own Python.
 
@@ -16,6 +16,12 @@ The page changes to it by itself if the first few seconds are slow. The light is
 Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks
 without them, then pick a colleague and you are taken there. `jobs.js` puts the answers together from the code: descriptions, imports,
 and which function calls which. A call that can't be read from the code for certain is left out, so a missing caller doesn't prove there is none.
+
+Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and type a question about that person, building or district.
+`serve.py` passes it to the [Claude Code](https://claude.com/claude-code) installed on your computer, so it runs on your own account, and the page never sees your sign-in.
+Claude Code works in the city's repository with only the tools that read files. It skips the usual files for secrets, and any that your
+Claude Code settings already deny. Its hooks and other settings are left out. The code it reads goes to Claude, as in any Claude Code session, and the conversation is kept in your Claude Code history.
+It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude and `asking.js` says what is sent.
 
 People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
@@ -116,5 +122,5 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest places_test record_test replay_test speak_test read_python_test
+    python3 -m unittest places_test read_python_test record_test replay_test serve_test speak_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
