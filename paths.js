@@ -99,14 +99,14 @@ export class Paths {
   // ---- opening, choosing, leaving ----
   begin() {
     if (this.on) return;
-    this.land();
+    this.clear();
     for (const id of ['talk', 'card', 'help', 'map', 'levers', 'start']) if (!this.$(id).hidden) this.shut(id);
     this.on = this.wantAbove = true; document.body.classList.add('whatif'); this.panel.hidden = this.desk.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground, this.standing);
     this.before = null; this.draw(); this.stand(this.forks.stops(this.now)[0]); this.above = 1; this.desk.querySelector('button').focus({ preventScroll: true });
     this.check();
   }
   leave() {
-    this.on = this.wantAbove = false; this.above = 0; this.walking = null; this.at = -1; this.panel.hidden = this.desk.hidden = true; this.camera.clearViewOffset(); this.button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('overhead', 'whatif');
+    this.on = this.wantAbove = false; this.above = 0; this.walking = null; this.at = -1; this.panel.hidden = this.desk.hidden = true; this.recentre(); this.button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('overhead', 'whatif');
     this.scene.remove(this.ground, this.standing); clear(this.ground); clear(this.standing); this.tags.forEach((t) => t.tag.remove()); this.tags = []; this.$('view').firstChild.focus({ preventScroll: true });
   }
   choose(key) {
