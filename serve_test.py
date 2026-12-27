@@ -15,10 +15,14 @@ import serve
 SESSION = "8c2e1252-0e42-45e9-8e1f-2ca333649e45"
 FAKE = """#!PYTHON
 import json, os, sys, time
+if sys.argv[1:] == ["auth", "status"]:
+    bedrock = "CLAUDE_CODE_USE_BEDROCK" in os.environ
+    print(json.dumps({"loggedIn": bedrock or os.path.exists(LOG + ".signed-in"), "authMethod": "third_party" if bedrock else "claude.ai"}))
+    sys.exit()
 asked = sys.stdin.read()
 def say(**event): print(json.dumps(event), flush=True)
 def part(event): say(type="stream_event", event=event)
-open(LOG, "w").write(json.dumps({"args": sys.argv[1:], "asked": asked, "cwd": os.getcwd(), "pid": os.getpid()}))
+open(LOG, "w").write(json.dumps({"args": sys.argv[1:], "asked": asked, "cwd": os.getcwd(), "pid": os.getpid(), "key": os.environ.get("ANTHROPIC_API_KEY")}))
 if "wait" in asked:
     time.sleep(60)
 if "signed out" in asked:
@@ -87,6 +91,18 @@ class Serving(unittest.TestCase):
         for flag in ("--restricted", "--strict-mcp-config"):
             self.assertIn(flag, args)
         self.assertNotIn("--resume", args)
+
+    def test_your_sign_in_comes_before_a_key_set_for_other_programs(self):
+        used = lambda: (self.news(), json.loads(self.log.read_text())["key"])[1]  # noqa: E731
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "for something else"}):
+            os.environ.pop("ANTHROPIC_BASE_URL", None)
+            self.assertEqual(used(), "for something else")  # the only way in
+            Path(f"{self.log}.signed-in").touch()
+            self.assertIsNone(used())
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_USE_BEDROCK": "1"}):
+                self.assertEqual(used(), "for something else")  # may be for a gateway
+            os.environ["ANTHROPIC_BASE_URL"] = "http://localhost:1"
+            self.assertEqual(used(), "for something else")
 
     def test_a_second_question_goes_on_from_the_first(self):
         self.news(body={"city": "shop", "question": "And then?", "about": "", "session": SESSION})
