@@ -9,6 +9,7 @@ The page works without Claude Code too. Then the companion says what is missing.
 import argparse
 import http.server
 import json
+import os
 import queue
 import re
 import shutil
@@ -20,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLS = "Read,Grep,Glob"
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*", ".npmrc", ".netrc", ".git-credentials", "credentials*", "secrets/**"]
+OLDEST = (2, 1, 248)  # the first Claude Code with --restricted
 LONGEST = 300  # seconds for one answer
 MANNER = """You are the companion who walks beside someone through a 3D city drawn from the codebase in the working directory.
 Each building is a module, each borough a part of the system, and the people are its functions and services.
@@ -34,7 +36,27 @@ PROBLEMS = {
     "rate_limit": "Your Claude account has reached a usage limit. Try again later.",
     "overloaded": "Claude is very busy just now. Ask me again in a moment.",
 }
-MISSING = "Claude Code isn't installed on this computer. Install it from https://claude.com/claude-code, sign in, then ask me again."
+MISSING = "Claude Code isn't installed on this computer. Install it from https://claude.com/claude-code, sign in, start serve.py again, then ask me again."
+
+
+def find_claude(path: str | None = None) -> tuple[str | None, str]:
+    """The first Claude Code on the PATH that is new enough, or None and what to say about it. An old one can hide a new one."""
+    old = None
+    for folder in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep):
+        found = shutil.which("claude", path=folder) if folder else None
+        if not found:
+            continue
+        try:
+            said = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        version = re.match(r"(\d+)\.(\d+)\.(\d+)", said)
+        if version and tuple(map(int, version.groups())) >= OLDEST:
+            return found, ""
+        old = old or (version[0] if version else None)
+    if old:
+        return None, f"Claude Code on this computer is version {old}, and I need {'.'.join(map(str, OLDEST))} or later. Update it, start serve.py again, then ask me again."
+    return None, MISSING
 
 
 def kept_private(repo: Path, home: Path | None = None) -> list[str]:
@@ -94,7 +116,7 @@ def told(event: dict, repo: Path) -> dict | None:
 
 
 class Page(http.server.SimpleHTTPRequestHandler):
-    claude, model, data = None, None, HERE / "data"
+    claude, missing, model, data = None, MISSING, None, HERE / "data"
 
     def __init__(self, *args):
         super().__init__(*args, directory=str(HERE))
@@ -113,7 +135,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         if not self.ours():
             return self.send_error(403)
         if self.path == "/companion":
-            return self.answer(200, {"ready": bool(self.claude), "text": "" if self.claude else MISSING})
+            return self.answer(200, {"ready": bool(self.claude), "text": "" if self.claude else self.missing})
         super().do_GET()
 
     def do_HEAD(self):
@@ -147,7 +169,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.send_error(400)
         if not self.claude:
-            return self.answer(503, {"text": MISSING})
+            return self.answer(503, {"text": self.missing})
         try:
             repo = Path(json.loads((self.data / city / "repo.json").read_text(encoding="utf-8"))["path"])
         except FileNotFoundError:
@@ -224,12 +246,12 @@ def main() -> None:
     options.add_argument("--port", type=int, default=8767)
     options.add_argument("--model", help="the model that answers, such as sonnet. Defaults to the one Claude Code uses")
     chosen = options.parse_args()
-    Page.claude, Page.model = shutil.which("claude"), chosen.model
+    (Page.claude, Page.missing), Page.model = find_claude(), chosen.model
     server = http.server.ThreadingHTTPServer(("127.0.0.1", chosen.port), Page)
     server.daemon_threads = True
     print(f"Open http://localhost:{chosen.port}/")
     if not Page.claude:
-        print(MISSING)
+        print(Page.missing)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
