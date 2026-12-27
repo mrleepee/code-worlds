@@ -58,6 +58,9 @@ class Serving(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.port = self.server.server_address[1]
+        nobody = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.room / "nobody")})  # not the settings of whoever runs this
+        nobody.start()
+        self.addCleanup(nobody.stop)
 
     def send(self, question="What is it?", method="POST", path="/ask", body=None, **headers):
         link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
