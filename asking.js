@@ -1,0 +1,69 @@
+// What Claude is told about where you are, and how the answer comes back. serve.py passes the question on. Nothing here draws anything.
+import { nameOf } from './jobs.js';
+
+const file = (world, id) => (world.root === '.' ? id : `${world.root}/${id}`);
+const lines = (f) => `lines ${f.a} to ${f.b}`;
+const files = (world, ids, most = 40) => `${ids.slice(0, most).map((id) => file(world, id)).join(', ')}${ids.length > most ? ` and ${ids.length - most} more` : ''}`;
+
+/** A person, building or place, as { name, about }: a few words for the panel, and what Claude needs to find the code. */
+export function subjectOf(ref, jobs) {
+  const { world, modules } = jobs;
+  if (ref.kind === 'module') return { name: jobs.short(ref.id), about: `They are asking about the module ${file(world, ref.id)}, in the district ${jobs.district(ref.id).label}.` };
+  if (ref.kind === 'fn') { const f = modules[ref.id].fns[ref.fn]; return { name: nameOf(f), about: `They are asking about ${nameOf(f)} in ${file(world, ref.id)}, ${lines(f)}.` }; }
+  if (ref.kind === 'run') return { name: `${jobs.short(ref.from)} and ${jobs.short(ref.to)}`, about: `They are asking how ${file(world, ref.from)} uses ${file(world, ref.to)}.` };
+  if (ref.kind === 'district') { const d = jobs.districts.get(ref.id); return { name: d.label, about: `They are asking about the district ${d.label}, which is these modules: ${files(world, d.modules)}.` }; }
+  if (ref.kind === 'city') return { name: world.title, about: `They are asking about ${world.title} as a whole. Its code is in ${world.root === '.' ? 'the working directory' : world.root}.` };
+  const p = jobs.person(ref), ward = jobs.boroughs.get(p.borough), mine = ward ? ward.districts.flatMap((id) => jobs.districts.get(id).modules) : [];
+  return { name: p.name, about: `They are talking to the ${p.name}, who stands for ${p.of}${ward ? `, in the borough ${ward.name}${mine.length ? `. That borough is these modules: ${files(world, mine)}` : ''}` : ''}.` };
+}
+
+/** Everything sent along with a question. `said` is what the person there has just answered, so Claude can go on from it. */
+export function briefing(subject, said, world) {
+  const from = world.commit ? `The city was drawn from commit ${world.commit}${world.edited ? ' with uncommitted changes' : ''}. If the code has changed since, go by the code.` : '';
+  return [subject.about, said && `They asked "${said.q}" and were told: "${said.text}"`, from].filter(Boolean).join('\n').slice(0, 12000);
+}
+
+/** The places in the code that an answer names and the city knows, as { module, a, b, name }, each once. */
+export function placesIn(text, world) {
+  const known = new Map(Object.keys(world.modules).map((id) => [file(world, id), id])), found = new Map();
+  for (const [, path, from, to] of text.matchAll(/([\w@./-]+\.\w+):(\d+)(?:[-–](\d+))?/g)) {
+    const module = known.get(path.replace(/^\.\//, ''));
+    if (!module) continue;
+    const last = world.modules[module].lines, a = Number(from); if (a < 1 || a > last) continue;
+    // A single line is hard to follow on its own, so show the function it is in.
+    const f = to ? null : world.modules[module].fns.filter((g) => g.k !== 'class' && g.a <= a && g.b >= a).sort((x, y) => x.b - x.a - (y.b - y.a))[0];
+    const at = { module, a: f?.a ?? a, b: Math.max(a, Math.min(last, f?.b ?? (to ? Number(to) : a + 12))), name: `${path.split('/').pop()}:${from}` };
+    if (!found.has(`${module}:${at.a}`)) found.set(`${module}:${at.a}`, at);
+  }
+  return [...found.values()].slice(0, 4);
+}
+
+/** Send a question and report back as the answer comes in: { kind: 'looking' | 'text' | 'done' | 'error', text }. The text is everything said so far. */
+export async function ask(body, report, signal, get = fetch) {
+  let r;
+  try { r = await get('ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }); } catch (e) {
+    if (signal?.aborted) return; report({ kind: 'error', text: 'I can’t hear anything back. Is serve.py still running?' }); return;
+  }
+  if (!r.ok) {
+    const why = r.status === 503 ? (await r.json()).text : r.status === 404 || r.status === 405 || r.status === 501 ? 'I can only look things up when the city is started with python3 serve.py.' : 'I didn’t understand that question. Try a shorter one.';
+    report({ kind: 'error', text: why }); return;
+  }
+  let said = '', rest = '';
+  const hear = (line) => {
+    if (!line.trim()) return false;
+    const news = JSON.parse(line);
+    if (news.kind === 'again') { said = ''; return false; }
+    if (news.kind === 'text') { said += news.text; report({ kind: 'text', text: said }); return false; }
+    report(news); return news.kind !== 'looking';
+  };
+  try {
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      const all = (rest + (value ?? '')).split('\n'); rest = done ? '' : all.pop();
+      for (const line of all) if (hear(line)) return;
+      if (done) break;
+    }
+  } catch (e) { if (signal?.aborted) return; }
+  report({ kind: 'error', text: 'I lost the thread half way through. Ask me again.' });
+}

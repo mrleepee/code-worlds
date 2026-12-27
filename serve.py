@@ -1,0 +1,240 @@
+"""Serve the cities on this machine, and let people in them put questions to Claude.
+
+    python3 serve.py
+
+Questions go to the Claude Code that is installed here, signed in with the account of whoever runs this. Nothing in
+this program sees that sign-in. Claude Code runs in the city's repository and is only given the tools that read files.
+The page works without Claude Code too. Then the companion says what is missing.
+"""
+import argparse
+import http.server
+import json
+import queue
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOOLS = "Read,Grep,Glob"
+SECRETS = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*", ".npmrc", ".netrc", ".git-credentials", "credentials*", "secrets/**"]
+LONGEST = 300  # seconds for one answer
+MANNER = """You are the companion who walks beside someone through a 3D city drawn from the codebase in the working directory.
+Each building is a module, each borough a part of the system, and the people are its functions and services.
+You are asked when what the people there can say is not enough, so look in the code before you answer. Never guess: say so if the code does not settle it.
+Your words appear in a small speech panel. Answer the question first, in plain sentences, usually under 120 words. Use no Markdown, headings, tables or code blocks.
+Name the places your answer rests on as path/from/the/repository.py:12, at most four of them.
+You can only read files. If asked to change something, say what you would change and where."""
+PROBLEMS = {
+    "authentication_failed": "Claude Code isn't signed in on this computer. Run `claude` in a terminal, sign in, then ask me again.",
+    "oauth_org_not_allowed": "Your organisation doesn't allow this account to use Claude Code. Ask whoever looks after your Claude accounts.",
+    "billing_error": "Your Claude account can't pay for this question. Ask whoever looks after your Claude accounts.",
+    "rate_limit": "Your Claude account has reached a usage limit. Try again later.",
+    "overloaded": "Claude is very busy just now. Ask me again in a moment.",
+}
+MISSING = "Claude Code isn't installed on this computer. Install it from https://claude.com/claude-code, sign in, then ask me again."
+
+
+def kept_private(repo: Path, home: Path | None = None) -> list[str]:
+    """Files Claude may not open: the usual secrets, and whatever the repository and this user already rule out."""
+    home, rules = home or Path.home(), []
+    for base, file in ((home / ".claude", home / ".claude/settings.json"), (repo, repo / ".claude/settings.json"), (repo, repo / ".claude/settings.local.json")):
+        try:
+            denied = json.loads(file.read_text(encoding="utf-8")).get("permissions", {}).get("deny", [])
+        except FileNotFoundError:
+            continue
+        for rule in denied:
+            if isinstance(rule, str) and rule.startswith("Read("):
+                # One slash means "from where this rule is written", which is lost when the rule is passed on.
+                rules.append(re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule))
+    return rules + [f"Read({name})" for name in SECRETS]
+
+
+def command(claude: str, repo: Path, session: str | None, model: str | None) -> list[str]:
+    settings = {"permissions": {"deny": kept_private(repo)}}
+    # --restricted leaves out the repository's own hooks and settings, and keeps file reading inside the repository.
+    return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", "40",
+            "--settings", json.dumps(settings), "--append-system-prompt", MANNER,
+            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            *(["--model", model] if model else []), *(["--resume", session] if session else [])]
+
+
+def told(event: dict, repo: Path) -> dict | None:
+    """What the page needs to know from one line of Claude Code's output."""
+    kind = event.get("type")
+    if event.get("parent_tool_use_id"):
+        return None
+    if kind == "stream_event":
+        delta = event["event"].get("delta", {})
+        if delta.get("type") == "text_delta":
+            return {"kind": "text", "text": delta["text"]}
+        if event["event"].get("type") == "message_start":
+            return {"kind": "again"}  # what was said before looking something up is not the answer
+        return None
+    if kind == "assistant":
+        if event.get("error"):
+            known = PROBLEMS.get(event["error"])
+            return {"kind": "error", "text": known} if known else None  # the result that follows has the details
+        for part in event["message"]["content"]:
+            if part.get("type") == "tool_use":
+                asked = part["input"]
+                if part["name"] == "Read":
+                    path = Path(asked.get("file_path", ""))
+                    return {"kind": "looking", "text": f"Reading {path.relative_to(repo) if path.is_relative_to(repo) else path.name}"}
+                return {"kind": "looking", "text": f"Searching for {asked.get('pattern', 'files')}"}
+        return None
+    if kind == "result":
+        if event.get("is_error") or event.get("subtype") != "success":
+            tired = event.get("subtype") == "error_max_turns"
+            return {"kind": "error", "text": "I looked in a lot of places and didn't reach an answer. Try a narrower question." if tired else "", "detail": str(event.get("result", ""))[:300]}
+        return {"kind": "done", "text": event.get("result", ""), "session": event["session_id"]}
+    return None
+
+
+class Page(http.server.SimpleHTTPRequestHandler):
+    claude, model, data = None, None, HERE / "data"
+
+    def __init__(self, *args):
+        super().__init__(*args, directory=str(HERE))
+
+    def log_message(self, *args):
+        pass
+
+    def ours(self) -> bool:
+        """Only this machine's own page may ask. Another site could otherwise spend your tokens or read your code."""
+        port = self.server.server_address[1]
+        hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (origin is None or origin in {f"http://{h}" for h in hosts})
+
+    def do_GET(self):
+        if not self.ours():
+            return self.send_error(403)
+        if self.path == "/companion":
+            return self.answer(200, {"ready": bool(self.claude), "text": "" if self.claude else MISSING})
+        super().do_GET()
+
+    def do_HEAD(self):
+        return super().do_HEAD() if self.ours() else self.send_error(403)
+
+    def answer(self, status: int, body: dict):
+        text = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(text)))
+        self.end_headers()
+        self.wfile.write(text)
+
+    def do_POST(self):
+        # A page elsewhere can't send this type without asking first, and it is never told yes.
+        if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
+            return self.send_error(403)
+        if self.path != "/ask":
+            return self.send_error(404)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size < 40_000:
+                raise ValueError
+            asked = json.loads(self.rfile.read(size))
+            city, question, about, session = asked["city"], asked["question"].strip(), asked["about"], asked.get("session")
+            if not question or not isinstance(about, str) or not (session is None or re.fullmatch(r"[0-9a-f-]{36}", session)):
+                raise ValueError
+            if city not in [c["id"] for c in json.loads((self.data / "cities.json").read_text(encoding="utf-8"))]:
+                raise ValueError
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.send_error(400)
+        if not self.claude:
+            return self.answer(503, {"text": MISSING})
+        try:
+            repo = Path(json.loads((self.data / city / "repo.json").read_text(encoding="utf-8"))["path"])
+        except FileNotFoundError:
+            return self.answer(503, {"text": "This city was built before I moved in, so I don't know where its code is. Run extract.py on it again."})
+        if not repo.is_dir():
+            return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
+        self.ask(repo, f"{about}\n\nThe question: {question}", session)
+
+    def ask(self, repo: Path, prompt: str, session: str | None):
+        try:
+            run = subprocess.Popen(command(self.claude, repo, session, self.model), cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+        except (OSError, json.JSONDecodeError) as problem:
+            return self.answer(503, {"text": f"I couldn't start Claude Code: {problem}"})
+        lines: queue.Queue = queue.Queue()
+
+        def read():
+            with run.stdout:
+                for line in run.stdout:
+                    lines.put(line)
+            lines.put(None)
+
+        threading.Thread(target=read, daemon=True).start()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        until, ended = time.monotonic() + LONGEST, False
+        try:
+            try:
+                run.stdin.write(prompt)
+                run.stdin.close()
+            except BrokenPipeError:
+                pass  # it stopped at once, and its output says why
+            while not ended:
+                if time.monotonic() > until:
+                    self.tell({"kind": "error", "text": "That took me too long, so I stopped. Try a narrower question."})
+                    break
+                try:
+                    line = lines.get(timeout=1)
+                except queue.Empty:
+                    self.wfile.write(b"\n")  # finds out whether anyone is still listening
+                    self.wfile.flush()
+                    continue
+                if line is None:
+                    self.tell({"kind": "error", "text": "Claude Code stopped before it answered. Check that it is up to date by running `claude update`."})
+                    break
+                try:
+                    news = told(json.loads(line), repo)
+                except json.JSONDecodeError:
+                    continue
+                if news:
+                    ended = news["kind"] in ("done", "error")
+                    if ended and not news["text"]:
+                        news["text"] = f"Claude Code couldn't answer. It said: {news['detail']}" if news.get("detail") else "Claude Code couldn't answer this time."
+                    self.tell(news)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # they walked away
+        finally:
+            if ended:  # it is saving the conversation, for the next question
+                try:
+                    run.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+            run.kill()
+            run.wait()
+
+    def tell(self, news: dict):
+        self.wfile.write(json.dumps(news).encode() + b"\n")
+        self.wfile.flush()
+
+
+def main() -> None:
+    options = argparse.ArgumentParser(description="Serve the cities, with Claude to walk beside you.")
+    options.add_argument("--port", type=int, default=8767)
+    options.add_argument("--model", help="the model that answers, such as sonnet. Defaults to the one Claude Code uses")
+    chosen = options.parse_args()
+    Page.claude, Page.model = shutil.which("claude"), chosen.model
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", chosen.port), Page)
+    server.daemon_threads = True
+    print(f"Open http://localhost:{chosen.port}/")
+    if not Page.claude:
+        print(MISSING)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

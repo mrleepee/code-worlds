@@ -45,8 +45,8 @@ export class People {
   }
   mesh(set, name) { return this._once(set.meshes, name, () => mould(this.moulds.get(name), set.parts)); }
 
-  make(look, scene) {
-    const person = new Person(SkeletonUtils.clone(this.gltf.scene), this);
+  make(look, scene, Kind = Person) {
+    const person = new Kind(SkeletonUtils.clone(this.gltf.scene), this);
     person.dress(look);
     scene.add(person.root);
     this.all.add(person);
@@ -57,7 +57,7 @@ export class People {
 // How the mouth stands for each kind of sound. speak.py says which letter is which.
 const SOUNDS = { '-': {}, m: { pucker: 0.08 }, f: { open: 0.03, stretch: 0.2 }, a: { open: 0.42, stretch: 0.1 }, o: { open: 0.28, pucker: 0.4 }, u: { open: 0.1, pucker: 0.6 }, i: { open: 0.1, stretch: 0.5 }, e: { open: 0.16, stretch: 0.2 } };
 const turned = new THREE.Vector3(), AHEAD = new THREE.Vector3(0, 0, 1);
-class Person {
+export class Person {
   constructor(root, people) {
     this.root = root; this.people = people;
     this.mixer = new THREE.AnimationMixer(root);

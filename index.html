@@ -36,6 +36,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #talk .who{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}#talk .who b{color:var(--coral-ink);font-size:17px}#talk .who span{color:var(--soft);font-size:14.5px}
 #talk h2{font-size:21px;margin-top:2px}#talk p{margin:6px 0 14px;font-size:17px;max-width:64ch}
 #talk .options{display:flex;flex-wrap:wrap;gap:8px}
+#talk>p{white-space:pre-wrap;overflow-wrap:anywhere}.ask{display:flex;gap:8px;margin-bottom:12px}.ask input{flex:1;min-width:0;min-height:44px;border:1px solid #b9c8e0;border-radius:8px;padding:0 14px;background:#fff}
 #talk.wide{width:min(900px,calc(100vw - 32px))}#talk.wide p{max-width:88ch}#talk.wide .options{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 18px;background:#fff;border-top:1px solid #dbe5f3}
 .groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 22px;margin-bottom:14px}.groups h3{font-size:15.5px;margin-bottom:5px}
 .mate{display:flex;gap:4px;margin-bottom:4px}.mate button{padding:6px 10px;min-height:36px;font-weight:400;font-size:14.5px;line-height:1.35;color:var(--soft);overflow-wrap:anywhere;min-width:0}.mate button:first-child{flex:1}.mate b{color:var(--blue);font-size:15.5px;font-weight:500}.mate small{display:block;font-size:14px;color:var(--ink)}.mate .proof{flex:none;color:var(--blue)}
@@ -103,7 +104,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
+  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
 </div>
 <section id="parcel" class="panel" aria-label="The parcel" hidden><header><h2>In the parcel</h2><button id="pAll">Show everything</button></header><p id="pSum"></p><div id="pGroups"></div></section>
 <section id="replay" class="panel" aria-label="Replay of a real run" hidden>
@@ -128,6 +129,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold <b>Shift</b> to run. You can also click where you want to go.</dd>
     <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
     <dt><kbd>E</kbd></dt><dd>Talk to whoever is nearest. Ask what they are responsible for and who they work with, and pick a colleague to be taken there.</dd>
+    <dt><kbd>Q</kbd></dt><dd>Ask Claude, who walks beside you, about whoever you are talking to or wherever you are. Claude looks in the code itself.</dd>
     <dt><kbd>C</kbd></dt><dd>Show what the nearest building uses and what uses it</dd>
     <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop or start a service. You can also pull the levers around the city.</dd>
     <dt><kbd>M</kbd></dt><dd>Open the map</dd>

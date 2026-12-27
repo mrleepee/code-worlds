@@ -460,6 +460,7 @@ def main() -> None:
     for name, found in city.replays.items():
         (out / f"replay-{name}.json").write_text(json.dumps(found, separators=(",", ":")))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
+    (out / "repo.json").write_text(json.dumps({"path": str(city.repo)}))  # where serve.py sends Claude to look
     index = HERE / "data" / "cities.json"
     cities = json.loads(index.read_text()) if index.exists() else []
     entry = {"id": city.id, "title": world["title"]}
