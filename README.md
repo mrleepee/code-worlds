@@ -16,6 +16,9 @@ Press N, or the Dusk button, for evening light with lit windows and wet streets.
 Help has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
 The page changes to it by itself if the first few seconds are slow. The light is all in `light.js`.
 
+Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
+Click the ground or the map and it takes you there. F again lands, at the door if you are over a building. Claude flies beside you on jets. `flight.js` decides how it flies and `ride.js` draws it.
+
 Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks
 without them, then pick a colleague and you are taken there. `jobs.js` puts the answers together from the code: descriptions, imports,
 and which function calls which. A call that can't be read from the code for certain is left out, so a missing caller doesn't prove there is none.

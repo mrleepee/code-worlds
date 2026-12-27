@@ -23,7 +23,7 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #where{padding:10px 16px}
 #where b{display:block;color:var(--blue);font-size:19px;line-height:1.2}#where span{font-size:14.5px;color:var(--soft)}
 #tools{position:fixed;right:18px;top:16px;display:flex;gap:8px;align-items:flex-start}
-#tools button{background:#fff;box-shadow:0 4px 16px #0a377d2b;min-height:44px}
+#tools button{background:#fff;box-shadow:0 4px 16px #0a377d2b;min-height:44px}#tools button[aria-pressed=true]{background:var(--blue)}
 #find{position:relative}#find input{width:min(280px,42vw);height:44px;border:0;border-radius:8px;padding:0 14px;box-shadow:0 4px 16px #0a377d2b;background:#fff}
 #hits{position:absolute;top:50px;right:0;width:min(400px,80vw);background:#fff;border-radius:10px;box-shadow:0 8px 30px #0a377d33;overflow:hidden;z-index:3}
 #hits button{display:block;width:100%;border-radius:0;background:none;padding:8px 14px}#hits button:hover,#hits button.on{background:var(--tint)}
@@ -62,6 +62,8 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 #traffic{padding:12px 16px 14px;width:100%;pointer-events:auto}#traffic h2{font-size:17px}#traffic p{font-size:14.5px;line-height:1.4;margin:3px 0 8px;overflow-wrap:anywhere}#traffic dl{margin:0 0 10px;display:grid;grid-template-columns:1fr auto;font-size:15px;row-gap:1px}#traffic dd{margin:0;text-align:right;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}#traffic .bad{color:var(--coral-ink)}#traffic button{min-height:36px;padding:5px 12px;font-size:15px}
 #prompt{position:fixed;left:0;top:0;pointer-events:none;background:var(--blue);color:#fff;font-weight:500;padding:7px 13px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px #0a377d55}
 #prompt kbd,.keys kbd,#steps kbd{font:inherit;font-weight:700;background:#fff;color:var(--blue);border-radius:4px;padding:0 7px;margin-right:6px}
+#riding{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;width:max-content;max-width:calc(100vw - 32px);padding:8px 16px;border-radius:10px;background:#0a377de6;color:#fff;font-size:14.5px;pointer-events:none}#riding kbd{font:inherit;font-weight:700;background:#fff;color:var(--blue);border-radius:4px;padding:0 6px;margin-right:4px}#riding kbd:last-of-type{margin-right:6px}
+body:has(#talk:not([hidden])) #riding{display:none}
 .name{position:fixed;left:0;top:0;pointer-events:none;color:#fff;background:#0a377dcc;font-size:14px;font-weight:500;padding:2px 9px;border-radius:6px;white-space:nowrap}
 #start{inset:0;border-radius:0;background:linear-gradient(90deg,#fffffff2 0,#ffffffd9 34%,#fff0 68%);box-shadow:none;display:flex;align-items:center;padding:6vw;z-index:6}
 #start>div{max-width:470px;display:grid;gap:18px}#start h1{font-size:clamp(34px,4.6vw,54px)}#start p{font-size:18px}#start #others{font-size:15.5px}#others a{color:var(--blue);font-weight:500}
@@ -103,6 +105,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <div id="fade"></div>
 <div id="names" aria-hidden="true"></div>
 <div id="prompt" hidden></div>
+<p id="riding" hidden><span><kbd>W</kbd><kbd>S</kbd>Forward, back</span><span><kbd>A</kbd><kbd>D</kbd>Turn</span><span><kbd>Shift</kbd>Faster</span><span><kbd>Space</kbd>Up</span><span><kbd>X</kbd>Down</span><span>Click to fly there</span><span><kbd>F</kbd>Land</span></p>
 <div id="left"><div id="where" class="panel" role="status" hidden><b></b><span></span></div>
 <div id="route" class="panel" hidden><div><span id="stage"></span><span id="count"></span></div><b id="stop"></b><div class="bar"><i></i></div></div>
 <section id="steps" class="panel" aria-label="First steps" hidden><header><h2>First steps</h2><button id="stepsClose">Skip</button></header><ol></ol><p hidden>You know your way around. Help has everything else.</p></section>
@@ -110,7 +113,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
+  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bRide" aria-pressed="false">Fly</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
 </div>
 <section id="parcel" class="panel" aria-label="The parcel" hidden><header><h2>In the parcel</h2><button id="pAll">Show everything</button></header><p id="pSum"></p><div id="pGroups"></div></section>
 <section id="replay" class="panel" aria-label="Replay of a real run" hidden>
@@ -152,6 +155,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
   <dl class="keys">
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, or click where you want to go</dd>
     <dt><kbd>Shift</kbd></dt><dd>Hold to run</dd>
+    <dt><kbd>F</kbd></dt><dd>Ride the flying carpet, or land. It is the fast way round, and Claude flies with you.</dd>
     <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
     <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop a service and see what goes wrong. The levers around the city do the same.</dd>
     <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
