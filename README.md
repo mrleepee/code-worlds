@@ -107,6 +107,32 @@ A Python program can be recorded once and played back in its city: what ran when
 
 `extract.py` then checks the story against the recording. It stops if a stop names code that didn't run, leaves out or invents a call to an outside service, or gives the wrong progress. If the recording isn't on this machine, it says so and leaves the replay out.
 
+## Changing the input
+
+Decisions in the code can stand in the city as gates. Pick other inputs, and the line on the ground shows which doors the program then goes through,
+what changed, and where it went before. Press What if, or walk the path and press E at a gate to see its code and the input that turns it. The example has one:
+
+    uv run --no-project --with tree-sitter --with tree-sitter-rust python record_paths.py projects/code_worlds
+
+That runs the real program once for every combination of the inputs (at most 64), in a temporary copy of its code with made-up files, and writes `data/<project>/paths.json`.
+A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python programs can be recorded.
+
+`paths.json` in the project folder describes it:
+
+| In `paths.json` | What it does |
+|---|---|
+| `title`, `about` | What the panel says |
+| `run`, `args` | The module to start, as in `python -m`, and what to pass it. `{files}` is the folder with the made-up files |
+| `copy` | Which files of the root to copy, as patterns. `["**/*.py"]` if left out |
+| `needs` | Libraries that must be there, so that a missing one isn't recorded as the program's own doing |
+| `files` | The made-up files: a name, and its text, a list of lines, or JSON |
+| `inputs` | Each has an `id`, a question to `ask`, and `choices` with an `id`, a `label` and any of `files`, `without` (names to leave out) and `args`. `"earlier": true` runs the program once before, and `since` holds the `files` and `without` that changed after that |
+| `words` | The gates to show: `"file.py::Class.method#condition"`, with a question to `ask`, what `yes` and `no` lead to, and `skipped` for when it isn't asked. The condition is written as in the code |
+| `calls` | A remark on a call from one file to another: `"a.py > b.py"` |
+
+The recorder stops if `words` or `calls` name something that is not in the code or that no run reached. Decisions nobody described are only counted and listed.
+The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
+
 ## Rust
 
 `"language": "rust"` reads a crate or a whole workspace, found through its `Cargo.toml` files. Each crate gets its own
@@ -118,7 +144,7 @@ A file that only declares modules gets no building. Names passed on through it a
 
 ## Another language
 
-`read_python.py` and `read_rust.py` are the only parts that know a language. Write a `read(root, tests, package)` that returns the same dictionary,
+`read_python.py` and `read_rust.py` are the only parts that know a language, apart from the two recorders, which only know Python. Write a `read(root, tests, package)` that returns the same dictionary,
 add it to `READERS` in `extract.py`, and set `language` in `city.json`. A module may also have a `name` for its sign.
 
 ## Private code
@@ -130,5 +156,5 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest places_test read_python_test record_test replay_test serve_test speak_test
+    python3 -m unittest places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test

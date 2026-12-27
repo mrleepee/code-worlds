@@ -27,7 +27,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Buildings that stay put between builds | Done |
 | Opening help: first steps to do in the city | Done |
 | A fast ride: a flying carpet, with Claude on jets beside you | Done |
-| **Different inputs, different code paths** | **In progress: the next big thing** |
+| **Different inputs, different code paths** | **In progress: a first example works** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
 | JavaScript, and comparing two commits | Not started |
@@ -53,9 +53,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 ## In progress
 
-This is not on `main` yet.
-
-- **Code paths**, described next.
+- **Code paths**, described next. A first example can be tried in the example city with the What if button.
 
 ## The next big thing: inputs that change the story
 
@@ -70,9 +68,11 @@ What a visitor should be able to do:
 
 **What we can build on:** the replay already plays one recorded run, and guides already lead you along a route.
 
-**What is missing:** the code readers don't describe branches. The recorder notes calls, not which way a decision went. The page can't hold two runs of one story side by side.
+**What works now:** in the example city you can change three inputs of the city builder and watch its path change. All 16 combinations are real recorded runs. Gates show the decisions someone has described, the panel lists what changed, and a gate can say which input turns it.
 
-**Still to settle:** whether paths come from real recorded runs, from reading the code, or both. A recording proves what happened for one input. Reading the code can show every gate, but can't always tell which one an input opens. The city should say which of the two you are looking at.
+**Where the paths come from:** both the code and real runs. The code gives the gates, and the runs say which way each one went. Nothing is simulated. A door that no run used is only shown as closed, because a recording can't say whether some other input would open it.
+
+**What is missing:** typing an input of your own, since each combination is recorded beforehand. A choice made by looking something up in a table has no gate. Only Python programs can be recorded. The gates' questions are written by hand. Only one path shows at a time, over the one before it.
 
 ## Partly done
 
