@@ -329,6 +329,7 @@ class City:
         for name, why, ref in about.get("with", []):
             kind = next((k for k, known in (("module", self.modules), ("cast", self.people), ("borough", self.wards)) if name in known), None)
             self.check(kind, f"{who} works with {name}, but there is nobody called that")
+            self.check(kind != "borough" or name in self.led, f"{who} works with borough {name}, but nobody leads it: name the keeper of one of its landmarks in \"heart\"")
             links.append({"kind": kind, "id": name, "why": why, "code": self.resolve(ref)})
         return {"talk": self.answers(about.get("talk", [])), "with": links}
 
@@ -344,6 +345,8 @@ class City:
 
         boroughs, given = self.place_boroughs(landmarks), {b["id"]: b for b in self.conf.get("boroughs", [])}
         self.wards = {b["id"] for b in boroughs}
+        keepers = {m["id"] for m in self.landmarks if "keeper" in m}
+        self.led = {b["id"] for b in boroughs if b["signs"] or given.get(b["id"], {}).get("heart") in keepers & set(b["landmarks"])}
         self.people = {m["id"] for m in self.landmarks if "keeper" in m} | {p["id"] for p in self.conf.get("people", [])}
         libraries = Counter(lib for m in self.modules.values() for lib in m["libs"])
         for name, (_, ref) in self.jobs.items():
