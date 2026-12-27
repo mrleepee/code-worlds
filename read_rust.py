@@ -8,7 +8,6 @@ A file that only declares modules and passes names on (most ``mod.rs`` and ``lib
 building. Names that travel through it are followed to the file that defines them.
 """
 
-import re
 import tomllib
 from pathlib import Path
 
@@ -20,7 +19,6 @@ TYPES = {"struct_item": "struct", "enum_item": "enum", "trait_item": "trait", "u
 NAMED = {*TYPES, "function_item", "type_item", "const_item", "static_item", "macro_definition"}
 SCOPED = {"scoped_identifier", "scoped_type_identifier"}
 STEPS = {"identifier", "type_identifier", "crate", "self", "super"}
-NOT_TEST = re.compile(r"\bnot\s*\(\s*test\s*\)")
 SKIP = {"target", ".git", "node_modules"}
 
 
@@ -73,11 +71,33 @@ def words(node) -> set[str]:
     return found
 
 
+def without_test(condition) -> list[set[bool]]:
+    """What each part of a cfg(...) can come to in a build that isn't for tests. Any other flag may be on or off."""
+    found, last = [], ""
+    for token in condition.children:
+        if token.type == "token_tree":  # what the not, all or any before it holds
+            parts = without_test(token)
+            if last == "not":
+                found[-1] = {not value for value in parts[0]}
+            else:
+                agree = last == "all"  # all is true if every part is, any is false if every part is
+                found[-1] = {value for value in (True, False) if (all if value is agree else any)(value in part for part in parts)}
+        elif token.type == "identifier":
+            last = text(token)
+            found.append({False} if last == "test" else {True, False})
+    return found
+
+
 def only_for_tests(node) -> bool:
     for attribute in before(node)[1]:
         found = words(attribute)
-        if "test" in found and "cfg_attr" not in found and not NOT_TEST.search(text(attribute)) and ("cfg" in found or node.type == "function_item"):
-            return True
+        if "test" not in found or "cfg_attr" in found:
+            continue
+        if "cfg" not in found:
+            if node.type == "function_item":  # #[test], #[tokio::test]
+                return True
+        elif "not" not in found or without_test(attribute.named_children[0].child_by_field_name("arguments")) == [{False}]:
+            return True  # any(test, feature = "x") counts as well: that is mostly help for tests
     return False
 
 

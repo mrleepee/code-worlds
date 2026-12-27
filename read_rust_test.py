@@ -76,6 +76,20 @@ fn go() {}
         self.assertEqual([f["n"] for f in self.modules["src/a.rs"]["fns"]], ["go", "real", "also"])
         self.assertEqual([self.modules[k]["tests"] for k in ("src/a.rs", "src/lib.rs")], [1, 1])
 
+    def test_which_conditions_are_only_for_tests(self):
+        for condition, shown in {
+            "test": False, "all(test, unix)": False, "all(test, not(windows))": False, 'any(test, feature = "x")': False, "not(not(test))": False, "all(loom, any(test, test), not(x))": False,
+            "not(test)": True, "not(all(test, loom))": True, "not(all(loom, test))": True, "not(any(test, loom))": True, "all(unix, not(test))": True, "any(test, not(unix))": True, 'feature = "test"': True,
+        }.items():
+            for item in ("fn go() {}", "mod inner { fn go() {} }", "impl Kind { fn go() {} }"):
+                with self.subTest(condition, item=item):
+                    self.read({"lib.rs": f"struct Kind;\n#[cfg({condition})]\n{item}\n"})
+                    self.assertEqual("go" in [f["n"] for f in self.modules["src/lib.rs"]["fns"]], shown)
+
+    def test_test_attributes(self):
+        self.read({"lib.rs": "#[test]\nfn a() {}\n#[tokio::test(flavor = \"x\")]\nasync fn b() {}\n#[inline]\nfn c() {}\n"})
+        self.assertEqual([f["n"] for f in self.modules["src/lib.rs"]["fns"]], ["c"])
+
     def test_a_file_that_cannot_be_parsed_is_named(self):
         self.read({"lib.rs": "fn go() {}\nfn ( {\n"})
         self.assertIn("src/lib.rs: parts of this file could not be parsed", self.said.getvalue())
