@@ -8,6 +8,7 @@ A file that only declares modules and passes names on (most ``mod.rs`` and ``lib
 building. Names that travel through it are followed to the file that defines them.
 """
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -19,6 +20,7 @@ TYPES = {"struct_item": "struct", "enum_item": "enum", "trait_item": "trait", "u
 NAMED = {*TYPES, "function_item", "type_item", "const_item", "static_item", "macro_definition"}
 SCOPED = {"scoped_identifier", "scoped_type_identifier"}
 STEPS = {"identifier", "type_identifier", "crate", "self", "super"}
+NOT_TEST = re.compile(r"\bnot\s*\(\s*test\s*\)")
 SKIP = {"target", ".git", "node_modules"}
 
 
@@ -74,7 +76,7 @@ def words(node) -> set[str]:
 def only_for_tests(node) -> bool:
     for attribute in before(node)[1]:
         found = words(attribute)
-        if "test" in found and ("cfg" in found and "not" not in found or node.type == "function_item"):
+        if "test" in found and "cfg_attr" not in found and not NOT_TEST.search(text(attribute)) and ("cfg" in found or node.type == "function_item"):
             return True
     return False
 
@@ -252,10 +254,13 @@ class Workspace:
         return {name.replace("-", "_") for table in tables for name in table}
 
     def find(self, path: list[str], file: File, seen: frozenset = frozenset()) -> str | None:
-        """The file that holds what this path points at, or None if it isn't ours."""
-        if not path or (file.home, tuple(path)) in seen:
+        """The file that holds what this path points at, or None if it isn't ours.
+
+        ``seen`` holds the use declarations followed so far. Each is followed once: after ``use quote::quote`` the
+        name leads back to itself, and the path would only grow.
+        """
+        if not path:
             return None
-        seen |= {(file.home, tuple(path))}
         first, rest = path[0], path[1:]
         if first == "crate":
             return self.descend((file.home[0],), rest, seen)
@@ -269,8 +274,8 @@ class Workspace:
         if first in file.children:
             return self.descend((*file.home, first), rest, seen)
         for source, name in file.uses:
-            if name == first and source != path:
-                return self.find([*source, *rest], file, seen)
+            if name == first and (step := (file.home, name, *source)) not in seen:
+                return self.find([*source, *rest], file, seen | {step})
         if first in self.crates and (first == file.crate or first in self.crates[file.crate]["needs"]):
             return self.descend((first,), rest, seen)
         return None
@@ -284,10 +289,12 @@ class Workspace:
         file = self.files[key]
         if rest and rest[0] not in file.defines:
             for source, name in file.passes_on:
-                if name == rest[0] and (found := self.find([*source, *rest[1:]], file, seen)):
+                step = (file.home, name, *source)
+                if name == rest[0] and step not in seen and (found := self.find([*source, *rest[1:]], file, seen | {step})):
                     return found
             for source, name in file.passes_on:
-                if name == "*" and (behind := self.find([*source, *rest], file, seen)) and rest[0] in self.files[behind].defines:
+                step = (file.home, name, *source)
+                if name == "*" and step not in seen and (behind := self.find([*source, *rest], file, seen | {step})) and rest[0] in self.files[behind].defines:
                     return behind
         return key
 
@@ -333,7 +340,8 @@ class Workspace:
         if node.type == "struct_expression":
             return self.type_at(steps_of(node.child_by_field_name("name")), key, owner)
         if node.type == "call_expression" and (called := self.called(node, key, owner, scope)):
-            entry = self.files[called[0]].bodies[self.where[called[0]][called[1:]]]
+            index = self.where[called[0]].get(called[1:])
+            entry = None if index is None else self.files[called[0]].bodies[index]
             back = held(entry.child_by_field_name("return_type")) if entry else None
             return self.type_at(back, called[0], called[1]) if back else None
         return None
@@ -380,6 +388,8 @@ class Workspace:
                 on = kind and (kind[0], "", kind[1])
             elif part.type in SCOPED and part.parent.type in ("arguments", "token_tree") and len(steps_of(part)) > 1:
                 on = self.place(steps_of(part), key, owner)  # handed over by name
+            if on and on[1:] not in self.where[on[0]]:  # Self, in an impl written in another file than its type
+                on = self.place([on[2]], on[0], "")
             if on:
                 at = [on[0], self.where[on[0]][on[1:]]]
                 if at not in found and at != [key, index]:

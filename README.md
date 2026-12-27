@@ -112,4 +112,5 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest record_test replay_test speak_test
+    python3 -m unittest record_test replay_test speak_test read_python_test
+    uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
