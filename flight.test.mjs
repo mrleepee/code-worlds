@@ -37,7 +37,23 @@ test('its height stays between the lowest and the highest, and it comes back dow
 
 test('it cannot leave the city', () => {
   const f = aloft(); for (let i = 0; i < 1200; i++) f.step(DT, { forward: 1, fast: true });
-  assert.equal(f.z, 200);
+  assert.equal(f.z, 200); assert.equal(f.v, 0);
+  for (let i = 0; i < 120; i++) f.step(DT, { forward: 1, steer: 0.9 });
+  assert.ok(f.x > 15, 'it slides along the edge at a slant');
+});
+
+test('sent beyond the edge, it stops at the edge', () => {
+  const f = aloft(); f.go({ x: 30, z: 900 });
+  for (let i = 0; i < 1200; i++) f.step(DT);
+  assert.equal(f.to, null); assert.equal(f.v, 0); assert.ok(Math.hypot(f.x - 30, f.z - 200) < 1);
+});
+
+test('a landing that is called off waits in the air', () => {
+  const f = aloft(); f.go({ x: 0, z: 1 }, true);
+  for (let i = 0; i < 60 && f.mode !== 'land'; i++) f.step(DT);
+  assert.equal(f.mode, 'land'); f.to = null;
+  for (let i = 0; i < 180; i++) assert.equal(f.step(DT), false);
+  assert.equal(f.mode, 'fly'); assert.ok(f.y > 9);
 });
 
 test('sent somewhere, it flies there over the roofs and lands on the spot', () => {

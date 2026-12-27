@@ -246,7 +246,7 @@ function steerRide(dt) {
   const held = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
   const forward = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'), up = held('Space') - held('KeyX'), turn = held('KeyA', 'ArrowLeft') - held('KeyD', 'ArrowRight');
   if ((forward || up || turn) && !$('talk').hidden) shut('talk');
-  if (talkingTo) ride.flight.to = null;
+  if (talkingTo && ride.flight.mode !== 'land') ride.flight.to = null;       // wait in the air to talk, but finish a landing
   if (forward || up || turn) look.over = null;
   ride.turn = (ride.turn ?? 0) + (turn * 1.75 - (ride.turn ?? 0)) * Math.min(1, dt * 7);
   look.yaw += ride.turn * dt;

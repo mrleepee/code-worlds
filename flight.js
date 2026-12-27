@@ -18,13 +18,14 @@ export class Flight {
   start(x, z, yaw) { Object.assign(this, { mode: 'rise', x, y: 0, z, yaw, v: 0, rise: 0, bank: 0, height: 10, to: null }); }
   stop() { Object.assign(this, { mode: 'off', v: 0, rise: 0, bank: 0, to: null, y: 0 }); }
   /** Fly to a point by itself, and land there or wait above it. */
-  go(to, land = false) { this.to = { x: to.x, z: to.z, land }; if (this.mode === 'land') this.mode = 'fly'; this.height = Math.max(this.height, 10); }
+  go(to, land = false) { const { x0, x1, z0, z1 } = this.bounds; this.to = { x: clamp(to.x, x0, x1), z: clamp(to.z, z0, z1), land }; if (this.mode === 'land') this.mode = 'fly'; this.height = Math.max(this.height, 10); }
   land(to) { this.to = { x: to.x, z: to.z, land: true }; }
 
   /** `steer` is the way the rider looks. forward runs from -1 to 1, up from -1 to 1. Returns true on touching the ground. */
   step(dt, { steer = this.yaw, forward = 0, up = 0, fast = false } = {}) {
     if (!this.on || !dt) return false;
     if ((forward || up) && this.to) { this.to = null; if (this.mode === 'land') this.mode = 'fly'; }
+    if (this.mode === 'land' && !this.to) this.mode = 'fly';                 // called off: wait here
     if (up) this.height = clamp((up > 0 ? Math.max(this.height, this.y) : Math.min(this.height, Math.max(this.y, LOW))) + up * CLIMB * dt, LOW, HIGH);
     const far = this.to ? Math.hypot(this.to.x - this.x, this.to.z - this.z) : 0;
     let want = forward > 0 ? (fast ? SPRINT : CRUISE) : forward < 0 ? -BACK : 0, turn = toward(this.yaw, steer);
@@ -44,8 +45,10 @@ export class Flight {
     }
     let go = this.v * dt;
     if (this.to && go > far) go = far;
-    const { x0, x1, z0, z1 } = this.bounds;
+    const { x0, x1, z0, z1 } = this.bounds, wasX = this.x, wasZ = this.z;
     this.x = clamp(this.x + Math.sin(this.yaw) * go, x0, x1); this.z = clamp(this.z + Math.cos(this.yaw) * go, z0, z1);
+    const covered = Math.hypot(this.x - wasX, this.z - wasZ);
+    if (covered < Math.abs(go) / 2) this.v = (Math.sign(go) * covered) / dt;      // up against the edge of the city; at a slant it slides along
     // Watch the way ahead, and be above the next roof before reaching it.
     const reach = Math.max(Math.abs(this.v), Math.abs(want)) * LOOK, way = Math.sign(this.v || want), sx = Math.sin(this.yaw) * way, sz = Math.cos(this.yaw) * way;
     let roof = this.top(this.x, this.z, WIDE);
