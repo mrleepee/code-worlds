@@ -85,7 +85,9 @@ def surroundings(claude: str) -> dict[str, str]:
         return dict(os.environ)
     try:
         said = subprocess.run([claude, "auth", "status"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, env=own).stdout
-        signed_in = json.loads(said)["loggedIn"] is True
+        status = json.loads(said)
+        # Bedrock and the like count as signed in, but a gateway in front of them may need the token.
+        signed_in = status["loggedIn"] is True and status.get("authMethod") != "third_party"
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
         signed_in = False
     return own if signed_in else dict(os.environ)
