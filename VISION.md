@@ -26,7 +26,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Replay of a real run | Done for Python, one run at a time |
 | Buildings that stay put between builds | Done |
 | Opening help: first steps to do in the city | Done |
-| A fast ride | In progress |
+| A fast ride: a flying carpet, with Claude on jets beside you | Done |
 | **Different inputs, different code paths** | **In progress: a first example works** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
@@ -47,15 +47,13 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 **Replay.** One real run of a Python program can be recorded and played back at your own pace, with the calls it made and how its records changed. The story is checked against the recording.
 
-**Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Help starts from what you want to know.
+**Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Nothing opens by itself after the first visit. Help starts from what you want to know.
+
+**A fast ride.** A flying carpet crosses the city at up to three times running speed and keeps itself above the roofs. It can be steered or sent to a place, and it lands at the door of the building below. Claude flies beside you and can be asked things in the air.
 
 ## In progress
 
-None of this is on `main` yet.
-
-- **A fast ride** through the city, with Claude flying beside you.
-
-The first example of **code paths**, described next, can be tried in the example city with the What if button.
+- **Code paths**, described next. A first example can be tried in the example city with the What if button.
 
 ## The next big thing: inputs that change the story
 

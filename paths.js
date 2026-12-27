@@ -99,6 +99,7 @@ export class Paths {
   // ---- opening, choosing, leaving ----
   begin() {
     if (this.on) return;
+    this.land();
     for (const id of ['talk', 'card', 'help', 'map', 'levers', 'start']) if (!this.$(id).hidden) this.shut(id);
     this.on = this.wantAbove = true; document.body.classList.add('whatif'); this.panel.hidden = this.desk.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground, this.standing);
     this.before = null; this.draw(); this.stand(this.forks.stops(this.now)[0]); this.above = 1; this.desk.querySelector('button').focus({ preventScroll: true });

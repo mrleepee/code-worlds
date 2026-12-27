@@ -1,0 +1,77 @@
+// How the carpet flies: speed, turning, keeping above the roofs, and finding somewhere to land. It draws nothing, so it can be tested on its own.
+export const CRUISE = 22, SPRINT = 48, LOW = 1.2, HIGH = 70;
+const BACK = 8, CLIMB = 16, LOOK = 1.15, WIDE = 3.2, CLEAR = 1.7;        // LOOK is how many seconds ahead it watches, WIDE leaves room for whoever flies beside you
+const toward = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)), clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+export class Flight {
+  /** `tall` lists what stands in the way, as { x0, z0, x1, z1, height }. `bounds` is how far out you may fly. */
+  constructor(tall, bounds) { Object.assign(this, { tall, bounds, mode: 'off', x: 0, y: 0, z: 0, yaw: 0, v: 0, rise: 0, bank: 0, height: 10, to: null }); }
+  get on() { return this.mode !== 'off'; }
+
+  /** The height of the tallest thing within `reach` of a point. */
+  top(x, z, reach = 0) {
+    let best = 0;
+    for (const b of this.tall) if (b.height > best && x > b.x0 - reach && x < b.x1 + reach && z > b.z0 - reach && z < b.z1 + reach) best = b.height;
+    return best;
+  }
+
+  start(x, z, yaw) { Object.assign(this, { mode: 'rise', x, y: 0, z, yaw, v: 0, rise: 0, bank: 0, height: 10, to: null }); }
+  stop() { Object.assign(this, { mode: 'off', v: 0, rise: 0, bank: 0, to: null, y: 0 }); }
+  /** Fly to a point by itself, and land there or wait above it. */
+  go(to, land = false) { const { x0, x1, z0, z1 } = this.bounds; this.to = { x: clamp(to.x, x0, x1), z: clamp(to.z, z0, z1), land }; if (this.mode === 'land') this.mode = 'fly'; this.height = Math.max(this.height, 10); }
+  land(to) { this.to = { x: to.x, z: to.z, land: true }; }
+
+  /** `steer` is the way the rider looks. forward runs from -1 to 1, up from -1 to 1. Returns true on touching the ground. */
+  step(dt, { steer = this.yaw, forward = 0, up = 0, fast = false } = {}) {
+    if (!this.on || !dt) return false;
+    if ((forward || up) && this.to) { this.to = null; if (this.mode === 'land') this.mode = 'fly'; }
+    if (this.mode === 'land' && !this.to) this.mode = 'fly';                 // called off: wait here
+    if (up) this.height = clamp((up > 0 ? Math.max(this.height, this.y) : Math.min(this.height, Math.max(this.y, LOW))) + up * CLIMB * dt, LOW, HIGH);
+    const far = this.to ? Math.hypot(this.to.x - this.x, this.to.z - this.z) : 0;
+    let want = forward > 0 ? (fast ? SPRINT : CRUISE) : forward < 0 ? -BACK : 0, turn = toward(this.yaw, steer);
+    if (this.to) { turn = far > 1 ? toward(this.yaw, Math.atan2(this.to.x - this.x, this.to.z - this.z)) : 0; want = Math.min(SPRINT, far * 1.5 + 0.6) * Math.max(0, Math.cos(turn)) ** 2; }
+    if (this.mode === 'rise') want = 0;
+    const turned = clamp(turn * 5, -2.4, 2.4) * dt;
+    this.yaw += turned;
+    this.v += (want - this.v) * Math.min(1, dt * (Math.abs(want) > Math.abs(this.v) ? 1.7 : 2.6));
+    if (!want && Math.abs(this.v) < 0.05) this.v = 0;
+    this.bank += (clamp((turned / dt) * this.v * 0.016, -0.6, 0.6) - this.bank) * Math.min(1, dt * 5);
+
+    if (this.mode === 'land') {                                        // straight down on the spot
+      const k = Math.min(1, dt * 5); this.x += (this.to.x - this.x) * k; this.z += (this.to.z - this.z) * k; this.v = 0;
+      this.y -= Math.min(this.y, clamp(this.y * 2.6, 1.6, 20) * dt); this.rise = 0;
+      if (this.y > 0.02) return false;
+      this.stop(); return true;
+    }
+    let go = this.v * dt;
+    if (this.to && go > far) go = far;
+    const { x0, x1, z0, z1 } = this.bounds, wasX = this.x, wasZ = this.z;
+    this.x = clamp(this.x + Math.sin(this.yaw) * go, x0, x1); this.z = clamp(this.z + Math.cos(this.yaw) * go, z0, z1);
+    const covered = Math.hypot(this.x - wasX, this.z - wasZ);
+    if (covered < Math.abs(go) / 2) this.v = (Math.sign(go) * covered) / dt;      // up against the edge of the city; at a slant it slides along
+    // Watch the way ahead, and be above the next roof before reaching it.
+    const reach = Math.max(Math.abs(this.v), Math.abs(want)) * LOOK, way = Math.sign(this.v || want), sx = Math.sin(this.yaw) * way, sz = Math.cos(this.yaw) * way;
+    let roof = this.top(this.x, this.z, WIDE);
+    for (let s = 2; s <= reach; s += 2) roof = Math.max(roof, this.top(this.x + sx * s, this.z + sz * s, WIDE));
+    const level = Math.max(this.height, roof ? roof + CLEAR : 0), time = level > this.y ? 0.48 : 0.8, w = 2 / time;
+    this.rise += (w * w * (level - this.y) - 2 * w * this.rise) * Math.min(dt, 0.05); this.y += this.rise * dt;
+    if (this.mode === 'rise') { if (this.y > Math.min(level - 0.6, (roof || 3) + 1)) this.mode = 'fly'; return false; }
+    const floor = this.top(this.x, this.z, 0.6) + 0.5;                  // whatever happens, never inside a roof
+    if (this.y < floor) { this.y = floor; this.rise = Math.max(0, this.rise); }
+    if (this.to && far < 0.8 && Math.abs(this.v) < 3) { if (this.to.land) this.mode = 'land'; else { this.to = null; this.v = 0; } }
+    return false;
+  }
+
+  /** The nearest open ground to a point that has nothing hanging over it. `nav` knows where one can stand. */
+  clearing(x, z, nav) {
+    for (let ring = 0; ring < 90; ring++) {
+      let best = null, near = Infinity;
+      for (let k = 0; k < Math.max(1, ring * 6); k++) {
+        const a = (k / Math.max(1, ring * 6)) * Math.PI * 2, i = nav.cell(x + Math.cos(a) * ring, z + Math.sin(a) * ring), p = nav.centre(i), d = Math.hypot(p.x - x, p.z - z);
+        if (!nav.blocked[i] && d < near && !this.top(p.x, p.z, 0.8)) { near = d; best = p; }
+      }
+      if (best) return best;
+    }
+    return nav.centre(nav.open(x, z));
+  }
+}
