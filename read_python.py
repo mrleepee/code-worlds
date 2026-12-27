@@ -270,9 +270,20 @@ def read(root: Path, tests: Path | None, package: str) -> dict:
         except SyntaxError as error:
             print(f"left out {key}: this Python can't parse it ({error.msg}, line {error.lineno})")
     imports = Imports(set(modules), package)
-    fronts = [(p.relative_to(root).parts[:-1], ast.parse(p.read_text(encoding="utf-8"))) for p in files if p.name == "__init__.py"]
-    for here, tree in sorted(fronts, key=lambda f: -len(f[0])):  # deepest first, so that names can be passed up
-        imports.passed_on[here] = {local: (module, there) for local, module, there in imports.names(tree, here)}
+    fronts = []
+    for path in files:
+        if path.name == "__init__.py":
+            try:
+                fronts.append((path.relative_to(root).parts[:-1], ast.parse(path.read_text(encoding="utf-8", errors="replace"))))
+            except SyntaxError as error:
+                print(f"left out {path.relative_to(root).as_posix()}: this Python can't parse it ({error.msg}, line {error.lineno})")
+    fronts.sort(key=lambda f: -len(f[0]))  # deepest first, so that names can be passed up
+    for _ in fronts:  # and again while there is news, for names passed sideways or down
+        before = dict(imports.passed_on)
+        for here, tree in fronts:
+            imports.passed_on[here] = {local: (module, there) for local, module, there in imports.names(tree, here)}
+        if imports.passed_on == before:
+            break
     names = {}
     for key, module in modules.items():
         found = list(imports.names(trees[key], tuple(key.split("/")[:-1])))
