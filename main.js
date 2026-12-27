@@ -725,7 +725,7 @@ if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
 document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
 if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; else $('invented').remove();
-$('others').replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
+for (const p of document.querySelectorAll('.others')) p.replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
 $('bFree').onclick = () => shut('start');
 $('intro').textContent = `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
@@ -763,14 +763,21 @@ setQuality(recall('quality') === 'faster' ? 'faster' : 'best');
 claude.away = recall('claude') === 'away';
 
 // ---- first steps ----
+// Nothing opens by itself after the first time. The start screen is for the first visit to each city, and the first steps
+// for the first visit to any. Their progress lasts as long as the tab, so a reload carries on.
+const visited = `visited ${data.id}`, known = Boolean(recall(visited));
+const thisTime = { get() { try { return sessionStorage.getItem('steps'); } catch { return null; } }, set(value) { try { sessionStorage.setItem('steps', value); } catch { /* nor does this */ } } };
+let entered = known;
+function enter() { if (entered || !$('start').hidden) return; entered = true; remember(visited, 'yes'); thisTime.set(progress.keep); remember('steps', 'over'); }
 const busiest = modules.reduce((best, m) => (m.in.length + m.out.length > (best ? best.in.length + best.out.length : 0) ? m : best), null);
 const greeter = cast.reduce((best, c) => (!best || dist(c.position, you.position) < dist(best.position, you.position) ? c : best), null);
-const progress = new Progress(firstSteps({ person: greeter?.info.name.toLowerCase(), example: busiest?.name }), recall('steps'));
+const progress = new Progress(firstSteps({ person: greeter?.info.name.toLowerCase(), example: busiest?.name }), thisTime.get() ?? recall('steps'));
 let walked = 0, shownSteps = '', dotted = null, insisted = false;       // dotted: the trail to the greeter, while it is there. insisted: asked for in the middle of a story
-function did(id) { if (progress.did(id)) remember('steps', progress.keep); }
+function did(id) { if (progress.did(id)) thisTime.set(progress.keep); }
 /** Your own steps count. Jumps, and being led by a guide, don't. */
 function countWalk(from) { if (!you.trailing && (keys.size || you.path?.length)) walked += Math.min(1, dist(from, you.position)); if (walked > 4) did('walk'); }
 function updateSteps() {
+  enter();
   if ($('route').hidden) insisted = false;
   // Whoever is with a guide needs nothing else yet. The guide waits at 15, so further off than 20 you have gone your own way.
   const now = progress.now, led = !$('route').hidden && !insisted && (journey.auto || dist(courier.position, you.position) < 20);
@@ -785,8 +792,8 @@ function updateSteps() {
     el('b', { textContent: s.title }), ...(progress.done.has(s.id) ? [el('span', { className: 'unseen', textContent: ' (done)' })] : []), ...(s === now ? [el('p', {}, ...pieces(s.how).map(([text, key]) => (key ? el('kbd', { textContent: text }) : text)))] : []))));
   $('steps').querySelector(':scope > p').hidden = !progress.finished; $('stepsClose').textContent = progress.finished ? 'Close' : 'Skip';
 }
-$('stepsClose').onclick = () => { progress.close(); remember('steps', progress.keep); renderer.domElement.focus({ preventScroll: true }); };
-$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; remember('steps', progress.keep); shut('help'); };
+$('stepsClose').onclick = () => { progress.close(); thisTime.set(progress.keep); renderer.domElement.focus({ preventScroll: true }); };
+$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; thisTime.set(progress.keep); shut('help'); };
 
 function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
@@ -811,4 +818,5 @@ function step(dt) {
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
 window.city = { claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
-$('load').remove(); $('tools').hidden = $('where').hidden = $('start').hidden = false; $('start').querySelector('button').focus();
+$('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known;
+(known ? renderer.domElement : $('start').querySelector('button')).focus({ preventScroll: true });
