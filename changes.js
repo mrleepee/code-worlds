@@ -117,15 +117,19 @@ export class Changes {
     return { text: lines.join(' '), code: this.code(id), groups: [...this.jobs.group('What changes in here', mates), ...others] };
   }
   /** In a few words, how a function changes, as far as the code tells. */
-  briefly(id, f) { return [f.took && 'takes something else', f.gave !== undefined && 'gives back something else', f.starts?.length && `now calls ${some(f.starts, 2)}`, f.stops?.length && `no longer calls ${some(f.stops, 2)}`].filter(Boolean).join(', ') || 'changes inside'; }
+  briefly(id, f) {
+    const now = f.i === undefined ? [] : this.world.modules[id].fns[f.i].p ?? [], more = f.took ? now.filter((p) => !f.took.includes(p)) : [], less = f.took?.filter((p) => !now.includes(p)) ?? [];
+    return [more.length && `now given ${listed(more)}`, less.length && `no longer given ${listed(less)}`, f.gave !== undefined && 'gives back something else', f.starts?.length && `now calls ${some(f.starts, 2)}`, f.stops?.length && `no longer calls ${some(f.stops, 2)}`].filter(Boolean).join(', ') || 'changes inside';
+  }
 
   person(id, fn, why) { return fn < 0 ? this.jobs.asPerson(id, why, null) : { ref: { kind: 'fn', id, fn }, name: this.name(id, fn), at: this.jobs.short(id), why, code: null }; }
   /** How a function that stays the same comes to rely on a change: whom it calls, and whom that one calls, down to the change. */
   chain(id, t, me = 'calls') {
     if (t.lost) return `still ${me === 'calls' ? 'calls' : 'call'} ${t.lost}, which is taken away`;
+    if (t.on) return `${me === 'calls' ? 'uses' : 'use'} ${t.on}, which changes`;
     const names = []; let at = t;
     while (at?.by && names.length < 6) { names.push(this.name(...at.by)); at = at.by[0] === at.end[0] && at.by[1] === at.end[1] ? null : this.relies(...at.by); }
-    return `${me} ${names.join(', which calls ')}, which ${at?.lost ? `still calls ${at.lost}, and that is taken away` : 'changes'}`;
+    return `${me} ${names.join(', which calls ')}, which ${at?.on ? `uses ${at.on}, and that changes` : at?.lost ? `still calls ${at.lost}, and that is taken away` : 'changes'}`;
   }
   unchanged(id) {
     const all = this.touched[id];

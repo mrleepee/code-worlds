@@ -207,6 +207,18 @@ def compared(before: str, after: str, language: str) -> str:
     return "words" if meaning(before, language) == meaning(after, language) else "changed"
 
 
+def values(module: dict, language: str) -> dict[str, str]:
+    """The names a module sets outside its functions, and what to."""
+    if language == "python":
+        out = {}
+        for node in ast.parse(module["source"]).body:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, (ast.AnnAssign, ast.AugAssign)) else []
+            for name in (part.id for target in targets for part in ast.walk(target) if isinstance(part, ast.Name)):
+                out[name] = out.get(name, "") + ast.dump(node)
+        return out
+    return {name: " ".join(value.split()) for name, value in re.findall(r"^(?:pub(?:\([^)]*\))? )?(?:const|static) (?:mut )?(\w+)([^;]*);", own_text(module), re.M)}
+
+
 class Difference:
     """What became of every module, function and route. before and after are what a reader returns; moved gives the old name of a module by its new one."""
 
@@ -217,6 +229,11 @@ class Difference:
         self.modules = {key: found for key in after if (found := self.module(key))}
         for key in set(before) - set(after):
             self.modules[key] = {"status": "gone", "fns": [], **({"now": self.now[key]} if key in self.now else {})}
+        self.reset = {}  # module -> the names it sets to something else now
+        for key, module in after.items():
+            if self.top[key] == "changed":
+                then, now = values(before[moved.get(key, key)], language), values(module, language)
+                self.reset[key] = {name for name in then if name in now and then[name] != now[name]}
         self.routes = self.find_routes()
         self.touched = self.find_touched()
 
@@ -284,7 +301,7 @@ class Difference:
                      "asked": [list(c) for c in now if c in then and now[c] != then[c]], "answers": [], "takes": sorted(took[1] - took[0]), "drops": sorted(took[0] - took[1])}
             if (a, b) in old and (a, b) in new:
                 there = {name_of(self.after[b]["fns"][i]) for m, i in changed if m == b}
-                route["answers"] = sorted({callee for _, callee in now if callee in there})
+                route["answers"] = sorted({callee for _, callee in now if callee in there} | took[1] & self.reset.get(b, set()))
                 if not any(route[k] for k in ("new", "gone", "asked", "answers", "takes", "drops")):
                     continue
                 route["status"] = "changed"
@@ -307,6 +324,10 @@ class Difference:
         for key, i, lost in self.stranded():
             found[key, i] = {"fn": i, "steps": 1, "lost": lost}
             todo.append(((key, i), 1, None, None))
+        for key, i, there, name in self.using_reset():
+            if (key, i) not in found:
+                found[key, i] = {"fn": i, "steps": 1, "on": name, "end": [there, -1]}
+                todo.append(((key, i), 1, None, (there, -1)))
         while todo:
             at, steps, _, end = todo.popleft()
             for who in callers.get(at, []):
@@ -317,6 +338,17 @@ class Difference:
         out = {}
         for (key, _), about_it in found.items():
             out.setdefault(key, []).append(about_it)
+        return out
+
+    def using_reset(self) -> list:
+        """Functions that stay the same but use a name that is set to something else now, in their own module or taken from another."""
+        out = []
+        for key, module in self.after.items():
+            names = [(key, name) for name in sorted(self.reset.get(key, ()))] + [(to, name) for to, took in module.get("took", {}).items() for name in sorted(self.reset.get(to, set()) & set(took))]
+            for i, fn in enumerate(module["fns"]):
+                if self.fns[key, i] in ("same", "words") and fn["k"] != "class":
+                    text = own_text(module, i)
+                    out += [(key, i, there, name) for there, name in names if re.search(rf"(?<![\w.]){re.escape(name)}\b", text)][:1]
         return out
 
     def stranded(self) -> list:
