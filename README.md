@@ -175,6 +175,7 @@ Folders for tests, builds and other people's code are left out, but a test next 
 It uses [tree-sitter](https://tree-sitter.github.io), which builds a full syntax tree. `extract.py` and `compare.py` start themselves again through uv if it isn't installed.
 
 What it can't see: TypeScript, imports through an alias such as `@/shop`, and calls on an object when the code doesn't make it clear which class it is.
+When a class replaces a method of the class it extends, a call through `this` in the older class is still shown as going to the older method. A method replaced from outside the class isn't noticed either.
 
 ## Rust
 

@@ -45,6 +45,20 @@ class ComparingJavaScript(Shop):
         found = self.swapped("shop/till.js", "  split(", "  more() {}\n  split(")
         self.assertEqual((found["modules"]["till.js"]["top"], self.names(found, "till.js")), ("same", [("more", "new")]))
 
+    def test_a_const_that_gets_a_second_part(self):
+        for before, after, fns in (("const one = () => 1;", "const one = () => 1, two = () => 2;", [("two", "new")]), ("const one = () => 1, two = () => 2;", "const one = () => 1;", [("two", "gone")]), ("let one = () => 1;", "export let one = () => 1;", [("one", "changed")])):
+            self.first = self.commit({**BEFORE, **PAGE, "case.txt": before + after, "shop/one.js": f"{before}\nfunction go() {{ one(); }}\n"})
+            found = self.compared(**{"shop/one.js": f"{after}\nfunction go() {{ one(); }}\n"})["modules"]["one.js"]
+            self.assertEqual(([(f.get("name") or self.world["modules"]["one.js"]["fns"][f["i"]]["n"], f["status"]) for f in found["fns"]], found["top"]), (fns, "same"))
+
+    def test_names_with_a_dollar(self):
+        first = {"shop/one.js": "export const $make = (x) => x, make$ = (x) => x, LIST$ = [1];\n", "shop/two.js": "import { $make, make$, LIST$ } from './one.js';\nfunction a() { $make(1); make$(1); }\nfunction b() { return [...LIST$]; }\n"}
+        self.first = self.commit({**BEFORE, **PAGE, **first})
+        found = self.compared(**{**first, "shop/two.js": first["shop/two.js"].replace("(1)", "(2)")})
+        self.assertEqual(found["routes"][0]["asked"], [["a", "$make"], ["a", "make$"]])
+        found = self.compared(**{**first, "shop/one.js": first["shop/one.js"].replace("[1]", "[2]")})
+        self.assertEqual([t.get("on") for t in found["touched"]["two.js"]], ["LIST$"])
+
     def test_a_change_of_words(self):
         self.assertEqual(self.swapped("shop/pay.js", "  return prices.length;", "  // How many.\n  return prices.length")["modules"]["pay.js"]["status"], "words")
         self.assertEqual(self.swapped("shop/pay.js", "// Takes money.", "// Takes all your money.")["modules"]["pay.js"]["status"], "words")

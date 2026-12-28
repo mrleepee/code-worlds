@@ -184,9 +184,9 @@ def own_text(module: dict, index: int | None = None) -> str:
     lines, fns = module["source"].splitlines(), module["fns"]
     if any("at" in f for f in fns):  # the reader says exactly where each one is, because several can share a line
         begin, end = (0, len(module["source"])) if index is None else fns[index]["at"]
+        left, at = "" if index is None else fns[index].get("pre", ""), begin  # const or export const, which it may share
         if index is not None and fns[index]["k"] != "class":
-            return module["source"][begin:end]
-        left, at = "", begin
+            return left + module["source"][begin:end]
         for a, b in sorted(f["at"] for i, f in enumerate(fns) if i != index and begin <= f["at"][0] and f["at"][1] <= end):
             if a >= at:
                 left, at = left + module["source"][at:a], b
@@ -323,7 +323,7 @@ class Difference:
             for to, at in uses:
                 if to == b:
                     fn = modules[b]["fns"][at]
-                    found = [" ".join(line.split()) for line in own_text(module, i).splitlines() if re.search(rf"\b{re.escape(fn['n'])}\b", line)]
+                    found = [" ".join(line.split()) for line in own_text(module, i).splitlines() if re.search(rf"(?<![\w$]){re.escape(fn['n'])}(?![\w$])", line)]
                     out["its first lines" if i is None else name_of(module["fns"][i]), name_of(fn)] = Counter(found)
         return out
 
@@ -388,7 +388,7 @@ class Difference:
             for i, fn in enumerate(module["fns"]):
                 if self.fns[key, i] in ("same", "words") and fn["k"] != "class":
                     text = own_text(module, i)
-                    out += [(key, i, there, name) for there, name in names if re.search(rf"(?<![\w.]){re.escape(name)}\b", text)][:1]
+                    out += [(key, i, there, name) for there, name in names if re.search(rf"(?:(?<![\w.$])|(?<=\.\.\.)){re.escape(name)}(?![\w$])", text)][:1]
         return out
 
     def stranded(self) -> list:

@@ -28,6 +28,7 @@ WRAPS = {"memo", "forwardRef"}  # React's: what they are given is still the func
 NOT_WORDS = re.compile(r"^(eslint|prettier|jshint|jslint|global |istanbul|c8 |@ts-|@flow|todo|fixme|[-=*#/]{2,}|use strict)|copyright|licen[cs]e", re.I)
 OWN = set("assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector module "
           "net os path perf_hooks process punycode querystring readline repl stream string_decoder sys timers tls trace_events tty url util v8 vm wasi worker_threads zlib".split())  # Node's
+NOTHING = re.compile(r"\bvoid 0$|^(undefined|null)$")  # what compilers set an export to before the real thing
 DEEP = 80  # steps from a name to what it stands for, before giving up
 
 
@@ -67,6 +68,12 @@ def bound(pattern) -> list:
 
 def given(function) -> list:
     return bound(function.child_by_field_name("parameters") or function.child_by_field_name("parameter"))
+
+
+def export_name(left) -> str | None:
+    """What is given to others by setting this, the older way: exports.name, or module.exports for all of it."""
+    found = re.fullmatch(r"module\.exports|(?:module\.)?exports\.([\w$]+)", text(left)) if left.type == "member_expression" else None
+    return found and (found[1] or "default")
 
 
 def is_function(value) -> bool:
@@ -127,6 +134,7 @@ class File:
         self.tree = PARSER.parse(self.bytes)
         self.root = self.tree.root_node
         self.broken = self.root.has_error
+        self.static = set()  # which entries are static methods
         self.fns, self.nodes, self.whose = [], [], {}  # the entries, the code of each, and the entry that a piece of code is
         self.imports, self.exports, self.stars, self.reaches = [], {}, [], []
         if self.broken:
@@ -148,7 +156,7 @@ class File:
     def read_scopes(self) -> None:
         """Give every node its parent and the innermost scope it is in. A scope is (its names, the scope around it, its node)."""
         top = self.scopes[self.root.id] = ({}, None, self.root)
-        self.assigned = {}  # a name -> what it is set to, wherever that is. None stands for something that can't be told
+        sets, self.assigned, self.handed = [], {}, {}  # assigned: a scope and a name in it -> what it is set to after it is made. None stands for something that can't be told
         todo = [(child, self.root, top) for child in reversed(self.root.children)]
         while todo:
             node, parent, scope = todo.pop()
@@ -160,13 +168,17 @@ class File:
                     if part.type == "variable_declarator":
                         name, value = part.child_by_field_name("name"), part.child_by_field_name("value")
                         for one in bound(name):
-                            home[0][text(one)] = ("declared", name, value, steady)
+                            self.declare(home, text(one), ("declared", name, value, steady))
             elif kind in ("function_declaration", "generator_function_declaration", "class_declaration"):
-                scope[0][text(node.child_by_field_name("name"))] = ("made", node)
+                self.declare(scope, text(node.child_by_field_name("name")), ("made", node))
             elif kind in ("assignment_expression", "augmented_assignment_expression", "update_expression"):
                 left = node.child_by_field_name("left") or node.child_by_field_name("argument")
-                for one in bound(left):
-                    self.assigned.setdefault(text(one), []).append(node.child_by_field_name("right") if kind == "assignment_expression" and left.type == "identifier" else None)
+                right = node.child_by_field_name("right") if kind == "assignment_expression" else None
+                sets += [(one, right if left.type == "identifier" else None) for one in bound(left)]
+                if right and (name := export_name(left)) and not NOTHING.search(text(right)):
+                    self.handed[name] = self.handed.get(name, 0) + 1
+            elif kind == "for_in_statement" and not node.child_by_field_name("kind"):
+                sets += [(one, None) for one in bound(node.child_by_field_name("left"))]
             if kind in FUNCTIONS or kind == "class":
                 scope = ({}, scope, node)
                 if kind != "class":
@@ -178,9 +190,18 @@ class File:
                 if kind == "catch_clause":
                     scope[0].update({text(one): ("hidden",) for one in bound(node.child_by_field_name("parameter"))})
                 if kind == "for_in_statement" and node.child_by_field_name("kind"):
-                    scope[0].update({text(one): ("hidden",) for one in bound(node.child_by_field_name("left"))})
+                    home = self.function_scope(scope) if text(node.child_by_field_name("kind")) == "var" else scope
+                    home[0].update({text(one): ("hidden",) for one in bound(node.child_by_field_name("left"))})
             self.scopes[node.id] = scope
             todo.extend((child, node, scope) for child in reversed(node.children))
+        for one, value in sets:  # now that every name is known
+            if scope := self.scope_of(text(one), one):
+                self.assigned.setdefault((id(scope[0]), text(one)), []).append(value)
+
+    @staticmethod
+    def declare(scope, name: str, what: tuple) -> None:
+        """Something that is declared twice could be either."""
+        scope[0][name] = ("hidden",) if name in scope[0] else what
 
     @staticmethod
     def function_scope(scope):
@@ -188,14 +209,19 @@ class File:
             scope = scope[1]
         return scope
 
-    def visible(self, name: str, node):
-        """What a name stands for at some place, and None if this file doesn't say."""
+    def scope_of(self, name: str, node):
+        """The scope that a name belongs to at some place, and None if this file doesn't say."""
         scope = self.scopes[node.id]
-        while scope is not None:
-            if name in scope[0]:
-                return scope[0][name]
+        while scope is not None and name not in scope[0]:
             scope = scope[1]
-        return None
+        return scope
+
+    def visible(self, name: str, node):
+        return scope[0][name] if (scope := self.scope_of(name, node)) else None
+
+    def later(self, name: str, node) -> list:
+        """What a name is set to after it is made."""
+        return self.assigned.get((id(self.scope_of(name, node)[0]), name), [])
 
     def this(self, node):
         """The class whose object `this` is at some place, and whether it is the class itself."""
@@ -225,10 +251,15 @@ class File:
                 return found
         return ""
 
-    def add(self, name: str, kind: str, owner: str, whole, code) -> None:
-        """An entry for a function or class. whole is all of it, with export in front, and code is the function itself."""
+    def add(self, name: str, kind: str, owner: str, whole, code, part=None) -> None:
+        """An entry for a function or class. whole is all of it, with export in front, and code is the function itself.
+        part is its own piece of a const, which can hold several. What stands before the first is kept apart, so that each stays the same when others come or go."""
         notes = [] if (notes := above(whole)) and {c.id for c in notes} & getattr(self, "told", set()) else notes
-        about = {"n": name, "k": kind, "a": whole.start_point[0] + 1, "b": whole.end_point[0] + 1, "d": words_of(notes)[:260], "at": [self.place(whole.start_byte), self.place(whole.end_byte)]}
+        about = {"n": name, "k": kind, "a": whole.start_point[0] + 1, "b": whole.end_point[0] + 1, "d": words_of(notes)[:260], "at": [self.place((part or whole).start_byte), self.place((part or whole).end_byte)]}
+        if part:
+            top = self.up[part.id]
+            around = self.up[top.id] if self.up[top.id].type == "export_statement" else top
+            about["pre"] = " ".join(self.bytes[around.start_byte : next(p for p in top.named_children if p.type == "variable_declarator").start_byte].decode("utf-8", errors="replace").split()) + " "
         if kind != "class":
             about["o"] = owner
             if names := [text(one) for one in given(code)]:
@@ -237,13 +268,17 @@ class File:
         self.fns.append(about)
         self.nodes.append(code)
 
-    def add_class(self, node, whole, name: str) -> None:
-        self.add(name, "class", "", whole, node)
+    def add_class(self, node, whole, name: str, part=None) -> None:
+        self.add(name, "class", "", whole, node, part)
         for part in node.child_by_field_name("body").named_children:
             if part.type == "method_definition":
                 self.add(text(part.child_by_field_name("name")), "method", name, part, part)
             elif part.type == "field_definition" and is_function(value := part.child_by_field_name("value")):
                 self.add(text(part.child_by_field_name("property")), "method", name, part, bare(value))
+            else:
+                continue
+            if any(c.type == "static" for c in part.children):
+                self.static.add(len(self.fns) - 1)
 
     def statement(self, node, whole=None) -> None:
         whole = whole or node
@@ -256,7 +291,7 @@ class File:
             for part in parts:
                 name, value = part.child_by_field_name("name"), part.child_by_field_name("value")
                 if name.type == "identifier":
-                    self.value(text(name), value, whole if len(parts) == 1 else part)
+                    self.value(text(name), value, whole if len(parts) == 1 else part, part)
         elif node.type == "import_statement":
             self.imported(node)
         elif node.type == "export_statement":
@@ -264,12 +299,12 @@ class File:
         elif node.type == "expression_statement" and node.named_children and node.named_children[0].type == "assignment_expression":
             self.handed_out(node.named_children[0], whole)
 
-    def value(self, name: str, value, whole) -> bool:
+    def value(self, name: str, value, whole, part=None) -> bool:
         """Something that is given a name at the top of the file. It has an entry if it is a function or a class."""
         if is_function(value):
-            self.add(name, "function", "", whole, bare(value))
+            self.add(name, "function", "", whole, bare(value), part)
         elif value is not None and value.type == "class":
-            self.add_class(value, whole, name)
+            self.add_class(value, whole, name, part)
         else:
             return False
         return True
@@ -313,31 +348,31 @@ class File:
             self.exports.update({"default" if "default" in kinds else name: ("here", name) for name in names})
         elif value is not None and "default" in kinds:
             own = value.child_by_field_name("name") if value.type in MAKES or value.type == "class" else None
-            name = text(own) if own else "default"
-            self.exports["default"] = ("here", name) if self.value(name, value, node) else ("value", value)
-            if self.exports["default"][0] == "here":
-                self.scopes[self.root.id][0].setdefault(name, ("made", self.nodes[self.whose[bare(value).id if value.type != "class" else value.id]]))
+            self.value(text(own) if own else "default", value, node)
+            self.exports["default"] = ("value", value)
 
     def handed_out(self, node, whole) -> None:
         """module.exports = ... and exports.name = ..., the older way."""
         left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
-        target = text(left)
-        found = re.fullmatch(r"(?:module\.)?exports\.(\w+)", target)
-        if target != "module.exports" and not found or self.visible(target.split(".")[0], node):
+        exported = export_name(left)
+        if not exported or NOTHING.search(text(right)) or self.visible(text(left).split(".")[0], node):
             return
-        if target == "module.exports" and right.type == "object":
+        if exported == "default" and right.type == "object":
             for part in right.named_children:
                 if part.type == "shorthand_property_identifier":
-                    self.exports[text(part)] = ("value", part)
+                    self.hand_out(text(part), part)
                 elif part.type == "pair" and part.child_by_field_name("key").type == "property_identifier":
-                    self.exports[text(part.child_by_field_name("key"))] = ("value", part.child_by_field_name("value"))
+                    self.hand_out(text(part.child_by_field_name("key")), part.child_by_field_name("value"))
             return
         own = right.child_by_field_name("name") if right.type in MAKES or right.type == "class" else None
-        name = found[1] if found else text(own) if own else "default"
-        made = name not in self.scopes[self.root.id][0] and self.value(name, right, whole)
-        if made:
-            self.scopes[self.root.id][0][name] = ("made", self.nodes[self.whose[right.id if right.type == "class" else bare(right).id]])
-        self.exports[found[1] if found else "default"] = ("here", name) if made else ("value", right)
+        self.value(text(own) if own and exported == "default" else exported, right, whole)
+        self.handed[exported] -= 1
+        self.hand_out(exported, right)
+
+    def hand_out(self, name: str, value) -> None:
+        """One name that is given to others. If it is set more than once, nobody can tell which they get."""
+        self.handed[name] = self.handed.get(name, 0) + 1
+        self.exports[name] = ("value", value) if self.handed[name] == 1 else ("unknown",)
 
 
 def fetched(node) -> str | None:
@@ -355,7 +390,7 @@ class Package:
 
     def __init__(self, files: dict[str, File], others: list[File]):
         self.files, self.keys = files, {os.path.normpath(f.path): key for key, f in files.items()}
-        self.at = {key: {(f.get("o", ""), f["n"]): i for i, f in reversed(list(enumerate(file.fns)))} for key, file in files.items()}
+        self.at = {key: {(f.get("o", ""), f["n"], i in file.static): i for i, f in reversed(list(enumerate(file.fns)))} for key, file in files.items()}
         self.key_of = {id(file): key for key, file in files.items()}
         self.known, self.sets = {}, {}
         for file in [*files.values(), *others]:
@@ -392,8 +427,8 @@ class Package:
         whole = os.path.normpath(file.path.parent / source.split("?")[0])
         return next((self.keys[path] for path in (whole, *(whole + s for s in SUFFIXES), *(os.path.join(whole, "index" + s) for s in SUFFIXES)) if path in self.keys), None)
 
-    def passed(self, key: str, name: str, seen=frozenset()) -> tuple[str, str] | None:
-        """The file and the name in it that an exported name stands for, however many files it is passed through."""
+    def passed(self, key: str, name: str, seen=frozenset()) -> tuple | None:
+        """The file and the name in it that an exported name stands for, however many files it is passed through. Third comes how it is given, if that isn't by a name of the file's own."""
         file = self.files[key]
         if (key, name) in seen:
             return None
@@ -401,14 +436,14 @@ class Package:
         found = file.exports.get(name)
         if found and found[0] == "from":
             there = self.find(file, found[1])
-            return there and ((there, "") if found[2] is None else self.passed(there, found[2], seen))
+            return there and ((there, "", None) if found[2] is None else self.passed(there, found[2], seen))
         if found and found[0] == "here":
             own = file.scopes[file.root.id][0].get(found[1])
             if own and own[0] == "import" and (there := self.find(file, own[1])):
-                return (there, "") if own[2] is None else self.passed(there, own[2], seen)
-            return key, found[1]
+                return (there, "", None) if own[2] is None else self.passed(there, own[2], seen)
+            return key, found[1], None
         if found:
-            return key, name
+            return key, name, found
         if name != "default":
             for source in file.stars:
                 if (there := self.find(file, source)) and (on := self.passed(there, name, seen)):
@@ -455,14 +490,14 @@ class Package:
         return sorted(found - OWN)
 
     # ---- what a piece of code stands for ----
-    # A thing is ("module", key), ("class", key, name), ("function", key, owner, name) or ("one", key, class name): an object of that class.
+    # A thing is ("module", key), ("class", key, name), ("function", key, position) or ("one", key, class name): an object of that class.
     def entry(self, file: File, node):
         """The thing for a function or class that has an entry of its own."""
         index = file.whose.get(node.id)
         if index is None:
             return None
         fn, key = file.fns[index], self.key_of[id(file)]
-        return ("class", key, fn["n"]) if fn["k"] == "class" else ("function", key, fn["o"], fn["n"])
+        return ("class", key, fn["n"]) if fn["k"] == "class" else ("function", key, index)
 
     def named(self, file: File, name: str, node, depth: int):
         """What a name stands for where `node` is."""
@@ -470,7 +505,7 @@ class Package:
         if not found or found[0] == "hidden":
             return None
         if found[0] == "made":
-            return self.entry(file, found[1])
+            return self.entry(file, found[1]) if not file.later(name, node) else None
         if found[0] == "import":
             there = self.find(file, found[1])
             return there and (("module", there) if found[2] is None else self.member(there, found[2], depth))
@@ -478,9 +513,9 @@ class Package:
         if pattern.type != "identifier":  # const { a } = require('./b.js')
             on = self.thing(file, value, depth + 1) if value is not None and pattern.type == "object_pattern" else None
             one = next(p for p in bound(pattern) if text(p) == name)
-            there = self.picked(one, file) if on and on[0] == "module" and (steady or name not in file.assigned) else None
+            there = self.picked(one, file) if on and on[0] == "module" and (steady or not file.later(name, node)) else None
             return self.member(on[1], there, depth) if there else None
-        return self.agreed(file, [value, *([] if steady else file.assigned.get(name, []))], depth)
+        return self.agreed(file, [value, *([] if steady else file.later(name, node))], depth)
 
     def agreed(self, file: File, values: list, depth: int):
         """The one thing that all these values are, not counting null or nothing at all. None if they are not the same."""
@@ -502,45 +537,43 @@ class Package:
             return None
         if on[1] == "":
             return "module", on[0]
-        file, found = self.files[on[0]], self.files[on[0]].exports.get(on[1])
-        if found and found[0] == "value" and not (("", on[1]) in self.at[on[0]]):
-            return self.thing(file, found[1], depth + 1)
-        index = self.at[on[0]].get(("", on[1]))
-        if index is not None:
-            return self.entry(file, file.nodes[index])
-        return self.named(file, on[1], file.root, depth + 1)
+        file, given = self.files[on[0]], on[2]
+        if given is None:
+            return self.named(file, on[1], file.root, depth + 1)
+        return self.thing(file, given[1], depth + 1) if given[0] == "value" else None
 
-    def method(self, key: str, owner: str, name: str, depth: int):
-        if (owner, name) in self.at[key]:
-            return "function", key, owner, name
+    def method(self, key: str, owner: str, name: str, static: bool, depth: int):
+        if (owner, name, static) in self.at[key]:
+            return "function", key, self.at[key][owner, name, static]
         base = self.base(key, owner, depth)
-        return self.method(base[1], base[2], name, depth + 1) if base and depth < DEEP else None
+        return self.method(base[1], base[2], name, static, depth + 1) if base and depth < DEEP else None
 
     def base(self, key: str, owner: str, depth: int):
         """The class that a class extends, if it is one of ours."""
         file = self.files[key]
-        node = file.nodes[self.at[key]["", owner]]
+        node = file.nodes[self.at[key]["", owner, False]]
         heritage = next((c for c in node.children if c.type == "class_heritage"), None)
         on = self.thing(file, heritage.named_children[0], depth + 1) if heritage and heritage.named_children else None
         return on if on and on[0] == "class" and on != ("class", key, owner) else None
 
     def held(self, key: str, owner: str, name: str, depth: int):
-        """What this.name holds in the objects of a class, if everything it is set to there is the same."""
+        """What this.name holds in the objects of a class, if everything it is set to there is the same. False if it isn't set."""
         if (key, owner) not in self.sets:
             file, sets = self.files[key], {}
-            node = file.nodes[self.at[key]["", owner]]
+            node = file.nodes[self.at[key]["", owner, False]]
             for part in below(node):
-                if part.type == "field_definition" and (value := part.child_by_field_name("value")) and file.up[file.up[part.id].id].id == node.id:
+                if part.type == "field_definition" and (value := part.child_by_field_name("value")) and file.up[file.up[part.id].id].id == node.id and not any(c.type == "static" for c in part.children):
                     sets.setdefault(text(part.child_by_field_name("property")), []).append(value)
                 if part.type in ("assignment_expression", "augmented_assignment_expression") and (left := part.child_by_field_name("left")).type == "member_expression" and left.child_by_field_name("object").type == "this":
-                    if (whose := file.this(part)[0]) is not None and whose.id == node.id:
-                        sets.setdefault(text(left.child_by_field_name("property")), []).append(part.child_by_field_name("right") if part.type == "assignment_expression" else None)
+                    whose, itself = file.this(part)
+                    field, right = text(left.child_by_field_name("property")), part.child_by_field_name("right")
+                    if whose is not None and whose.id == node.id and not itself and text(right) != f"this.{field}.bind(this)":
+                        sets.setdefault(field, []).append(right if part.type == "assignment_expression" else None)
             self.sets[key, owner] = sets
         if name in self.sets[key, owner]:
-            on = self.agreed(self.files[key], self.sets[key, owner][name], depth)
-            return on if on and on[0] != "function" else None
+            return self.agreed(self.files[key], self.sets[key, owner][name], depth)
         base = self.base(key, owner, depth)
-        return self.held(base[1], base[2], name, depth + 1) if base and depth < DEEP else None
+        return self.held(base[1], base[2], name, depth + 1) if base and depth < DEEP else False
 
     def thing(self, file: File, node, depth: int = 0):
         if depth > DEEP or node is None:
@@ -575,8 +608,10 @@ class Package:
             on, name = self.thing(file, part("object"), depth + 1), text(part("property"))
             if on and on[0] == "module":
                 return self.member(on[1], name, depth)
+            if on and on[0] == "one" and part("object").type != "super" and (held := self.held(on[1], on[2], name, depth)) is not False:
+                return held  # an object's own field comes before a method of its class
             if on and on[0] in ("class", "one"):
-                return self.method(on[1], on[2], name, depth) or (self.held(on[1], on[2], name, depth) if on[0] == "one" else None)
+                return self.method(on[1], on[2], name, on[0] == "class", depth)
         return None
 
     def uses(self, file: File, node, index: int | None) -> list:
@@ -594,9 +629,9 @@ class Package:
             if on and on[0] == "class" and part.type == "super":
                 on = None
             if on and on[0] == "one" and part.type == "super" and file.up[part.id].type == "call_expression":
-                on = self.method(on[1], on[2], "constructor", 0) or ("class", *on[1:])
+                on = self.method(on[1], on[2], "constructor", False, 0) or ("class", *on[1:])
             if on and on[0] in ("class", "function"):
-                at = [on[1], self.at[on[1]][("", on[2]) if on[0] == "class" else on[2:]]]
+                at = [on[1], self.at[on[1]]["", on[2], False] if on[0] == "class" else on[2]]
                 if at not in found and at != [key, index]:
                     found.append(at)
         return found

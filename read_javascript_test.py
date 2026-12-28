@@ -139,6 +139,32 @@ class Calling(Reading):
         self.read({"src/a.js": "function f() {}\nfunction one(f) { f(); }\nfunction two() { const f = 1; f(); }\nfunction three() { { const f = 1; } f(); }\nfunction four() { [1].map((f) => f()); f(); }\nfunction five() { try {} catch (f) { f(); } }\nfunction six() { if (1) { var f = 2; } f(); }\nfunction seven() { for (const f of []) f(); }\n"})
         self.assertEqual({n: self.called("a.js", n) for n in ("one", "two", "three", "four", "five", "six", "seven")}, {"one": [], "two": [], "three": ["a.js::f"], "four": ["a.js::f"], "five": [], "six": [], "seven": []})
 
+    def test_a_name_that_is_set_again(self):
+        self.read({"src/a.js": "function f() {}\nf = other;\nfunction go() { f(); }\nfunction g() {}\nfunction own() { let g; g = 1; }\nfunction on() { g(); }\nvar h = () => 1;\nvar h = other;\nfunction twice() { h(); }\nexport function k() {}\nk = other;\n",
+                   "src/b.js": "import { k } from './a.js';\nfunction go() { k(); }\n"})
+        self.assertEqual([self.called("a.js", n) for n in ("go", "on", "twice")] + [self.called("b.js", "go")], [[], ["a.js::g"], [], []])
+
+    def test_a_name_that_a_loop_sets(self):
+        self.read({"src/a.js": "class Desk { serve() {} }\nfunction f() {}\nfunction one(others) { let d = new Desk(); for (d of others) d.serve(); }\nfunction two(xs) { for (var f of xs) {} f(); }\nfunction three(xs) { for (const f of xs) {} f(); }\n"})
+        self.assertEqual((self.called("a.js", "one"), self.called("a.js", "two"), self.called("a.js", "three")), (["a.js::Desk"], [], ["a.js::f"]))
+
+    def test_a_method_of_the_class_and_one_of_its_objects(self):
+        for body in ("static make() {} make() {}", "make() {} static make() {}"):
+            self.read({"src/a.js": f"class A {{ {body}\n  one() {{ this.make(); }}\n  static two() {{ this.make(); }}\n}}\nfunction three() {{ new A().make(); }}\nfunction four() {{ A.make(); }}\nclass B {{ static only() {{}} go() {{ this.only(); }} }}\n"})
+            fns = self.modules["a.js"]["fns"]
+            static, plain = sorted((i for i, f in enumerate(fns) if f["n"] == "make"), reverse=not body.startswith("static"))
+            uses = lambda n, o="": [at for _, at in self.entry("a.js", n, o).get("uses", []) if fns[at]["k"] != "class"]  # noqa: E731
+            self.assertEqual((uses("one", "A"), uses("two", "A"), uses("three"), uses("four"), uses("go", "B")), ([plain], [static], [plain], [static], []))
+
+    def test_a_field_comes_before_a_method(self):
+        self.read({"src/a.js": "class A {\n  constructor() { this.m = other(); this.n = this.n.bind(this); this.o = f; }\n  m() {}\n  n() {}\n  p = () => 1;\n  go() { this.m(); this.n(); this.o(); this.p(); }\n}\nclass B extends A { m() {} go() { this.m(); super.m(); } }\nfunction f() {}\n"})
+        self.assertEqual((self.called("a.js", "go", "A"), self.called("a.js", "go", "B")), (["a.js::A.n", "a.js::f", "a.js::A.p"], ["a.js::A.m"]))
+
+    def test_an_export_that_is_set_again(self):
+        self.read({"src/a.js": "exports.one = function () {};\nexports.one = other;\nexports.two = void 0;\nexports.two = function () {};\nexports.three = () => 1;\nif (x) exports.three = other;\nfunction own() { two(); }\n",
+                   "src/b.js": "const a = require('./a');\nfunction go() { a.one(); a.two(); a.three(); }\n"})
+        self.assertEqual((self.called("b.js", "go"), self.called("a.js", "own")), (["a.js::two"], []))
+
     def test_what_the_file_does_as_it_is_loaded(self):
         self.read({"src/a.js": "function f() { g(); }\nconst g = () => 1;\nconst x = f();\nexport { g };\n"})
         self.assertEqual(self.told(self.modules["a.js"]["uses"]), ["a.js::f"])
