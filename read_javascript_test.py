@@ -1,6 +1,7 @@
 """python -m unittest read_javascript_test (README.md says how to start it with the parser): reads tiny programs and checks who imports whom and who calls on whom."""
 import contextlib
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +80,18 @@ const list = [1].map((n) => n);
         self.read({"src/a.js": "", "src/node_modules/x/b.js": "", "src/.next/c.js": "", "src/tests/d.js": "", "src/dist/e.js": "", "src/f.min.js": "", "src/g.ts": "", "src/bad.js": "ok();\nfunction (\n"})
         self.assertEqual(list(self.modules), ["a.js"])
         self.assertIn("left out bad.js: it can't be parsed as JavaScript (near line 2)", self.said.getvalue())
+
+    def test_what_git_ignores_is_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("a.js", "mine/b.js", "part/c.js", "part/d.js"):
+                Path(d, name).parent.mkdir(exist_ok=True)
+                Path(d, name).write_text("")
+            Path(d, ".gitignore").write_text("mine/\nd.js\n")
+            everything = ["a.js", "mine/b.js", "part/c.js", "part/d.js"]
+            self.assertEqual(list(read_javascript.read(Path(d), None, "")), everything)  # not a repository
+            subprocess.run(["git", "init", "-q", d], check=True)
+            self.assertEqual(list(read_javascript.read(Path(d), None, "")), ["a.js", "part/c.js"])
+            self.assertEqual(list(read_javascript.read(Path(d, "mine"), None, "")), ["b.js"])  # a city of an ignored folder, such as a copy
 
     def test_deep_code_can_be_read(self):
         self.read({"src/a.js": f"export function a() {{ return {' + '.join(['x'] * 5000)}; }}\nconst b = q{'.then(a)' * 3000};\n"})

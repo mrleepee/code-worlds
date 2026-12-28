@@ -122,6 +122,10 @@
      [
       "compare_javascript_test.py",
       7.28
+     ],
+     [
+      "extract_test.py",
+      6.91
      ]
     ]
    }

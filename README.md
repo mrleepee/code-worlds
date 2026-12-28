@@ -170,9 +170,9 @@ A pull request is shown on today's plots and with today's project folder. Lines 
 `"language": "javascript"` reads `.js`, `.mjs`, `.cjs` and `.jsx` files. Put it in a list with another language to have both in one city, each file as a building of its own.
 Imports are followed through `import`, `export … from`, `require` and `import()`, as long as the path is written out and starts with a dot.
 A file that only passes names on, like most `index.js` files, gets no building, and its names are followed to where they are defined.
-Folders for tests, builds and other people's code are left out, but a test next to the code, such as `pay.test.js`, is a building, and counts as a test of what it imports.
+Folders for tests, builds and other people's code are left out, and so is whatever git ignores, but a test next to the code, such as `pay.test.js`, is a building, and counts as a test of what it imports.
 
-It uses [tree-sitter](https://tree-sitter.github.io), which builds a full syntax tree. `extract.py` and `compare.py` start themselves again through uv if it isn't installed.
+It uses [tree-sitter](https://tree-sitter.github.io), which builds a full syntax tree. `extract.py` and `compare.py` start themselves again through uv if it isn't installed. If uv can't use your Python, it brings its own.
 
 What it can't see: TypeScript, imports through an alias such as `@/shop`, and calls on an object when the code doesn't make it clear which class it is.
 When a class replaces a method of the class it extends, a call through `this` in the older class is still shown as going to the older method. A method replaced from outside the class isn't noticed either.
@@ -199,6 +199,6 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest compare_test places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
+    python3 -m unittest compare_test extract_test places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
     uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

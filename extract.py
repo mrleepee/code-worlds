@@ -77,7 +77,9 @@ def fetch_parsers(folder: Path) -> None:
     if not uv or os.environ.get("CODE_WORLDS_FETCHED"):
         sys.exit(f"Reading this city needs {' and '.join(missing)}. Install uv from https://docs.astral.sh/uv and it is fetched for you, or install {'it' if len(missing) == 1 else 'them'} with pip.")
     sys.stdout.flush()
-    command = [uv, "run", "--quiet", "--no-project", "--python", sys.executable, *(part for p in needed for part in ("--with", p)), "python", *sys.argv]
+    fine = subprocess.run([uv, "python", "find", "--no-project", sys.executable], capture_output=True).returncode == 0
+    python = ["--python", sys.executable] if fine else ["--managed-python", "--python", "3.13"]  # uv can't work with this one, so it brings its own
+    command = [uv, "run", "--quiet", "--no-project", *python, *(part for p in needed for part in ("--with", p)), "python", *sys.argv]
     sys.exit(subprocess.run(command, env={**os.environ, "CODE_WORLDS_FETCHED": "1"}).returncode)
 
 
