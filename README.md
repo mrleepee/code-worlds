@@ -157,6 +157,9 @@ Without the page, or without GitHub:
     python3 compare.py projects/code_worlds main my-branch
 
 It prints a link. The result is in `data/<project>/changes/`, with a full copy of the newer version for Claude to look in, so don't publish that either.
+Files that your Claude Code settings keep private stay private there too, and so do the changes to them. The page can't open that copy.
+
+If a version of a Python file can't be parsed, the city says so and claims nothing about it.
 
 What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
 A pull request is shown on today's plots and with today's project folder. Lines in that folder that it would make untrue are listed. Stories, levers and traffic are left out.

@@ -8,6 +8,7 @@ The page works without Claude Code too. Then the companion says what is missing.
 Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
 """
 import argparse
+import fnmatch
 import http.server
 import json
 import os
@@ -22,6 +23,8 @@ import urllib.parse
 from pathlib import Path
 
 import compare
+
+HIDDEN = compare.HIDDEN
 
 HERE = Path(__file__).resolve().parent
 TOOLS = "Read,Grep,Glob"
@@ -66,13 +69,42 @@ def find_claude(path: str | None = None) -> tuple[str | None, str]:
     return None, MISSING
 
 
+def below(pattern: list[str], folder: list[str]) -> list[list[str]]:
+    """What is left of a rule's path for the files in a folder. Both are in parts. A rule for a folder above it covers everything in it."""
+    if not pattern:
+        return [["**"]]
+    if not folder:
+        return [pattern]
+    if pattern[0] == "**":
+        return below(pattern[1:], folder) + below(pattern, folder[1:])
+    return below(pattern[1:], folder[1:]) if fnmatch.fnmatchcase(folder[0].casefold(), pattern[0].casefold()) else []
+
+
+def for_copy(rule: str, repo: Path, copy: Path) -> list[str]:
+    """The same rule for a copy of the repository, and for the changes kept in it, which have the paths of the files they are about."""
+    found = re.fullmatch(r"Read\((!?)(.+)\)", rule)
+    if not found:
+        return [rule]
+    sign, path = found.groups()
+    if path.startswith("~/"):
+        absolute = [f"{home.as_posix()}{path[1:]}" for home in {Path.home(), Path.home().resolve()}]
+    elif path.startswith("//"):
+        absolute = [path[1:]]
+    elif "/" in path.rstrip("/"):  # from the working directory
+        absolute = [f"{repo.as_posix()}/{path.removeprefix('./')}"]
+    else:
+        return [rule]  # a name, wherever it is
+    left = {"/".join(rest) + ("/" if path.endswith("/") else "") for whole in absolute for rest in below([p for p in whole.split("/") if p], [p for p in repo.as_posix().split("/") if p])}
+    return [rule, *(f"Read({sign}/{place.as_posix()}/{rest})" for rest in sorted(left) for place in (copy, copy / HIDDEN / compare.CHANGED, copy / HIDDEN / compare.GONE))]
+
+
 def kept_private(repo: Path, own: Path | None = None, copy: Path | None = None) -> list[str]:
     """What Claude may not use or open: whatever this user and the repository already rule out, and the usual secrets.
 
     copy is where Claude looks instead when it is asked about a pull request. The rules still come from the repository itself, because a
     pull request could change them."""
     own, rules = own or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").absolute(), []
-    for base, file in ((own, own / "settings.json"), (copy or repo, repo / ".claude/settings.json"), (copy or repo, repo / ".claude/settings.local.json")):
+    for base, file in ((own, own / "settings.json"), (repo, repo / ".claude/settings.json"), (repo, repo / ".claude/settings.local.json")):
         try:
             settings = json.loads(file.read_text(encoding="utf-8"))
             denied = settings.get("permissions", {}).get("deny", [])
@@ -84,9 +116,8 @@ def kept_private(repo: Path, own: Path | None = None, copy: Path | None = None) 
             raise ValueError(f"I can't tell which files are private, because {file} can't be read. Put it right, then ask me again.") from problem
         # One slash means "from where this rule is written", which is lost when the rule is passed on.
         rules += [re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule) for rule in denied]
-    if copy:  # a rule can also name a folder of the repository in full
-        rules += [rule.replace(f"/{repo.as_posix()}/", f"/{copy.as_posix()}/") for rule in rules if f"/{repo.as_posix()}/" in rule]
-    return rules + [f"Read({name})" for name in SECRETS]
+    rules += [f"Read({name})" for name in SECRETS]
+    return [again for rule in rules for again in for_copy(rule, repo, copy)] if copy else rules
 
 
 def surroundings(claude: str) -> dict[str, str]:
@@ -162,8 +193,12 @@ class Page(http.server.SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return self.headers.get("Host") in hosts and (origin is None or origin in {f"http://{h}" for h in hosts})
 
+    def hidden(self) -> bool:
+        """The copy of a pull request's code is for Claude. A page in it would run as part of the city if it were served."""
+        return HIDDEN in Path(self.translate_path(self.path)).as_posix().casefold().split("/")
+
     def do_GET(self):
-        if not self.ours():
+        if not self.ours() or self.hidden():
             return self.send_error(403)
         if self.path == "/companion":
             return self.answer(200, {"ready": bool(self.claude), "text": "" if self.claude else self.missing})
@@ -217,7 +252,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         self.answer(200, {"id": f"pr-{number}"})
 
     def do_HEAD(self):
-        return super().do_HEAD() if self.ours() else self.send_error(403)
+        return super().do_HEAD() if self.ours() and not self.hidden() else self.send_error(403)
 
     def answer(self, status: int, body: dict):
         text = json.dumps(body).encode()

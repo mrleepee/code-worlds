@@ -149,6 +149,39 @@ class Comparing(Shop):
         self.assertTrue((self.room / "copy/shop/pay.py").exists())
         self.assertFalse(os.path.lexists(self.room / "copy/shop/link.py"))
 
+    def test_paths_that_would_leave_the_folder(self):
+        for path in ("/tmp/x", "../x", "a/../../x", ".git/config", "a/.GIT/hooks/x", ".code-worlds", ".Code-Worlds/about.md"):
+            self.assertFalse(compare.safe(path), path)
+        self.assertTrue(compare.safe("shop/.env"))
+        self.compared({**AFTER, ".code-worlds": "mine\n"})  # a file by the name of our own folder
+        self.assertTrue((self.out / ".code-worlds/after/.code-worlds/about.md").is_file())
+
+    def test_changes_are_kept_under_the_name_of_their_file(self):
+        self.compared({**{k: v for k, v in BEFORE.items() if k != "shop/old.py"}, "shop/new/old.py": BEFORE["shop/old.py"], ".env": "KEY=1\n"})
+        kept = self.out / ".code-worlds/after/.code-worlds"
+        self.assertEqual({p.relative_to(kept).as_posix() for p in kept.rglob("*") if p.is_file()}, {"about.md", "changes/.env", "changes/shop/new/old.py", "removed/shop/old.py"})
+        self.assertNotIn("KEY", (kept / "about.md").read_text())
+        self.assertNotIn("-def stamp", (kept / "changes/shop/new/old.py").read_text())  # what was in the old place stays under its name
+
+    def test_a_version_that_cannot_be_read(self):
+        broken = {**BEFORE, "shop/pay.py": "def total(:\n"}
+        with mock.patch("builtins.print"):
+            found = self.compared(broken)
+            self.assertEqual({k: m["status"] for k, m in found["modules"].items()}, {"pay.py": "unread"})
+            self.assertEqual((found["routes"], found["touched"]), ([], {}))
+            self.assertEqual(found["unsure"], {"order.py": ["pay.py"], "desk.py": ["pay.py"]})
+            self.first = self.git("rev-parse", "HEAD")
+            found = self.compared(BEFORE)
+        self.assertEqual((found["modules"]["pay.py"]["status"], found["modules"]["pay.py"]["unread"]), ("changed", True))
+        self.assertEqual((found["routes"], found["touched"]), ([], {}))
+
+    def test_an_init_that_relies_on_a_change(self):
+        first = {**AFTER, "shop/label.py": "SIZE = 1\n\n\nclass Label:\n    def __init__(self, what):\n        self.what = what * SIZE\n"}
+        self.first = self.commit(first)
+        touched = self.compared({**first, "shop/label.py": first["shop/label.py"].replace("SIZE = 1", "SIZE = 2")})["touched"]
+        self.assertEqual(set(self.names("label.py", touched["label.py"])), {"Label", "__init__"})
+        self.assertEqual(self.names("post.py", touched["post.py"])["send"]["steps"], 3)
+
     def test_a_copy_is_not_read_as_part_of_a_city(self):
         self.compared(AFTER)
         from read_python import read
@@ -193,7 +226,7 @@ class PullRequests(Shop):
         about = json.loads((out / "repo.json").read_text())
         self.assertEqual(about["of"], str(self.repo))
         self.assertIn("Adds tax.", (Path(about["path"]) / ".code-worlds/about.md").read_text())
-        self.assertIn("+def total(prices, tax=0)", (Path(about["path"]) / ".code-worlds/changes.diff").read_text())
+        self.assertIn("+def total(prices, tax=0)", (Path(about["path"]) / ".code-worlds/changes/shop/pay.py").read_text())
 
     def test_one_that_is_not_there(self):
         with self.assertRaisesRegex(compare.Trouble, "Not Found"):

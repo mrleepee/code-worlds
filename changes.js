@@ -55,11 +55,11 @@ export class Changes {
   summary() {
     const { change } = this, [first] = this.stops, short = (id) => this.jobs.short(id), all = Object.values(this.touched).flat(), lines = [];
     lines.push(`${change.author ? `By ${change.author}. ` : ''}${this.standing}.${this.said ? ` The author says: “${this.said}”` : ''}`);
-    const built = [['new', 'new'], ['changed', 'changed'], ['gone', 'taken down'], ['words', 'with only its words changed']].flatMap(([s, text]) => { const ids = this.of(s); return ids.length ? [`${ids.length} ${text} (${some(ids.map(short), 4)})`] : []; });
+    const built = [['new', 'new'], ['changed', 'changed'], ['gone', 'taken down'], ['unread', 'that can’t be read in the new version'], ['words', 'with only its words changed']].flatMap(([s, text]) => { const ids = this.of(s); return ids.length ? [`${ids.length} ${text} (${some(ids.map(short), 4)})`] : []; });
     lines.push(built.length ? `Buildings: ${listed(built)}.` : 'No building in this city changes.');
     const routes = Object.entries(KINDS).flatMap(([s, text]) => { const n = change.routes.filter((r) => r.status === s).length; return n ? [`${n} ${text.toLowerCase()}`] : []; });
     lines.push(routes.length ? `Routes between them: ${listed(routes)}.` : 'No route between them changes.');
-    if (all.length) lines.push(`${count(all.length, 'function')} in ${count(Object.keys(this.touched).length, 'building')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
+    if (all.length) lines.push(`${count(all.length, 'function or class', 'functions and classes')} in ${count(Object.keys(this.touched).length, 'building')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
     if (change.elsewhere.length) lines.push(`${count(change.elsewhere.length, 'more file')} can’t be drawn here, such as ${change.elsewhere.toSorted((a, b) => b.plus + b.minus - a.plus - a.minus)[0].path}.`);
     if (first) { const n = this.weight(first); lines.push(`I’d look first at ${short(first)}, ${n ? `because ${count(n, 'function')} elsewhere ${n === 1 ? 'relies' : 'rely'} on what changes there` : 'where the most lines change'}.`); }
     return lines.join('\n');
@@ -83,10 +83,12 @@ export class Changes {
   /** What can be asked here. A building that is taken down, or a route, has nothing else to say about the new version. */
   questions(ref, usual) {
     if (ref.kind === 'guide') return usual;
-    if (ref.kind === 'module' && this.modules[ref.id]?.status === 'gone') return [CHANGE, usual[0]];
+    if (ref.kind === 'module' && ['gone', 'unread'].includes(this.modules[ref.id]?.status)) return [CHANGE, usual[0]];
     return ref.kind === 'run' && this.route(ref.from, ref.to)?.status === 'gone' ? [CHANGE] : [CHANGE, ...usual];
   }
-  people(title, ids) { return this.jobs.group(title, ids.map((id) => this.jobs.asPerson(id, { near: 'relies on a change', words: 'only words change', gone: 'taken down' }[this.status(id)] ?? this.status(id), this.code(id)))); }
+  people(title, ids) { return this.jobs.group(title, ids.map((id) => this.jobs.asPerson(id, { near: 'relies on a change', words: 'only words change', gone: 'taken down', unread: 'can’t be read' }[this.status(id)] ?? this.status(id), this.code(id)))); }
+  /** Said by those who use a building of which one version can't be read. */
+  doubt(id) { const all = (this.change.unsure?.[id] ?? []).map((k) => this.jobs.short(k)); return all.length ? ` I use ${some(all, 3)}, and one version of ${all.length === 1 ? 'it' : 'them'} can’t be read, so I can’t say what that changes for me.` : ''; }
 
   askBorough(borough) {
     const ward = this.jobs.boroughs.get(borough), mine = ward.districts.flatMap((d) => this.jobs.districts.get(d).modules), hit = this.stops.filter((id) => mine.includes(id)), near = mine.filter((id) => this.status(id) === 'near');
@@ -102,6 +104,8 @@ export class Changes {
       const callers = ends('to', 'gone');
       return { text: `This ${this.noun} takes my building down.${m.now ? ` What was in here goes to ${short(m.now)}.` : ''} ${callers.length ? `Until now ${some(callers, 5)} called on me.` : 'No other building called on me.'}`, code: this.code(id) };
     }
+    if (m.status === 'unread') return { text: 'The new version of my code can’t be read, so I can’t say what changes. What stands here is how I was before.', code: this.code(id) };
+    if (m.unread) return { text: 'My code changes, but the old version can’t be read, so I can’t say what is different.', code: this.code(id) };
     if (m.status === 'words') return { text: 'Only words change in here: comments, descriptions or layout. What I do stays the same.', code: this.code(id) };
     const routes = [[ends('from', 'new'), (l) => `I start using ${l}.`], [ends('from', 'gone'), (l) => `I stop using ${l}.`]];
     if (m.status === 'new' && !m.was) {
@@ -115,7 +119,7 @@ export class Changes {
     for (const [l, say] of [...routes, [ends('to', 'new'), (l) => `${l} will start using me.`], [ends('to', 'gone'), (l) => `${l} will stop using me.`]]) if (l.length) lines.push(say(some(l, 4)));
     const inner = this.touched[id]?.length; if (inner) lines.push(`${count(inner, 'more keeps its code but relies', 'more keep their code but rely')} on something that changes.`);
     const order = ['changed', 'gone', 'new'], mates = m.fns.filter((f) => f.status !== 'words').toSorted((x, y) => order.indexOf(x.status) - order.indexOf(y.status)).map((f) => ({ ref: f.i === undefined ? { kind: 'module', id } : { kind: 'fn', id, fn: f.i }, name: f.name ?? this.name(id, f.i), at: '', why: { new: 'new', gone: 'taken out', changed: this.briefly(id, f) }[f.status], code: this.code(id, f) }));
-    return { text: lines.join(' '), code: this.code(id), groups: [...this.jobs.group('What changes in here', mates), ...others] };
+    return { text: lines.join(' ') + this.doubt(id), code: this.code(id), groups: [...this.jobs.group('What changes in here', mates), ...others] };
   }
   /** In a few words, how a function changes, as far as the code tells. */
   briefly(id, f) {
@@ -139,12 +143,14 @@ export class Changes {
       return { text: `My own code stays the same, but ${who} ${this.chain(id, t, t.fn < 0 ? 'call' : 'calls')}.${all.length > 1 ? ` ${count(all.length - 1, 'more function')} in here ${all.length === 2 ? 'is' : 'are'} affected too.` : ''}${lost ? ' That needs a look.' : ''}`, code: t.end ? this.code(t.end[0], this.altered(...t.end)) : null, groups: this.jobs.group('Affected in here', all.map((o) => this.person(id, o.fn, this.chain(id, o)))) };
     }
     const uses = this.world.modules[id].out.filter((k) => this.modules[k] && this.modules[k].status !== 'words').map((k) => this.jobs.short(k));
+    const doubt = this.doubt(id).trim(); if (doubt) return { text: `My own code stays the same. ${doubt}` };
     return { text: uses.length ? `Nothing that I can find. ${some(uses, 3)}, which I use, ${uses.length === 1 ? 'changes' : 'change'}, but not in any part that I can be sure I call.` : 'Nothing. My code stays the same, and so does everything I call, as far as the code shows.' };
   }
 
   askFunction(id, i) {
     const m = this.modules[id], f = this.altered(id, i), entry = this.world.modules[id].fns[i];
     if (m?.status === 'gone') return { text: `This ${this.noun} takes me out, together with the whole building.`, code: this.code(id) };
+    if (m?.status === 'unread' || m?.unread) return { text: this.askModule(id).text, code: this.code(id) };
     const leaning = Object.entries(this.touched).flatMap(([other, all]) => all.filter((t) => t.end?.[0] === id && t.end[1] === i).map((t) => this.person(other, t.fn, this.chain(other, t)))), groups = this.jobs.group('They rely on me, and stay the same', leaning);
     if (f?.status === 'new') return { text: `I am new. ${entry.d ? opening(entry.d, 240) : ''}`.trim(), code: this.code(id, { ...f, i }), groups };
     if (f?.status === 'words') return { text: 'Only words change: my comments, description or layout. What I do stays the same.', code: this.code(id, f) };
@@ -159,6 +165,7 @@ export class Changes {
     }
     const t = this.relies(id, i);
     if (t) return { text: `My own code stays the same, but I ${this.chain(id, t, 'call')}.${t.lost ? ' That needs a look.' : ''}`, code: t.end ? this.code(t.end[0], this.altered(...t.end)) : null };
+    if (this.change.unsure?.[id]) return { text: 'My own code stays the same, but this building uses one of which a version can’t be read, so I can’t say whether that matters to me.' };
     return { text: 'Nothing. My code stays the same, and so does everyone I call, as far as the code shows.' };
   }
 

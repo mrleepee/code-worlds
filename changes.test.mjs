@@ -57,3 +57,9 @@ test('the changed lines of one function', () => {
   assert.deepEqual(rowsOf(rows, { was: [3, 5] }).map((r) => r[3]), ['old']);
   assert.equal(rowsOf(rows, {}).length, 5);
 });
+test('nothing is claimed about a version that cannot be read', () => {
+  const change = { ...world.change, routes: [], touched: {}, modules: { 'pay.py': { status: 'unread', fns: [], diff: '0.json' } }, unsure: { 'order.py': ['pay.py'] } }, half = new Changes({ ...world, change }, new Jobs(world));
+  assert.match(half.ask({ kind: 'module', id: 'pay.py' }).text, /new version of my code can’t be read/); assert.match(half.ask({ kind: 'fn', id: 'pay.py', fn: 0 }).text, /can’t be read/);
+  assert.match(half.ask({ kind: 'module', id: 'order.py' }).text, /I can’t say what that changes for me/); assert.match(half.ask({ kind: 'fn', id: 'order.py', fn: 0 }).text, /I can’t say whether/);
+  assert.match(half.summary(), /1 that can’t be read in the new version \(pay\)/);
+});

@@ -27,6 +27,8 @@ from extract import HERE, City
 from places import Places
 
 LARGEST = 1_000_000  # bytes of one file; anything longer is not code to read
+CHANGED, GONE = "changes", "removed"  # in the copy, under HIDDEN: what changes in the files there are, and in those that are taken away
+MAKERS = ("__init__", "__new__", "__post_init__")
 LONGEST = 4000  # lines of one file's changes that are kept for the page
 HIDDEN = ".code-worlds"  # holds the copies, by a name the readers skip: this repository has a city too, and data/ is inside it
 
@@ -108,6 +110,12 @@ def pull_request(repo: Path, number: int) -> tuple[dict, str, str]:
     return {"id": f"pr-{number}", **about(pull), "body": (pull["body"] or "").strip()}, start, head
 
 
+def safe(path: str) -> bool:
+    """Whether a path from the repository stays inside the folder it is written to, and out of the way of what is kept there."""
+    parts = [part.casefold() for part in PurePosixPath(path).parts]
+    return bool(parts) and parts[0] != "/" and not {"..", ".git", HIDDEN} & set(parts)
+
+
 def copy_out(repo: Path, commit: str, to: Path) -> None:
     """Write a version's files to a folder. Links are left out, because they could point anywhere on this computer."""
     listed = []
@@ -115,7 +123,7 @@ def copy_out(repo: Path, commit: str, to: Path) -> None:
         if not line:
             continue
         (mode, kind, sha, size), path = line.split("\t", 1)[0].split(), line.split("\t", 1)[1]
-        if kind == "blob" and mode in ("100644", "100755") and int(size) <= LARGEST and ".." not in PurePosixPath(path).parts:
+        if kind == "blob" and mode in ("100644", "100755") and int(size) <= LARGEST and safe(path):
             listed.append((sha, path))
     out, at = run(repo, "cat-file", "--batch", given="".join(f"{sha}\n" for sha, _ in listed).encode()), 0
     for _, path in listed:
@@ -220,24 +228,27 @@ def values(module: dict, language: str) -> dict[str, str]:
 
 
 class Difference:
-    """What became of every module, function and route. before and after are what a reader returns; moved gives the old name of a module by its new one."""
+    """What became of every module, function and route. before and after are what a reader returns; moved gives the old name of a module by its new one.
+    unread are the modules of which only one version could be read. Nothing is claimed about what they do or who uses them."""
 
-    def __init__(self, before: dict, after: dict, moved: dict[str, str], language: str = "python"):
+    def __init__(self, before: dict, after: dict, moved: dict[str, str], language: str = "python", unread: frozenset | set = frozenset()):
+        self.unread = unread
         self.before, self.after, self.moved, self.language = before, after, moved, language
         self.now = {was: now for now, was in moved.items()}
         self.fns, self.top = {}, {}  # (module, index) -> its status, for each function of the new version, and module -> the same for its own lines
         self.modules = {key: found for key in after if (found := self.module(key))}
         for key in set(before) - set(after):
-            self.modules[key] = {"status": "gone", "fns": [], **({"now": self.now[key]} if key in self.now else {})}
+            self.modules[key] = {"status": "unread" if key in unread else "gone", "fns": [], **({"now": self.now[key]} if key in self.now else {})}
         self.reset = {}  # module -> the names it sets to something else now
         for key, module in after.items():
-            if self.top[key] == "changed":
+            if self.top[key] == "changed" and key not in unread:
                 then, now = values(before[moved.get(key, key)], language), values(module, language)
                 self.reset[key] = {name for name in then if name in now and then[name] != now[name]}
                 if self.reset[key]:
                     self.modules[key]["sets"] = sorted(self.reset[key])
         self.routes = self.find_routes()
         self.touched = self.find_touched()
+        self.unsure = {key: there for key in after if (there := sorted({*after[key]["out"], *before.get(moved.get(key, key), {"out": []})["out"]} & set(unread)))}
 
     def module(self, key: str) -> dict | None:
         new, was = self.after[key], self.moved.get(key, key)
@@ -246,7 +257,7 @@ class Difference:
             for i in range(len(new["fns"])):
                 self.fns[key, i] = "new"
             self.top[key] = "new"
-            return {"status": "new", "fns": []}
+            return {"status": "changed", "unread": True, "fns": []} if key in self.unread else {"status": "new", "fns": []}
         then, fns = keyed(old), []
         for name, i in keyed(new).items():
             j = then.pop(name, None)
@@ -265,12 +276,12 @@ class Difference:
     def acts_differently(self) -> set:
         """The functions that changed in more than words. Making a new one of a class is running its __init__, so the class counts when that changes."""
         changed = {who for who, status in self.fns.items() if status == "changed"}
-        made = {(key, self.after[key]["fns"][i]["o"]) for key, i in changed if self.after[key]["fns"][i]["n"] in ("__init__", "__new__", "__post_init__")}
+        made = {(key, self.after[key]["fns"][i]["o"]) for key, i in changed if self.after[key]["fns"][i]["n"] in MAKERS}
         return changed | {(key, i) for key, module in self.after.items() for i, f in enumerate(module["fns"]) if f["k"] == "class" and (key, f["n"]) in made}
 
     def told(self, old: dict, new: dict) -> dict:
         """What a changed function can say about it: what it was given and gave back before, and which calls it starts and stops making."""
-        calls = [{name_of(modules[to]["fns"][at]) for to, at in fn.get("uses", [])} for modules, fn in ((self.before, old), (self.after, new))]
+        calls = [{name_of(modules[to]["fns"][at]) for to, at in fn.get("uses", []) if to not in self.unread} for modules, fn in ((self.before, old), (self.after, new))]
         out = {"starts": sorted(calls[1] - calls[0]), "stops": sorted(calls[0] - calls[1])} if new["k"] != "class" else {}
         if old.get("p", []) != new.get("p", []):
             out["took"] = old.get("p", [])
@@ -296,7 +307,7 @@ class Difference:
         old = {(a, b) for a, m in self.before.items() for b in m["out"]}
         new = {(a, b) for a, m in self.after.items() for b in m["out"]}
         out, changed = [], self.acts_differently()
-        for a, b in sorted(old | new):
+        for a, b in sorted((a, b) for a, b in old | new if not {a, b} & self.unread):
             then, now = self.calls(self.before, a, b) if (a, b) in old else {}, self.calls(self.after, a, b) if (a, b) in new else {}
             took = [set(m[a].get("took", {}).get(b, [])) if (a, b) in there else set() for m, there in ((self.before, old), (self.after, new))]
             route = {"from": a, "to": b, "new": [list(c) for c in now if c not in then], "gone": [list(c) for c in then if c not in now],
@@ -320,6 +331,9 @@ class Difference:
             for i, uses in [(-1, module.get("uses", [])), *((i, f.get("uses", [])) for i, f in enumerate(module["fns"]))]:
                 for to, at in uses:
                     callers.setdefault((to, at), []).append((key, i))
+            for i, fn in enumerate(module["fns"]):  # making a new one of a class runs its __init__
+                if fn["n"] in MAKERS and (made := keyed(module).get((fn["o"], 0))) is not None:
+                    callers.setdefault((key, i), []).append((key, made))
         still = lambda who: (self.top[who[0]] if who[1] < 0 else self.fns[who]) in ("same", "words")  # noqa: E731
         ends = sorted(self.acts_differently())
         found, todo = {}, deque((end, 0, None, end) for end in ends)
@@ -366,7 +380,7 @@ class Difference:
                     continue
                 had = {(to, name_of(self.before[to]["fns"][at])) for to, at in old["fns"][then[name]].get("uses", [])}
                 has_now = {name_of(self.after[to]["fns"][at]).split(".")[-1] for to, at in module["fns"][i].get("uses", [])}
-                for to, called in sorted(had):
+                for to, called in sorted(h for h in had if h[0] not in self.unread):
                     there = self.after.get(self.now.get(to, to))
                     if called.split(".")[-1] not in has_now and (not there or called not in {name_of(f) for f in there["fns"]}):
                         out.append((key, i, called))
@@ -406,7 +420,11 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
     prefix = "" if prefix == "." else f"{prefix}/"
     paths = {f["path"].removeprefix(prefix): f for f in files if f["path"].startswith(prefix)}
     moved = {now: f["was"].removeprefix(prefix) for now, f in paths.items() if "was" in f and now in new.modules and f["was"].removeprefix(prefix) in old.modules}
-    found = Difference(old.modules, new.modules, moved, new.conf.get("language", "python"))
+    language, unread = new.conf.get("language", "python"), set()
+    if language == "python":  # a file that is in both versions but has a building in only one couldn't be read in the other
+        still = {name for name, f in paths.items() if f["status"] == "changed"} | {f["was"].removeprefix(prefix) for now, f in paths.items() if "was" in f and now not in new.modules}
+        unread = still & (set(old.modules) ^ set(new.modules))
+    found = Difference(old.modules, new.modules, moved, language, unread)
     known = {**old.modules, **new.modules}
     plots = json.dumps(new.places.saved())
     old.build()
@@ -432,19 +450,30 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
             if key in found.modules:
                 found.modules[key].update(plus=file["plus"], minus=file["minus"], diff=file["diff"])
         file["drawn"] = name in known
-    world.update(stories=[], levers=[], traffic=None, change={**change, "base": base[:7], "head": head[:7], "modules": found.modules, "routes": found.routes, "touched": found.touched,
+    world.update(stories=[], levers=[], traffic=None, change={**change, "base": base[:7], "head": head[:7], "modules": found.modules, "routes": found.routes, "touched": found.touched, "unsure": found.unsure,
                                                               "elsewhere": [f for f in files if not f["drawn"]], "plus": sum(f["plus"] for f in files), "minus": sum(f["minus"] for f in files), "files": len(files), "stale": stale})
     (made / "world.json").write_text(json.dumps(world, separators=(",", ":")))
-    tell_claude(change, files, made, new.home, base, head)
+    tell_claude(change, files, new.repo, within, new.home, base, head)
 
 
-def tell_claude(change: dict, files: list, made: Path, repo: Path, base: str, head: str) -> None:
-    """Put the change itself beside the copy of the code, where Claude can read it."""
-    folder = made / HIDDEN / "after" / HIDDEN
-    folder.mkdir(exist_ok=True)
+def tell_claude(change: dict, files: list, copy: Path, within: Path, repo: Path, base: str, head: str) -> None:
+    """Put the change itself in the copy of the code, where Claude can read it.
+
+    Each file's changes go in a file with the same name and path, so that a rule that keeps the file private can keep them private too
+    (see kept_private in serve.py). For the same reason, a file that moved is one that went and one that came.
+    """
+    folder, top = copy / HIDDEN, Path(run(repo, "rev-parse", "--show-toplevel").decode().strip())
+    folder.mkdir()
+    parts = run(top, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", base, head).decode("utf-8", "surrogateescape").split("\0")
+    inside = "" if within == Path(".") else f"{within.as_posix()}/"
+    for kind, path in zip(parts[::2], parts[1::2]):
+        name = path.removeprefix(inside)
+        if path.startswith(inside) and safe(name):
+            target = folder / (GONE if kind == "D" else CHANGED) / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(run(top, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", base, head, "--", f":(literal,top){path}"))
     said = f"# {change['title']}\n\nBy {change.get('author', 'someone')}. State: {change['state']}.\n\n## What its author wrote\n\n{change.get('body') or 'Nothing.'}\n\n## Files\n\n"
     (folder / "about.md").write_text(said + "".join(f"- {f['path']}: {f['status']}, {f['plus']} lines in, {f['minus']} out\n" for f in files), encoding="utf-8")
-    (folder / "changes.diff").write_bytes(run(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M", base, head))
 
 
 def make(folder: Path, args: list[str], data: Path | None = None) -> tuple[Path, dict]:

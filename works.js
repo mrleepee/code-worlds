@@ -7,8 +7,8 @@ import { CHANGE, KINDS, SUMMARY } from './changes.js';
 import { count } from './jobs.js';
 import { label } from './world.js';
 
-export const TINT = { new: '#1c8a4c', gone: '#c22f4a', changed: '#d97a00', near: '#3a63c8', words: '#6b7890' };
-const SIGN = { new: 'new', gone: 'removed', changed: 'changed', near: 'relies on a change', words: 'only words change' }, MOST_LABELS = 24;
+export const TINT = { new: '#1c8a4c', gone: '#c22f4a', changed: '#d97a00', near: '#3a63c8', unread: '#7a4fa3', words: '#6b7890' };
+const SIGN = { new: 'new', gone: 'removed', changed: 'changed', near: 'relies on a change', unread: 'can’t be read', words: 'only words change' }, MOST_LABELS = 24;
 const paint = (color) => new THREE.MeshBasicMaterial({ color, fog: false });
 
 /** A box between two corners. */
@@ -84,7 +84,7 @@ export class Works {
     const body = el('details', { className: 'all', open: innerWidth > 820 }, el('summary', { textContent: 'Everything it changes' }),
       ...list('Buildings', stops.map((id) => building(id, lines(id)))),
       ...list('Routes', change.routes.map((r) => row(TINT[r.status], `${jobs.short(r.from)} to ${jobs.short(r.to)}`, SIGN[r.status], () => this.showRoute(r), `way ${r.status}`))),
-      ...list('Not changed, but affected', near.map((id) => building(id, count(changes.touched[id].length, 'function relies', 'functions rely') + ' on a change'))),
+      ...list('Not changed, but affected', near.map((id) => building(id, count(changes.touched[id].length, 'part relies', 'parts rely') + ' on a change'))),
       ...list('Only words change', words.map((id) => building(id, this.size(changes.modules[id]))), false),
       ...list('Files that can’t be drawn here', change.elsewhere.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.was ? `moved from ${f.was}` : SIGN[f.status]}, ${this.size(f)}`, () => this.showCode({ diff: f.diff, path: f.path }))), false),
       ...list('No longer true in the project folder', change.stale.map((text) => el('p', { className: 'small', textContent: text }))));

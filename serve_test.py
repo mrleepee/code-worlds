@@ -9,6 +9,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 import compare
 import serve
@@ -141,6 +142,31 @@ class Serving(unittest.TestCase):
         self.assertIn(f"Read(/{copy}/billing/**)", denied)
         self.assertIn(f"Read(/{copy}/plans/**)", denied)
         self.assertNotIn(f"Read(/{copy}/nothing)", denied)
+        for part in ("changes", "removed"):  # the changes to a private file are private too
+            for rule in ("billing/**", "plans/**", "secrets/**"):
+                self.assertIn(f"Read(/{copy}/.code-worlds/{part}/{rule})", denied)
+        self.assertIn("Read(.env)", denied)  # wherever it is
+
+    def test_rules_reach_the_copy_however_they_are_written(self):
+        repo, copy = Path.home() / "work/shop", Path("/copy")
+        for rule, rest in (("~/work/shop/notes/**", "notes/**"), ("~/work/**", "**"), ("~/work", "**"), (f"/{repo}/notes", "notes"), ("//**/shop/notes/*.md", "notes/*.md"), ("./notes/x", "notes/x"), ("notes/", None), ("**/notes/x", "**/notes/x"), ("~/other/**", None), ("*.pem", None)):
+            made = serve.for_copy(f"Read({rule})", repo, copy)
+            self.assertEqual(made[0], f"Read({rule})")
+            self.assertEqual(f"Read(//copy/{rest})" in made and f"Read(//copy/.code-worlds/changes/{rest})" in made, rest is not None, rule)
+        self.assertIn("Read(!//copy/notes/open)", serve.for_copy(f"Read(!/{repo}/notes/open)", repo, copy))
+        self.assertEqual(serve.for_copy("Read", repo, copy), ["Read"])
+
+    def test_the_copy_is_not_served(self):
+        page = self.room / "page.html"
+        with mock.patch.object(self.page, "translate_path", lambda _, path: str(self.room / unquote(path).lstrip("/"))):
+            folder = self.room / "data/.code-worlds/after"
+            folder.mkdir(parents=True)
+            for place in (page, folder / "x.html"):
+                place.write_text("<script>1</script>")
+            for method in ("GET", "HEAD"):
+                self.assertEqual(self.send(method=method, path="/page.html").status, 200)
+                for path in ("/data/.code-worlds/after/x.html", "/data/%2ecode-worlds/after/x.html", "/data/.CODE-worlds/after/x.html", "/data/./.code-worlds/after/x.html?a=1"):
+                    self.assertEqual(self.send(method=method, path=path).status, 403, path)
 
     def test_only_a_pull_request_that_was_read_can_be_asked_about(self):
         self.pull()

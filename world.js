@@ -82,7 +82,7 @@ const inUse = (m) => m.in.length > 0 || Boolean(m.exported);
 /** In the city of a pull request, what stays the same is nearly white, so that what changes stands out. */
 function proposed(id, { wall, roof }, change) {
   const status = change.modules[id]?.status, pale = (k) => ({ wall: `#${mix(wall, '#f1f3f6', k).getHexString()}`, roof: `#${mix(roof, '#d5dbe3', k).getHexString()}` });
-  return { new: { wall: '#dcf2e1', roof: '#2c9457' }, gone: { wall: '#f4d8dc', roof: '#b9475a' }, changed: {}, words: pale(0.6) }[status] ?? pale(change.touched[id] ? 0.6 : 0.88);
+  return { new: { wall: '#dcf2e1', roof: '#2c9457' }, gone: { wall: '#f4d8dc', roof: '#b9475a' }, changed: {}, unread: pale(0.3), words: pale(0.6) }[status] ?? pale(change.touched[id] ? 0.6 : 0.88);
 }
 
 /** Everything above the ground floor. Lit windows mean something in the package imports this module. */
