@@ -14,6 +14,8 @@ import { MODEL, makeClaude } from './companion.js';
 import { Ride } from './ride.js';
 import { firstSteps, pieces, Progress } from './steps.js';
 import { Paths } from './paths.js';
+import { CHANGE, Changes, SUMMARY, rowsOf } from './changes.js';
+import { choosePull, TINT, Works } from './works.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -21,14 +23,16 @@ const num = (n) => n.toLocaleString('en-GB');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const loader = new GLTFLoader();
+const wantedChange = new URLSearchParams(location.search).get('change');
 let cities, home, data, kit, cast3d, colliders, clawd;
 try {
   cities = await fetch('data/cities.json').then((r) => { if (!r.ok) throw new Error('None has been read yet. Run extract.py with a project folder.'); return r.json(); });
   const wanted = new URLSearchParams(location.search).get('city') ?? cities[0].id;
   if (!cities.some((c) => c.id === wanted)) throw new Error(`There is no city called ${wanted}. Try ${cities.map((c) => c.id).join(' or ')}.`);
-  home = `data/${wanted}`;
+  if (wantedChange && !/^\w[\w.-]*$/.test(wantedChange)) throw new Error('There is no such change.');
+  home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : ''}`;
   [data, colliders, kit, cast3d, clawd] = await Promise.all([
-    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run extract.py again.`); return r.json(); }),
+    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? 'compare.py' : 'extract.py'} again.`); return r.json(); }),
     fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
@@ -51,7 +55,7 @@ const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
 const markOf = new Map(data.landmarks.map((l) => [l.id, l])), first = (kind) => data.landmarks.find((l) => l.kind === kind);
 const people = new People(cast3d); people.camera = camera;
-const jobs = new Jobs(data), colourOf = (m) => jobs.ward(m.id).color;
+const jobs = new Jobs(data), changes = data.change ? new Changes(data, jobs) : null, colourOf = (m) => jobs.ward(m.id).color;
 
 // ---- people ----
 const you = people.make(ROLES.you, scene);
@@ -85,6 +89,7 @@ document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => shu
 
 const sources = new Map();
 async function showCode(at) {
+  if (at.diff) { await showDifference(at); return; }
   const file = at.file ?? at.module.replaceAll('/', '__') + '.txt';
   if (!sources.has(file)) sources.set(file, fetch(`${home}/src/${file}`).then((r) => r.text()).then((t) => t.split('\n')));
   const lines = (await sources.get(file)).slice(at.a - 1, at.b);
@@ -93,6 +98,18 @@ async function showCode(at) {
   $('code').querySelector('pre').replaceChildren(...lines.map((text, i) => el('div', {}, el('i', { textContent: at.a + i }), text || ' ')));
   $('copy').textContent = 'Copy path';
   $('copy').onclick = async () => { await navigator.clipboard.writeText(`${path}:${at.a}`); $('copy').textContent = 'Copied'; };
+  open('code'); $('code').querySelector('pre').scrollTop = 0; $('code').querySelector('pre').focus();
+}
+
+/** What a pull request changes in a file, or in one function of it. */
+async function showDifference(at) {
+  if (!sources.has(at.diff)) sources.set(at.diff, fetch(`${home}/diff/${at.diff}`).then((r) => r.json()));
+  const { rows, more } = await sources.get(at.diff), line = at.a ?? rows.find(([sign]) => sign === '+')?.[2] ?? 1, shown = rowsOf(rows, at), cells = (n) => el('i', { textContent: n ?? '' });
+  $('code').querySelector('b').textContent = `${at.path}: what changes`;
+  $('code').querySelector('pre').replaceChildren(...shown.map(([sign, old, now, text]) => (sign === '@' ? el('div', { className: 'skipped', textContent: `Line ${now}` }) : el('div', { className: { '+': 'in', '-': 'out' }[sign] ?? '' }, cells(old), cells(now), `${sign} ${text}`))),
+    ...(more && at.a === undefined ? [el('div', { textContent: `and ${num(more)} more lines` })] : []), ...(shown.length ? [] : [el('div', { textContent: '  There are no lines to show. The file may be empty, only renamed, or not text.' })]));
+  $('copy').textContent = 'Copy path';
+  $('copy').onclick = async () => { await navigator.clipboard.writeText(`${at.path}:${line}`); $('copy').textContent = 'Copied'; };
   open('code'); $('code').querySelector('pre').scrollTop = 0; $('code').querySelector('pre').focus();
 }
 
@@ -115,18 +132,19 @@ function talk({ who, of, title, text, options, person, voice, groups = [], form 
 function drawGroup({ title, people: known, more, all }) {
   return el('section', {}, el('h3', { textContent: title }), ...known.map((p) => el('div', { className: 'mate' },
     el('button', { onclick: () => meet(p.ref) }, el('b', { textContent: p.name }), p.at ? ` ${p.at}` : '', ...(p.why ? [el('small', { textContent: p.why })] : [])),
-    ...(p.code ? [el('button', { className: 'proof', textContent: 'Code', ariaLabel: `The code that joins you to ${p.name}`, onclick: () => showCode(p.code) })] : []))),
+    ...(p.code ? [el('button', { className: 'proof', textContent: p.code.diff ? 'Change' : 'Code', ariaLabel: p.code.diff ? `What changes in ${p.name}` : `The code that joins you to ${p.name}`, onclick: () => showCode(p.code) })] : []))),
   ...(more ? [all ? el('button', { className: 'more', textContent: `See the other ${more}`, onclick: () => { shut('talk'); showModule(byId.get(all)); } }) : el('p', { className: 'more', textContent: `and ${more} more` })] : []));
 }
 /** Anyone can be asked what they are responsible for and who they work with. The answers come from jobs.js. */
 let cameFrom = null;
-function converse(ref, person = null, q = JOB) {
-  const { who, of } = jobs.who(ref), a = jobs.ask(ref, q), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
+function converse(ref, person = null, q = changes && ref.kind !== 'guide' ? CHANGE : JOB) {
+  const { who, of } = jobs.who(ref), a = q === CHANGE ? changes.ask(ref) : jobs.ask(ref, q), all = changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
   asked = ref; if (person) did('talk');
   const about = { ref, person, said: { q: a.q, text: a.text } };
   talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
-    ...jobs.questions(ref).filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
-    a.code && ['Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
+    changes && ref.kind === 'module' && works.at >= 0 && changes.stops[works.at] === ref.id && works.at < changes.stops.length - 1 && ['Next stop', () => works.next(), true],
+    ...all.filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
+    a.code && [a.code.diff ? 'Show me the change' : 'Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
     ref.kind === 'guide' && ['Back to the story', tellStop, true], back && [`Back to ${jobs.who(back).who}`, () => meet(back)], ['Goodbye', () => shut('talk')]] });
 }
 let asked = null;
@@ -156,15 +174,17 @@ function askClaude(about = topic ?? { ref: around() }, last = null) {
     journey.state === 'paused' && ['Back to the story', tellStop], ['Walk on my own', () => { shut('talk'); showClaude(false); }], ['Goodbye', () => shut('talk')]] });
 }
 async function putToClaude(about, q) {
+  look.over = null;
   talk({ who: 'Claude Agent', of: `about ${subjectOf(about.ref, jobs).name}`, about, person: claude, title: q, text: 'Let me look.', options: [['Stop', () => askClaude(about)]] });
   const mine = question = new AbortController(), words = $('talk').querySelector('p'); let heard = 0;
   $('talk').ariaBusy = 'true'; claude.think(true);
-  await ask({ city: data.id, question: q, about: briefing(subjectOf(about.ref, jobs), about.said, data), session }, (news) => {
+  await ask({ city: data.id, change: data.change?.id, question: q, about: briefing(subjectOf(about.ref, jobs), about.said, data), session }, (news) => {
     if (mine.signal.aborted) return;
     if (news.kind === 'looking') { claude.think(true); words.textContent = `${news.text}…`; heard = 0; return; }
     claude.think(false);
     if (news.kind === 'text') { words.textContent = news.text; claude.say(news.text.slice(heard)); heard = news.text.length; return; }
     session = news.kind === 'done' ? news.session : null;                 // after a failure, start afresh: the old conversation may be what failed
+    if (news.kind === 'done' && q === SUMMARY && changes) remember(works.kept, news.text);
     $('talk').ariaBusy = 'false'; askClaude(about, { q, text: news.text, failed: news.kind === 'error' });
   }, mine.signal);
 }
@@ -187,9 +207,9 @@ function askCast(person) {
   if (off) tellLever(off); else converse({ kind: 'cast', id: person.info.id }, person);
 }
 
-let links = null, linked = null;
-function clearLinks() { if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
-function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
+let links = null, linked = null, works = null;
+function clearLinks() { if (works) works.group.visible = true; if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
+function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
 function showModule(m) {
   if (linked && linked !== m) clearLinks();
@@ -199,6 +219,7 @@ function showModule(m) {
   $('card').replaceChildren(
     el('button', { className: 'close', textContent: 'Close', onclick: () => shut('card') }),
     el('div', { style: 'padding-right:76px' }, el('h2', { textContent: m.name }), el('div', { className: 'path', textContent: m.id }), el('div', { className: 'ward' }, el('i', { style: `background:${colourOf(m)}` }), `${jobs.ward(m.id).name}, ${districtOf.get(m.district).label}`)),
+    ...(changes?.status(m.id) ? [el('p', { className: 'altered', style: `border-color:${TINT[changes.status(m.id)]}`, textContent: changes.ask({ kind: 'module', id: m.id }).text })] : []),
     el('p', { textContent: m.doc || m.job?.a || 'This module has no description of itself yet.' }),
     el('dl', {}, ...[['Lines', m.lines], ['Functions', m.fns.filter((f) => f.k !== 'class').length], ['Changes in 90 days', m.churn], ['Test files using it', m.tests]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: num(v) })))),
     el('div', { className: 'row' }, el('button', { textContent: 'Meet the keeper', onclick: () => { shut('card'); asked = null; meet({ kind: 'module', id: m.id }); } }), bLinks, el('button', { textContent: 'Show me the way', onclick: () => { trailTo(m.door); shut('card'); } }), el('button', { textContent: 'Read the file', onclick: () => showCode({ module: m.id, a: 1, b: m.lines }) })),
@@ -225,6 +246,7 @@ function trailTo(to) {
 }
 function travel(to, then = null) {
   if (replay.on) replay.leave();
+  if (!linked) look.over = null;
   const p = to.door ?? to;
   if (ride.on && !then) { flyTo({ x: p.x, z: p.z + (to.door ? 1.6 : 0) }, true); return; }
   $('fade').style.opacity = 1;
@@ -607,6 +629,7 @@ function moveCamera(dt) {
     const m = look.from, ends = [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], mid = ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
     const wide = Math.min(170, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
     const focus = new THREE.Vector3(mid[0], 0, mid[1]).addScaledVector(right, $('card').hidden ? 0 : wide * 0.24);
+    if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); }      // its panel is on the left, and what is said is below
     camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
@@ -634,7 +657,8 @@ function updateCrowd(dt) {
   if (inside !== updateCrowd.room) {
     updateCrowd.room = inside;
     // At work are the functions other buildings come for, and whoever you came to see.
-    const at = inside ? jobs.front(inside.id).map((r) => inside.benches.find((b) => b.fn === r.f && r.f.k !== 'class')).filter(Boolean) : [], here = wanted && inside?.benches.includes(wanted) ? [wanted] : [];
+    const affected = changes && inside ? inside.benches.filter((b) => b.fn.k !== 'class' && (changes.altered(inside.id, inside.fns.indexOf(b.fn)) || changes.relies(inside.id, inside.fns.indexOf(b.fn)))) : [];      // in a pull request, those it concerns come first
+    const at = inside ? [...affected, ...jobs.front(inside.id).map((r) => inside.benches.find((b) => b.fn === r.f && r.f.k !== 'class')).filter(Boolean)] : [], here = wanted && inside?.benches.includes(wanted) ? [wanted] : [];
     const spots = [...new Set([...here, ...at])]; wanted = null;
     hands.forEach((h, i) => { const b = h.bench = spots[i]; h.root.visible = Boolean(b); if (!b) return; h.dress(workerLook(inside.id + nameOf(b.fn), colourOf(inside))); h.position.set(b.x + Math.sin(b.r) * 0.62, 0, b.z + Math.cos(b.r) * 0.62); h.home = h.heading = b.r + Math.PI; h.root.rotation.y = h.heading; });
   }
@@ -644,9 +668,9 @@ function updateCrowd(dt) {
     if (r.path?.length && dist(r.position, you.position) < 120) { r.follow(dt, 2.4); continue; }
     if ((r.rest = (r.rest ?? Math.random() * 2) - dt) > 0) { if (r.root.visible) r.play('Hold'); continue; }
     r.rest = 1.5 + Math.random() * 3;
-    const from = modules.filter((m) => m.out.length && dist(m.door, you.position) < 75);      // real imports near you
+    const outOf = (m) => (changes ? changes.out(m.id) : m.out), from = modules.filter((m) => outOf(m).length && dist(m.door, you.position) < 75);      // real imports near you
     if (!from.length) { r.root.visible = false; continue; }
-    const a = from[Math.floor(Math.random() * from.length)], ends = a.out.map((id) => byId.get(id)).filter((b) => dist(a.door, b.door) < 130);
+    const a = from[Math.floor(Math.random() * from.length)], ends = outOf(a).map((id) => byId.get(id)).filter((b) => dist(a.door, b.door) < 130);
     if (!ends.length) continue;
     const b = ends[Math.floor(Math.random() * ends.length)], path = nav.path(a.door, b.door);
     if (!path) continue;
@@ -738,7 +762,7 @@ function drawMap(hover) {
   mg.fillStyle = '#2f9fc0'; mg.fillRect(0, 0, mx(0), map.height);
   for (const b of data.boroughs) { mg.globalAlpha = 0.2; mg.fillStyle = b.color; for (const [x0, z0, x1, z1] of b.areas) mg.fillRect(mx(z1), my(x0), (z1 - z0) * scale, (x1 - x0) * scale); mg.globalAlpha = 1; }
   for (const d of data.districts) { mg.fillStyle = '#ffffff88'; mg.fillRect(mx(d.z0), my(d.x0), (d.z0 - d.z1) * scale, (d.x1 - d.x0) * scale); }
-  for (const m of modules) { mg.fillStyle = m === hover ? '#ff2e5f' : colourOf(m); mg.fillRect(mx(m.z + m.d / 2), my(m.x - m.w / 2), m.d * scale, m.w * scale); }
+  for (const m of modules) { mg.fillStyle = m === hover ? '#ff2e5f' : changes ? TINT[changes.status(m.id)] ?? '#c3ccd9' : colourOf(m); mg.fillRect(mx(m.z + m.d / 2), my(m.x - m.w / 2), m.d * scale, m.w * scale); }
   const shown = data.landmarks.filter((l) => l.map);
   for (const { x, z, map: { size } } of shown) { mg.fillStyle = '#46c3d7'; mg.beginPath(); mg.arc(mx(z), my(x), size * scale, 0, 7); mg.fill(); }
   mg.fillStyle = '#0a377d'; mg.font = '500 24px Ubuntu, sans-serif'; mg.textBaseline = 'middle';
@@ -757,6 +781,8 @@ function drawMap(hover) {
   if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
 }
 function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'card'].forEach((id) => { $(id).hidden = true; }); talkingTo = null; drawLevers(); open('levers'); $('levers').querySelector('li button').focus(); } else shut('levers'); }
+const goTo = (change) => { const to = new URLSearchParams(location.search); to.set('city', data.id); if (change) to.set('change', change); else to.delete('change'); location.search = to; };
+function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: goTo }); }
 function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
@@ -769,18 +795,19 @@ map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').text
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); did('find'); travel(open_); };
 
 // ---- start ----
-$('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bPulls').onclick = togglePulls; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
+for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
 if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
 document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
 if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; else $('invented').remove();
 for (const p of document.querySelectorAll('.others')) p.replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
-$('bFree').onclick = () => shut('start');
-$('intro').textContent = `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
+$('bFree').onclick = () => { shut('start'); works?.summary(); };
+$('intro').textContent = data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
@@ -868,9 +895,11 @@ function step(dt) {
     light.follow(0, -50);
   }
 }
+if (changes) works = new Works({ $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), leave: () => goTo(null) });
 Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { changes, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known;
-(known ? renderer.domElement : $('start').querySelector('button')).focus({ preventScroll: true });
+if (known) works?.summary();
+(known ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });

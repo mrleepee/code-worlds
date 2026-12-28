@@ -7,7 +7,7 @@ import ast
 import sys
 from pathlib import Path
 
-SKIP = {".venv", "venv", "node_modules", "__pycache__", "tests", "test", "build", "dist"}
+SKIP = {".code-worlds", ".venv", "venv", "node_modules", "__pycache__", "tests", "test", "build", "dist"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 QUIET = {"property", "staticmethod", "classmethod", "dataclass", "abstractmethod", "override", "wraps", "lru_cache", "cache", "cached_property"}
 

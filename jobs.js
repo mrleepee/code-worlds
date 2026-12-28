@@ -6,7 +6,7 @@ export const JOB = 'What are you responsible for?', HOW = 'How does it work?', W
 
 const MOST = 6;
 export const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+export const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 /** The first few of a long list, and how many more there are. */
 export const some = (names, most) => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : listed(names));
 export const nameOf = (f) => (f.o ? `${f.o}.${f.n}` : f.n);
@@ -17,7 +17,7 @@ export function opening(doc, most = 380) {
   const stop = text.lastIndexOf('. ', most);
   return stop > 60 ? text.slice(0, stop + 1) : `${text.slice(0, text.lastIndexOf(' ', most))}…`;
 }
-const ended = (text) => (!text || '.!?…:'.includes(text.at(-1)) ? text : `${text}.`);
+export const ended = (text) => (!text || '.!?…:'.includes(text.at(-1)) ? text : `${text}.`);
 
 export class Jobs {
   constructor(world) {

@@ -2,9 +2,9 @@
 
 Code Worlds turns a codebase into a city you can walk around, so that you can understand a system by exploring it and asking the people in it.
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
-After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far.
+After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. The first part of that, walking through a pull request, is here.
 
-Status checked on 28 December 2026 against `main` at `1e11340`. How to use what exists is in the [README](README.md).
+Status checked on 28 December 2026 against `main` at `6d966f0`, with walking through a pull request added. How to use what exists is in the [README](README.md).
 
 ## What holds it together
 
@@ -14,7 +14,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 - **Claims are checked.** Text written by a person can cite a line of code. If that code goes, the build stops and says so.
 - **You are in it, on foot.** You learn by walking, talking and following someone, and the code itself is always one step away.
 - **It only reads.** Nothing in the city changes the code it shows.
-- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Showing pull requests would mean reading them from GitHub, with your own access.
+- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Pull requests are read from GitHub, with your own access.
 
 ## At a glance
 
@@ -28,12 +28,12 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Buildings that stay put between builds | Done |
 | Opening help: first steps to do in the city | Done |
 | A fast ride: a flying carpet, with Claude on jets beside you | Done |
+| Choose a pull request and walk through what it changes | Done for Python and Rust code |
 | **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
 | Discuss a new requirement with Claude and see what would change | Not started |
 | A timeline of the city, merge by merge | Not started |
-| Choose a pull request and walk through what it changes | Not started |
 | A JavaScript reader | Not started |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
@@ -54,6 +54,8 @@ These rules are drawn from how the project already works. A new idea should fit 
 **Opening help.** A newcomer gets a short list of things to do in the city, which tick themselves off. Nothing opens by itself after the first visit. Help starts from what you want to know.
 
 **A fast ride.** A flying carpet crosses the city at up to three times running speed and keeps itself above the roofs. It can be steered or sent to a place, and it lands at the door of the building below. Claude flies beside you and can be asked things in the air.
+
+**Walk through a pull request.** You choose a pull request, and the city shows what it touches. New, changed and removed buildings stand out, and so do new, changed and removed routes, each with a look of its own. Anyone affected can say how it changes what they do, including people whose own code stays the same but who rely on something that doesn't. Claude has a summary, and can read the change to say what it is for. You can be led round it or find your own way. Writing, approving and merging stay where they are today.
 
 ## In progress
 
@@ -83,26 +85,18 @@ What a visitor should be able to do:
 
 - **Showing what is real.** The levers panel says its traffic is invented, and a replay gives its date and commit. The traffic panel doesn't say it is simulated, and runners between buildings follow real imports but set off at random.
 - **Showing what is unknown.** Files that can't be parsed are listed in the terminal, not in the city. Imports made by name while running are missed without a word.
-- **The example city.** It is drawn from this repository's Python, so it leaves out the JavaScript behind the page itself. It has no stories, levers or replay. Its test files stand as buildings, and every building is marked as untested.
+- **The example city.** It is drawn from this repository's Python, so it leaves out the JavaScript behind the page itself, and a pull request here can only list those files. It has no stories, levers or replay. Its test files stand as buildings, and every building is marked as untested.
 - **Getting around without 3D.** There is search and a clickable map, but no full list of what is in the city. Only the close-up on a face heeds the reduced motion setting.
 
 ## After that: showing change
 
-None of this is started. The three parts share one foundation: comparing two versions of the code and showing the difference in the city, with what was added, changed and removed as building work. Buildings already keep their place between builds, which makes such a comparison readable.
+The foundation is there: `compare.py` compares any two commits, and the city shows the difference as building work. Walking through a pull request uses it. Two parts are left.
 
 **Discuss a new requirement with Claude.** You describe what you need, talk it through with Claude, and Claude shows in the city what would change: new buildings, buildings to be altered, and new or cut connections. You can question the plan and see it redrawn. A plan is a proposal, not a fact about the code, so it must look different from what is really there. Today Claude answers in words and can't mark anything in the city.
 
-**A timeline of the city.** You move through the history of the repository merge by merge, and see what each one built, altered or took down. Picking a merge says what it was for and shows its code. Today a city shows one version of the code, and smoke marks what changed in the last 90 days without saying what the change was.
+**A timeline of the city.** You move through the history of the repository merge by merge, and see what each one built, altered or took down. Picking a merge says what it was for and shows its code. Any single merge can already be opened as a pull request, but not moved through in order. Outside of that, a city shows one version of the code, and smoke marks what changed in the last 90 days without saying what the change was.
 
-**Walk through a pull request.** You choose a pull request, and the city shows what it touches:
-
-- **What changes stands out.** The buildings it alters are highlighted. So are the routes: new ones, removed ones, and changed ones that still join the same places but do something different on the way. You can tell the three apart, and a removed route stays visible so you can see what used to be there.
-- **The people affected can tell you.** Ask anyone there how this pull request changes what they do. That includes people whose own code stays the same but who rely on something that doesn't.
-- **Claude has the summary.** Claude can say what the pull request is for, what it changes overall and where to look first.
-
-The aim is to understand a pull request. Writing, approving and merging it stay where they are today. Until it is merged, what it shows is a proposal, and must look like one. Today people answer from one version of the code, so nobody can say what is about to change for them.
-
-**Still to settle:** how changed buildings, and new, changed and removed routes, should look, and whether Claude leads you round the changes or you find your own way.
+**Still to settle:** how a plan that has no code yet should look next to a pull request that has.
 
 ## Also not started
 
