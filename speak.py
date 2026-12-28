@@ -6,8 +6,8 @@
 
     uv run speak.py <city>          needs ffmpeg and node
 
-Reads data/<city>/world.json and writes data/<city>/voices: one recording a line, and index.json with the shape of the
-mouth for every fortieth of a second. said.json holds what was read out, for checking. Lines that are already recorded are
+Reads data/<city>/world.json, and those of the pull requests opened in it, and writes data/<city>/voices: one recording a
+line, and index.json with the shape of the mouth for every fortieth of a second. said.json holds what was read out, for checking. Lines that are already recorded are
 kept, and those nobody says any more are removed.
 """
 import json
@@ -139,7 +139,7 @@ def main():
     world = home / "world.json"
     if not world.exists():
         sys.exit(f"{world} is missing. Run extract.py first.")
-    lines = json.loads(subprocess.run(["node", HERE / "lines.mjs", world], check=True, capture_output=True, text=True).stdout)
+    lines = json.loads(subprocess.run(["node", HERE / "lines.mjs", world, *sorted(home.glob("changes/[!.]*/world.json"))], check=True, capture_output=True, text=True).stdout)
     sounds = json.loads(world.read_text()).get("sounds", {})
     said = {line["key"]: aloud(line["text"], sounds) for line in lines}
     out, index = home / "voices", {}

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHANGE, KINDS, SUMMARY } from './changes.js';
 import { count } from './jobs.js';
+import { voiceOf } from './voices.js';
 import { label } from './world.js';
 
 export const TINT = { new: '#1c8a4c', gone: '#c22f4a', changed: '#d97a00', near: '#3a63c8', unread: '#7a4fa3', words: '#6b7890' };
@@ -108,7 +109,7 @@ export class Works {
   showRoute(r) {
     const { text, code } = this.changes.askRoute(r.from, r.to); this.above([r.from, r.to]); if (!this.routes[r.status].visible) this.kinds[Object.keys(KINDS).indexOf(r.status)].click();
     const go = (id) => [`Go to ${this.jobs.short(id)}`, () => this.meet({ kind: 'module', id })];
-    this.talk({ who: 'Runner', of: `between ${this.jobs.short(r.from)} and ${this.jobs.short(r.to)}`, title: CHANGE, text, about: { ref: { kind: 'run', from: r.from, to: r.to }, said: { q: CHANGE, text } }, options: [code && ['Show me the change', () => this.showCode(code)], go(r.from), go(r.to), ['Goodbye', () => this.shut('talk')]] });
+    this.talk({ who: 'Runner', voice: voiceOf({ kind: 'run' }, this.jobs), of: `between ${this.jobs.short(r.from)} and ${this.jobs.short(r.to)}`, title: CHANGE, text, about: { ref: { kind: 'run', from: r.from, to: r.to }, said: { q: CHANGE, text } }, options: [code && ['Show me the change', () => this.showCode(code)], go(r.from), go(r.to), ['Goodbye', () => this.shut('talk')]] });
   }
   /** What was measured, and what Claude said about it if it has read this version before. */
   summary() {

@@ -1,4 +1,5 @@
 // The recorded voices: which line belongs to whom, and playing it. speak.py makes the recordings from script().
+import { CHANGE, Changes } from './changes.js';
 import { nameOf } from './jobs.js';
 import { ROLES, VOICES, workerLook } from './looks.js';
 
@@ -10,7 +11,7 @@ export function keyOf(voice, text) {
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
-/** The voice of someone you talk to. A visitor can be a man or a woman, so there it depends on who is standing there. */
+/** The voice of someone you talk to. A visitor or a runner can be a man or a woman, so there it depends on who is standing there. */
 export function voiceOf(ref, jobs, look = null) {
   if (ref.kind === 'module') return workerLook(ref.id).voice;
   if (ref.kind === 'fn') return workerLook(ref.id + nameOf(jobs.modules[ref.id].fns[ref.fn])).voice;
@@ -18,16 +19,19 @@ export function voiceOf(ref, jobs, look = null) {
   if (ref.kind === 'guide' || (ref.kind === 'crew' && ref.id === 'worker')) return ROLES.courier.voice;
   return VOICES[look?.body.female ?? 0][0];
 }
-/** Every line to record: all that was written by hand, what each keeper answers, and what the people at the benches do. */
+/** Every line to record: all that was written by hand, and every answer of everyone you can meet. In a pull request that includes what it changes for them. */
 export function script(jobs) {
-  const { world } = jobs, lines = new Map(), add = (voice, text) => { if (text) lines.set(keyOf(voice, text), { voice, text }); };
-  const ask = (ref, questions = jobs.questions(ref), voice = voiceOf(ref, jobs)) => { for (const q of questions) add(voice, jobs.ask(ref, q).text); };
+  const { world } = jobs, changes = world.change ? new Changes(world, jobs) : null, lines = new Map(), add = (voice, text) => { if (text) lines.set(keyOf(voice, text), { voice, text }); };
+  const ask = (ref, voice = voiceOf(ref, jobs)) => { for (const q of changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref)) add(voice, (q === CHANGE ? changes.ask(ref) : jobs.ask(ref, q)).text); };
+  const either = (ref) => { for (const female of [0, 1]) ask(ref, voiceOf(ref, jobs, { body: { female } })); };
   for (const s of world.stories) { for (const stop of s.stops) add(ROLES.courier.voice, stop.say); ask({ kind: 'guide', id: s.id }); }
   for (const l of world.levers) { for (const text of [l.stopped, l.started, ...l.facts.map((f) => f.a)]) add(NARRATOR, text); if (world.stories.length) add(ROLES.courier.voice, l.stopped); }
   for (const c of world.cast) ask({ kind: 'cast', id: c.id });
-  if (world.traffic) { ask({ kind: 'crew', id: 'worker' }); for (const female of [0, 1]) { const ref = { kind: 'crew', id: 'visitor' }; ask(ref, undefined, voiceOf(ref, jobs, { body: { female } })); } }
+  if (world.traffic) { ask({ kind: 'crew', id: 'worker' }); either({ kind: 'crew', id: 'visitor' }); }
   for (const id of Object.keys(world.modules)) ask({ kind: 'module', id });
-  for (const id of Object.keys(world.modules)) for (const { i } of jobs.front(id).filter((r) => r.f.k !== 'class').slice(0, 6)) ask({ kind: 'fn', id, fn: i }, jobs.questions({ kind: 'fn', id, fn: i }).slice(0, 1));
+  for (const [id, m] of Object.entries(world.modules)) for (const to of changes ? changes.out(id) : m.out) either({ kind: 'run', from: id, to });
+  for (const { from, to, status } of world.change?.routes ?? []) if (status === 'gone') ask({ kind: 'run', from, to });   // nobody runs there any more, but the panel can still be asked
+  for (const id of Object.keys(world.modules)) for (const { i } of jobs.front(id)) ask({ kind: 'fn', id, fn: i });
   return [...lines].map(([key, line]) => ({ key, ...line }));
 }
 

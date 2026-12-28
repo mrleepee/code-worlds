@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CHANGE, Changes } from './changes.js';
 import { JOB, Jobs } from './jobs.js';
 import { ROLES, VOICES } from './looks.js';
 import { Voices, keyOf, script, voiceOf } from './voices.js';
@@ -21,6 +22,22 @@ test('what is recorded is what the page will ask for', () => {
   for (const ref of refs) for (const q of jobs.questions(ref)) assert.ok(keys.has(keyOf(voiceOf(ref, jobs), jobs.ask(ref, q).text)), `${ref.kind}: ${q}`);
   assert.deepEqual(of('Goes.'), [voiceOf({ kind: 'fn', id: 'a.py', fn: 0 }, jobs)]);
   assert.deepEqual(of('Off we go.'), [ROLES.courier.voice]); assert.equal(of('Because.').length, 1);
+});
+test('everyone at a bench and every runner is heard, whatever they are asked, and in a pull request too', () => {
+  const data = structuredClone(world); data.modules['b.py'] = mod(Array.from({ length: 9 }, (_, i) => fn(`f${i}`))); data.modules['a.py'].out = ['b.py']; data.districts[0].modules.push('b.py');
+  const change = { modules: { 'b.py': { status: 'changed', diff: '0.json', fns: [{ i: 7, status: 'changed' }] } }, touched: {}, routes: [{ from: 'a.py', to: 'b.py', status: 'new', new: [], gone: [], takes: ['f7'], drops: [], asked: [], answers: [] }] };
+  for (const city of [data, { ...data, change }]) {
+    const all = new Jobs(city), changes = city.change && new Changes(city, all), keys = new Set(script(all).map((l) => l.key));
+    const refs = [...data.modules['b.py'].fns.map((_, i) => ({ kind: 'fn', id: 'b.py', fn: i })), { kind: 'fn', id: 'a.py', fn: 1 }, { kind: 'module', id: 'b.py' }, { kind: 'cast', id: 'desk' }, { kind: 'run', from: 'a.py', to: 'b.py' }];
+    for (const ref of refs) for (const female of [0, 1]) for (const q of changes ? changes.questions(ref, all.questions(ref)) : all.questions(ref))
+      assert.ok(keys.has(keyOf(voiceOf(ref, all, { body: { female } }), (q === CHANGE ? changes.ask(ref) : all.ask(ref, q)).text)), `${JSON.stringify(ref)} ${q}`);
+  }
+});
+test('a route in the panel is heard, also one that is taken away', () => {
+  const data = structuredClone(world); data.modules['b.py'] = mod([fn('f')]); data.districts[0].modules.push('b.py');
+  data.change = { modules: {}, touched: {}, routes: [{ from: 'a.py', to: 'b.py', status: 'gone', new: [], gone: [], takes: [], drops: [], asked: [], answers: [] }] };
+  const all = new Jobs(data), voice = voiceOf({ kind: 'run' }, all);
+  assert.ok(script(all).some((l) => l.key === keyOf(voice, new Changes(data, all).askRoute('a.py', 'b.py').text)));
 });
 test('a visitor sounds like whoever is standing there', () => {
   assert.deepEqual(of('Only my file.'), [VOICES[0][0], VOICES[1][0]]);
