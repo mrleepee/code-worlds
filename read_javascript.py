@@ -10,6 +10,7 @@ the file that defines them. Imports through an alias, such as ``@/shop``, are no
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import tree_sitter_javascript
@@ -637,10 +638,26 @@ class Package:
         return found
 
 
+def ignored(folder: Path) -> set[Path]:
+    """What git is told to ignore in a folder: files and whole folders that are only on this computer."""
+    def git(*args):
+        try:
+            return subprocess.run(["git", *args], cwd=folder, capture_output=True)
+        except OSError:  # no git here
+            return None
+
+    inside = git("check-ignore", "-q", ".")
+    if not inside or inside.returncode != 1:  # no repository, or all of it is ignored, as the copy of a pull request's code is
+        return set()
+    listed = git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").stdout.decode("utf-8", "surrogateescape")
+    return {folder / name for name in listed.split("\0") if name}
+
+
 def files_under(folder: Path, leave_out: set[str]):
+    unwanted = ignored(folder)
     for here, folders, names in os.walk(folder):
-        folders[:] = sorted(f for f in folders if not f.startswith(".") and f not in leave_out)
-        yield from (Path(here, name) for name in sorted(names) if name.endswith(SUFFIXES) and not name.endswith(".min.js"))
+        folders[:] = sorted(f for f in folders if not f.startswith(".") and f not in leave_out and Path(here, f) not in unwanted)
+        yield from (Path(here, name) for name in sorted(names) if name.endswith(SUFFIXES) and not name.endswith(".min.js") and Path(here, name) not in unwanted)
 
 
 def read(root: Path, tests: Path | None, package: str) -> dict:
