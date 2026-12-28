@@ -36,7 +36,7 @@ HELPER = 'def size(text):\n    return "long" if (n := len(text)) > 3 else "short
 CONF = {"title": "T", "run": "main", "args": ["{files}/in"], "files": {"in": "12"}, "inputs": [
     {"id": "what", "ask": "What?", "choices": [{"id": "number", "label": "Number"}, {"id": "empty", "label": "Empty", "files": {"in": ""}}, {"id": "secret", "label": "Secret", "since": {"files": {"in": "secret"}}}]},
     {"id": "again", "ask": "Again?", "choices": [{"id": "no", "label": "No"}, {"id": "yes", "label": "Yes", "earlier": True}]}],
-    "words": {"main.py::main#text": {"ask": "Is there any text?"}}}
+    "words": {"main.py::main#text": "there is any text"}}
 
 
 class Recording(unittest.TestCase):
@@ -50,17 +50,35 @@ class Recording(unittest.TestCase):
             return found
 
     def test_every_combination(self):
-        numbers = {"inputs": [{**CONF["inputs"][0], "choices": [CONF["inputs"][0]["choices"][i] for i in (0, 2)]}, CONF["inputs"][1]]}
-        found = self.record(**numbers)
-        went = {key: {found["gates"][s["gate"]]["text"]: s["went"] for s in run["steps"] if "gate" in s} for key, run in found["runs"].items()}
-        self.assertEqual(sorted(went), ["number|no", "number|yes", "secret|no", "secret|yes"])
-        self.assertEqual(went["number|no"]["text"], {"yes": 1})
-        self.assertEqual(went["secret|no"]["match text.strip()"], {'"secret"': 1})
-        self.assertEqual(went["number|no"]["(n := len(text)) > 3"], {"no": 1})
-        log = 'Path("been").exists() or not Path(sys.argv[1]).with_name("log").exists()'
-        self.assertEqual((went["number|no"][log], went["number|yes"][log]), ({"yes": 1}, {"no": 1}))  # the earlier run left its file
-        self.assertEqual(found["gates"]["main.py|0"]["ask"], "Is there any text?")
-        self.assertEqual(next(s for s in found["runs"]["number|no"]["steps"] if "from" in s), {"from": "main.py", "to": "helper.py", "fn": "size"})
+        what, again = CONF["inputs"]
+        found = self.record(inputs=[{**what, "choices": [what["choices"][0], what["choices"][2]]}, again])
+        self.assertEqual(sorted(found["runs"]), ["number|no", "number|yes", "secret|no", "secret|yes"])
+        went = {key: [found["maps"]["main.py::main"]["calls"][i] for i in run["calls"]["main.py::main"]] for key, run in found["runs"].items()}
+        text, log, match = 1, 2, 3  # 0 is the one that calls main()
+        self.assertEqual(went["number|no"], [{"went": [[text, 1], [log, 1], [match, "_"]]}])
+        self.assertEqual(went["number|yes"], [{"went": [[text, 1], [log, 0], [match, "_"]]}])  # the earlier run left its file
+        self.assertEqual(went["secret|no"], [{"went": [[text, 1], [log, 1], [match, '"secret"']], "error": 15}])
+        self.assertEqual(found["maps"]["helper.py::size"]["calls"], [{"went": [[0, 0]]}, {"went": [[0, 1]]}])
+
+    def test_the_steps(self):
+        found = self.record(inputs=CONF["inputs"][:1])["maps"]["main.py::main"]
+        self.assertIn({"went": [[1, 0], [2, 1], [3, "_"], [4, 1]], "error": 19}, found["calls"])  # nothing in the file: int() fails, and the error is passed on
+        steps = found["steps"]
+        self.assertEqual([s["t"] for s in steps], ["do", "if", "if", "match", "try"])
+        self.assertEqual(steps[1]["ways"][0]["say"], "there is any text")
+        self.assertEqual(steps[1]["ways"][0]["body"][0]["lines"][0]["calls"], ["helper.py::size"])
+        self.assertEqual(steps[1]["ways"][1], {"body": []})
+        self.assertEqual([w["text"] for w in steps[3]["ways"]], ['"secret"', "_"])
+        self.assertEqual((steps[4]["caught"][0]["text"], steps[4]["caught"][0]["body"][0]["how"]), ("ValueError", "raise"))
+
+    def test_loops_and_else_if(self):
+        source = "def f(xs):\n    for x in xs:\n        if x == 1:\n            continue\n        elif x == 2:\n            break\n        else:\n            y = 1 if x else 2\n    while xs:\n        xs.pop()\n    return xs if y else None\n"
+        steps = record_paths.Module("m.py", source).logic("f")
+        self.assertEqual([(s["t"], s.get("kind")) for s in steps], [("loop", "for"), ("loop", "while"), ("if", None)])
+        [fork] = steps[0]["body"]
+        self.assertEqual([w.get("text") for w in fork["ways"]], ["x == 1", "x == 2", None])
+        self.assertEqual([w["body"][0].get("how", w["body"][0]["t"]) for w in fork["ways"]], ["continue", "break", "if"])
+        self.assertEqual([w["body"][0]["text"] for w in steps[2]["ways"]], ["xs", "None"])
 
     def test_how_it_ends(self):
         found = self.record(inputs=CONF["inputs"][:1])
@@ -76,8 +94,7 @@ class Recording(unittest.TestCase):
         self.assertIn(expected, str(stopped.exception))
 
     def test_words_about_code_that_is_not_there(self):
-        self.refuses("not in the code", words={"main.py::main#gone": {"ask": "?"}})
-        self.refuses("no run made", calls={"helper.py > main.py": "?"})
+        self.refuses("there 0 times", words={"main.py::main#gone": "?"})
         self.refuses("outside the made-up files", files={"in": "12", "../out": "x"})
         self.refuses("need the Python library", needs=["no_such_library"])
 
@@ -86,13 +103,12 @@ class Example(unittest.TestCase):
     def test_the_words_still_match_the_code(self):
         here = Path(__file__).parent
         conf = json.loads((here / "projects/code_worlds/paths.json").read_text())
-        gates = set()
-        for name in {key.split("::")[0] for key in conf["words"]}:
-            source = (here / name).read_text()
-            mark = record_paths.Mark(name, source)
-            mark.visit(record_paths.ast.parse(source))
-            gates |= {f"{name}::{g['fn']}#{g['text']}" for g in mark.gates}
-        self.assertEqual(set(conf["words"]) - gates, set())
+        maps = {}
+        for fn in {key.split("#")[0] for key in conf["words"]} | {conf["open"]}:
+            name, path = fn.split("::", 1)
+            maps[fn] = {"steps": record_paths.Module(name, (here / name).read_text()).logic(path)}
+        record_paths.describe(maps, conf["words"])  # stops if one of them is not in the code
+        self.assertTrue(maps[conf["open"]]["steps"])
 
 
 if __name__ == "__main__":

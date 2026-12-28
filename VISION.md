@@ -28,7 +28,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Buildings that stay put between builds | Done |
 | Opening help: first steps to do in the city | Done |
 | A fast ride: a flying carpet, with Claude on jets beside you | Done |
-| **Different inputs, different code paths** | **In progress: a first example works, but is too simple** |
+| **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
 | Discuss a new requirement with Claude and see what would change | Not started |
@@ -57,29 +57,27 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 ## In progress
 
-- **Code paths**, described next. A first example can be tried in the example city with the What if button. It is being reworked to show the logic of the code.
+- **Code paths**, described next. The What if button in the example city shows the logic of a function as roads, and the way an input goes through it.
 
 ## The next big thing: inputs that change the story
 
-**The aim:** pick an input, and see which way the code goes. Every `if`, early return and caught error is a gate in the road. A different input opens a different gate, so the journey visits different people and ends somewhere else.
+**The aim:** pick an input, and see which way the code goes. Every `if`, early return and caught error is a fork in the road. A different input takes a different fork, so the journey visits different people and ends somewhere else.
 
 What a visitor should be able to do:
 
 1. Choose between inputs, such as a valid order and one with no address.
-2. Follow each one, and see at every gate what was tested and which way it went.
+2. Follow each one, and see at every fork what was tested and which way it went.
 3. Put two journeys side by side and see where they part.
 4. See the paths that none of the inputs took.
 5. Read the logic from the layout: each `if`, `elif` and `else` as a fork, with what every branch leads to, and forks inside forks.
 
 **What we can build on:** the replay already plays one recorded run, and guides already lead you along a route.
 
-**What works now:** in the example city you can change three inputs of the city builder and watch its path change. All 16 combinations are real recorded runs. Gates show the decisions someone has described, the panel lists what changed, and a gate can say which input turns it.
+**What works now:** in the example city you can open any of the builder's functions that ran as a map of roads. An `if` splits the road into THEN and ELSE, loops go round, a decision inside another stands on that branch, and a `return` is where a road ends. You change two inputs, and the bright road shows the way the program goes. All 32 combinations are real recorded runs. The roads that only other inputs took are pale, the ones nobody took are dashed, and a decision can say which input goes the other way.
 
-**Where the paths come from:** both the code and real runs. The code gives the gates, and the runs say which way each one went. Nothing is simulated. A door that no run used is only shown as closed, because a recording can't say whether some other input would open it.
+**Where the paths come from:** both the code and real runs. The code gives the roads, and the runs say which were taken. Nothing is simulated. A dashed road only means that none of these runs took it, because a recording can't say whether some other input would.
 
-**What the first example gets wrong:** it is too simple, and its gates stand in a straight line. That shows an order of steps, not the logic. A row can't show that one decision only matters inside another, or where two branches lead. The next version needs the real shape of the branches, on code with enough logic to judge it by.
-
-**What else is missing:** typing an input of your own, since each combination is recorded beforehand. A choice made by looking something up in a table has no gate. Only Python programs can be recorded. The gates' questions are written by hand. Only one path shows at a time, over the one before it.
+**What is missing:** typing an input of your own, since each combination is recorded beforehand. The map shows one function at a time, and you go from one to the next by hand. A choice made by looking something up in a table has no fork. Only Python programs can be recorded, and generators are drawn but not followed.
 
 ## Partly done
 

@@ -1,15 +1,18 @@
-"""Run a Python program once for every combination of a few inputs, and note which way each decision went.
+"""Run a Python program once for every combination of a few inputs, and note the way each call took through the code.
 
     python3 record_paths.py projects/code_worlds
 
-The project's paths.json says what to run and which inputs can change. README.md describes it. Every run is a real one, in
-a temporary copy of the code with made-up files, so nothing here is guessed: a way that no input took is only "not seen".
-What is kept is the way each decision went and how often, the functions that were entered, the first lines it printed and how the run ended.
-The values the program worked with are not kept. The result goes to data/<project>/paths.json, for paths.js to show.
+The project's paths.json says what to run and which inputs can change. README.md describes it. Two things are put together:
 
-A decision is an if, a while, a one-line "a if b else c", a case of a match, or an except. Not noted: how often a for loop went round,
-which half of an "and" or "or" settled it, filters inside comprehensions, and choices made by looking something up in a table. A table that
-leads to another file does show, because the run then goes to another building. Other processes the program starts are not followed.
+- From the source: the logic of every function the runs went into. Its if, elif and else, its loops, try and match, what each branch does and where it ends.
+- From real runs, in a temporary copy of the code with made-up files: which way each call went, step by step.
+
+So the branches are all there, and nothing about the way is guessed. A branch that no input took is only "not seen".
+The values the program worked with are not kept, only the way taken, the first lines it printed and how the run ended.
+The result goes to data/<project>/paths.json, for paths.js to show.
+
+Not noted: which half of an "and" or "or" settled it, filters inside comprehensions, a "a if b else c" in the middle of a longer line,
+and choices made by looking something up in a table. Generators and other processes the program starts are not followed.
 """
 import argparse
 import ast
@@ -23,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -33,72 +37,167 @@ from pathlib import Path
 HERE = Path(__file__).parent
 MOST_RUNS = 64
 LONGEST = 60  # seconds for one run
+MOST_CALLS, LONGEST_WAY = 40, 400  # kept of one function in one run, and of one call
 
 
-# ---- finding the decisions ----
+# ---- reading the logic ----
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+SCOPES = (*FUNCTIONS, ast.ClassDef, ast.Lambda)
+LOOPS = (ast.For, ast.AsyncFor, ast.While)
+DECISIONS = (ast.If, ast.IfExp, *LOOPS, ast.ExceptHandler, ast.Match)
+
+
+def inside(node):
+    """Everything in a function that runs as part of it."""
+    todo = list(ast.iter_child_nodes(node))
+    while todo:
+        part = todo.pop()
+        yield part
+        if not isinstance(part, SCOPES):
+            todo.extend(ast.iter_child_nodes(part))
+
+
+class Module:
+    """One source file: its functions, and a number for each decision that is the same in every run."""
+
+    def __init__(self, name: str, source: str):
+        self.name, self.source, self.tree, self.functions = name, source, ast.parse(source), {}
+        for number, node in enumerate(n for n in ast.walk(self.tree) if isinstance(n, DECISIONS)):
+            node.key = f"{name}|{number}"
+        self.find(self.tree, [])
+
+    def find(self, node, path):
+        for part in ast.iter_child_nodes(node):
+            named = isinstance(part, (*FUNCTIONS, ast.ClassDef))
+            if isinstance(part, FUNCTIONS):
+                part.path = ".".join([*path, part.name])
+                part.pauses = any(isinstance(n, (ast.Yield, ast.YieldFrom)) for n in inside(part))
+                self.functions[part.path] = part
+            self.find(part, [*path, part.name] if named else path)
+
+    def text(self, node, most: int = 220) -> str:
+        found = " ".join((ast.get_source_segment(self.source, node) or ast.unparse(node)).split())
+        return found if len(found) <= most else found[: most - 1] + "…"
+
+    # A function as a list of steps: {"t": "do" | "end" | "if" | "loop" | "try" | "match"}. Everything a step leads to is inside it.
+    def logic(self, name: str) -> list:
+        node = self.functions[name]
+        return self.steps(node.body[int(ast.get_docstring(node, clean=False) is not None):])
+
+    def steps(self, body: list) -> list:
+        out = []
+        for node in body:
+            for step in self.step(node):
+                if step["t"] == "do" and out and out[-1]["t"] == "do":
+                    out[-1]["lines"] += step["lines"]
+                else:
+                    out.append(step)
+        return out
+
+    def do(self, node, text: str | None = None) -> dict:
+        return {"t": "do", "lines": [{"a": node.lineno, "b": node.end_lineno, "text": text or self.text(node)}]}
+
+    def fork(self, node, then: list, other: list, kind: str) -> dict:
+        ways = [{"key": node.key, "a": node.test.lineno, "text": self.text(node.test), "body": then}]
+        if len(other) == 1 and other[0]["t"] == "if" and other[0]["elif"]:  # elif is one more road from the same place
+            ways += other[0]["ways"]
+        else:
+            ways.append({"body": other})
+        return {"t": "if", "elif": kind == "elif", "ways": ways}
+
+    def either(self, node, value, write) -> list:
+        """A line that is nothing but "a if b else c": a fork with one line on each side."""
+        if not isinstance(value, ast.IfExp):
+            return write(value)
+        return [self.fork(value, write(value.body), self.either(node, value.orelse, write), "if")]
+
+    def step(self, node) -> list:
+        if isinstance(node, ast.If):
+            other = node.orelse
+            is_elif = len(other) == 1 and isinstance(other[0], ast.If) and other[0].col_offset == node.col_offset
+            below = self.steps(other)
+            if is_elif:
+                below[0]["elif"] = True
+            return [self.fork(node, self.steps(node.body), below, "if")]
+        if isinstance(node, LOOPS):
+            head = self.text(node.test) if isinstance(node, ast.While) else f"{self.text(node.target)} in {self.text(node.iter)}"
+            return [{"t": "loop", "kind": "while" if isinstance(node, ast.While) else "for", "key": node.key, "a": node.lineno, "text": head, "body": self.steps(node.body), "other": self.steps(node.orelse)}]
+        if isinstance(node, (ast.Try, ast.TryStar)):
+            caught = [{"key": h.key, "a": h.lineno, "text": self.text(h.type) if h.type else "any error", "body": self.steps(h.body)} for h in node.handlers]
+            return [{"t": "try", "a": node.lineno, "body": self.steps([*node.body, *node.orelse]), "caught": caught}, *self.steps(node.finalbody)]
+        if isinstance(node, ast.Match):
+            return [{"t": "match", "key": node.key, "a": node.lineno, "text": self.text(node.subject),
+                     "ways": [{"way": (way := self.text(c.pattern) + (f" if {self.text(c.guard)}" if c.guard else "")), "text": way, "body": self.steps(c.body)} for c in node.cases]}]
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            return [self.do(node, "with " + ", ".join(self.text(i) for i in node.items)) | {}, *self.steps(node.body)]
+        if isinstance(node, ast.Return):
+            def leaves(value):
+                return [{"t": "end", "how": "return", "a": node.lineno, "b": node.end_lineno, "text": self.text(value) if value else ""}]
+            return self.either(node, node.value, leaves) if node.value else leaves(None)
+        if isinstance(node, (ast.Raise, ast.Continue, ast.Break)):
+            return [{"t": "end", "how": type(node).__name__.lower(), "a": node.lineno, "b": node.end_lineno, "text": self.text(node)}]
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.IfExp):
+            names = " = ".join(self.text(t) for t in node.targets)
+            return self.either(node, node.value, lambda value: [self.do(node, f"{names} = {self.text(value)}")])
+        if isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+            return [self.do(node, f"{'class' if isinstance(node, ast.ClassDef) else 'def'} {node.name}")]
+        return [] if isinstance(node, ast.Pass) else [self.do(node)]
+
+
+# ---- marking it ----
+def call(name: str, at, *args) -> ast.Call:
+    made = ast.Call(ast.Name(name, ast.Load()), [a if isinstance(a, ast.AST) else ast.Constant(a) for a in args], [])
+    for part in ast.walk(made):
+        if not hasattr(part, "lineno"):
+            ast.copy_location(part, at)
+    return made
+
+
+def said(name: str, at, *args) -> ast.Expr:
+    return ast.copy_location(ast.Expr(call(name, at, *args)), at)
+
+
 class Mark(ast.NodeTransformer):
-    """Makes every decision and every function say that it was reached. Line numbers stay as they are."""
+    """Makes every decision and every function of a Module say that it was reached. Line numbers stay as they are."""
 
-    def __init__(self, module: str, source: str):
-        self.module, self.source, self.path = module, source, []
-        self.gates, self.functions = [], []
+    def __init__(self, module: Module):
+        self.module = module
 
-    def gate(self, node, text: str, kind: str) -> str:
-        """Note a decision, and give it a name that stays the same from run to run."""
-        self.gates.append({"module": self.module, "fn": ".".join(self.path), "line": node.lineno, "kind": kind, "text": " ".join(text.split())})
-        return f"{self.module}|{len(self.gates) - 1}"
-
-    def written(self, node) -> str:
-        return ast.get_source_segment(self.source, node) or ast.unparse(node)
-
-    @staticmethod
-    def call(name: str, at, *args) -> ast.Call:
-        made = ast.Call(ast.Name(name, ast.Load()), [a if isinstance(a, ast.AST) else ast.Constant(a) for a in args], [])
-        for part in ast.walk(made):
-            if not hasattr(part, "lineno"):
-                ast.copy_location(part, at)
-        return made
-
-    def said(self, name: str, at, *args) -> ast.Expr:
-        return ast.copy_location(ast.Expr(self.call(name, at, *args)), at)
-
-    def decision(self, node):
-        kind = {ast.If: "if", ast.While: "while", ast.IfExp: "either"}[type(node)]
-        key = self.gate(node.test, self.written(node.test), kind)
+    def test(self, node):
         self.generic_visit(node)
-        node.test = self.call("_gate_", node.test, key, node.test)
+        node.test = call("_gate_", node.test, node.key, node.test)
         return node
 
-    visit_If = visit_While = visit_IfExp = decision
+    visit_If = visit_While = visit_IfExp = test
+
+    def visit_For(self, node):
+        self.generic_visit(node)
+        node.body.insert(0, said("_gate_", node.body[0], node.key, True))
+        node.orelse.insert(0, said("_gate_", node, node.key, False))  # reached when nothing is left, but not after a break
+        return node
+
+    visit_AsyncFor = visit_For
 
     def visit_ExceptHandler(self, node):
-        key = self.gate(node, f"except {self.written(node.type)}" if node.type else "except", "except")
         self.generic_visit(node)
-        node.body.insert(0, self.said("_gate_", node.body[0], key, True))
+        node.body.insert(0, said("_gate_", node.body[0], node.key, True))
         return node
 
     def visit_Match(self, node):
-        key = self.gate(node, f"match {self.written(node.subject)}", "match")
-        for case in node.cases:
-            way = " ".join(self.written(case.pattern).split())
-            case.body.insert(0, self.said("_case_", case.body[0], key, way))
+        ways = [self.module.text(c.pattern) + (f" if {self.module.text(c.guard)}" if c.guard else "") for c in node.cases]
         self.generic_visit(node)
-        return node
-
-    def visit_ClassDef(self, node):
-        self.path.append(node.name)
-        self.generic_visit(node)
-        self.path.pop()
+        for case, way in zip(node.cases, ways):
+            case.body.insert(0, said("_case_", case.body[0], node.key, way))
         return node
 
     def visit_FunctionDef(self, node):
-        self.path.append(node.name)
-        name = ".".join(self.path)
-        self.functions.append(name)
         self.generic_visit(node)
-        self.path.pop()
         after = int(ast.get_docstring(node, clean=False) is not None)
-        node.body.insert(after, self.said("_enter_", node, self.module, name))
+        doc, body = node.body[:after], node.body[after:]
+        if body:
+            enter = said("_enter_", body[0], self.module.name, node.path, node.pauses)
+            guard = body if node.pauses else [ast.copy_location(ast.Try(body, [], [], [said("_leave_", body[0])]), body[0])]
+            node.body = [*doc, enter, *guard]
         return node
 
     visit_AsyncFunctionDef = visit_FunctionDef
@@ -107,14 +206,14 @@ class Mark(ast.NodeTransformer):
 # ---- inside the program that is being watched ----
 class Marked(SourceFileLoader):
     def get_code(self, fullname):  # straight from the source: never read or leave a .pyc
-        module = Path(self.path).resolve().relative_to(self.root).as_posix()
-        source = self.get_data(self.path).decode("utf-8")
-        return compile(Mark(module, source).visit(ast.parse(source)), self.path, "exec", dont_inherit=True)
+        module = Module(Path(self.path).resolve().relative_to(self.root).as_posix(), self.get_data(self.path).decode("utf-8"))
+        return compile(Mark(module).visit(module.tree), self.path, "exec", dont_inherit=True)
 
 
 class Watch:
     def __init__(self, root: Path, out: Path):
-        self.root, self.out, self.seen, self.end = root, out, Counter(), None
+        self.root, self.out, self.end, self.calls, self.links = root, out, None, {}, Counter()
+        self.here, self.lock = threading.local(), threading.Lock()
 
     def find_spec(self, name, path=None, target=None):
         spec = PathFinder.find_spec(name, path, target)
@@ -123,22 +222,44 @@ class Watch:
             spec.loader.root = self.root
         return spec
 
+    @property
+    def stack(self) -> list:
+        if not hasattr(self.here, "stack"):
+            self.here.stack = []
+        return self.here.stack
+
+    def note(self, key, way):
+        if self.stack:
+            went = self.stack[-1]["went"]
+            if len(went) < LONGEST_WAY:
+                went.append([int(key.rpartition("|")[2]), way])
+            else:
+                self.stack[-1]["cut"] = True
+
     def gate(self, key, value):
-        """Every note is counted in one place, which also keeps the order in which things first happened."""
         went = bool(value)
-        self.seen["gate", key, "yes" if went else "no"] += 1
+        self.note(key, int(went))
         return went
 
-    def case(self, key, way):
-        self.seen["gate", key, way] += 1
-
-    def enter(self, module, name):
+    def enter(self, module, name, pauses):
         frame = sys._getframe(2)
-        while frame and not (inside := self.within(frame.f_code.co_filename)):
+        while frame and not (where := self.within(frame.f_code.co_filename)):
             frame = frame.f_back
-        if frame and inside != module:
-            self.seen["hop", inside, f"{module}::{name}"] += 1
-        self.seen["enter", module, name] += 1
+        with self.lock:
+            if frame:
+                self.links[where, frame.f_lineno, f"{module}::{name}"] += 1
+        if not pauses:
+            self.stack.append({"fn": f"{module}::{name}", "went": [], "before": sys.exc_info()[1]})
+
+    def leave(self):
+        done, error = self.stack.pop(), sys.exc_info()[1]
+        note = {"went": done["went"], **({"cut": True} if "cut" in done else {})}
+        if error is not None and error is not done["before"]:
+            note["error"] = error.__traceback__.tb_lineno  # the line of this function that it came through
+        with self.lock:
+            calls = self.calls.setdefault(done["fn"], [])
+            if len(calls) < MOST_CALLS:
+                calls.append(note)
 
     def within(self, filename: str) -> str | None:
         prefix = str(self.root) + os.sep
@@ -154,10 +275,10 @@ class Watch:
         return at
 
     def save(self):
-        self.out.write_text(json.dumps({"seen": [[*what, n] for what, n in self.seen.items()], "end": self.end}))
+        self.out.write_text(json.dumps({"calls": self.calls, "links": [[*what, n] for what, n in self.links.items()], "end": self.end}))
 
     def run(self, module: str, args: list) -> None:
-        builtins._gate_, builtins._case_, builtins._enter_ = self.gate, self.case, self.enter
+        builtins._gate_, builtins._case_, builtins._enter_, builtins._leave_ = self.gate, self.note, self.enter, self.leave
         atexit.register(self.save)
         sys.meta_path.insert(0, self)
         sys.argv = [module, *args]
@@ -186,11 +307,17 @@ def lay(folder: Path, files: dict) -> None:
 
 def files_for(conf: dict, choices: tuple, earlier: bool = False) -> dict:
     """The made-up files, with each choice's changes on top. ``earlier`` leaves out what changed since the earlier run."""
-    files = dict(conf.get("files", {}))
+    files, put = dict(conf.get("files", {})), dict(conf.get("put", {}))
     for change in [*choices, *([] if earlier else [c["since"] for c in choices if "since" in c])]:
         files.update(change.get("files", {}))
+        put.update(change.get("put", {}))
         for name in change.get("without", []):
             files.pop(name, None)
+    for name, text in files.items():
+        if isinstance(text, str):
+            for what, value in put.items():
+                text = text.replace("{{" + what + "}}", value)
+            files[name] = text
     return files
 
 
@@ -244,46 +371,74 @@ def record(conf: dict, root: Path) -> dict:
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         found = list(pool.map(lambda choices: run_once(conf, root, choices), combinations))
 
-    used = {what[1] for run in found for what in run["seen"] if what[0] == "enter"}
-    marks = {}
-    for name in sorted(used):
-        source = (root / name).read_text(encoding="utf-8")
-        marks[name] = Mark(name, source)
-        marks[name].visit(ast.parse(source))
-    gates, unused = {}, dict(conf.get("words", {}))
-    reached = {what[1] for run in found for what in run["seen"] if what[0] == "gate" and what[1].rpartition("|")[0] in marks}
-    for name, mark in marks.items():
-        for number, gate in enumerate(mark.gates):
-            words = unused.pop(f"{name}::{gate['fn']}#{gate['text']}", None)
-            if f"{name}|{number}" in reached:
-                gates[f"{name}|{number}"] = {**gate, **(words or {})}
-            elif words:
-                sys.exit(f"paths.json describes a decision that no run reached: {gate['text']} in {name}::{gate['fn']}")
-    calls = {(what[1], what[2].partition("::")[0]) for run in found for what in run["seen"] if what[0] == "hop"}
-    for name in conf.get("calls", {}):
-        if tuple(name.split(" > ")) not in calls:
-            sys.exit(f"paths.json describes a call that no run made: {name}")
-    if unused:
-        sys.exit("paths.json describes decisions that are not in the code:\n  " + "\n  ".join(unused))
-    entered = {(what[1], what[2]) for run in found for what in run["seen"] if what[0] == "enter"}
-    never = sum(1 for name, mark in marks.items() for n, g in enumerate(mark.gates) if f"{name}|{n}" not in reached and (name, g["fn"]) in entered)
+    names = sorted({name for run in found for name in run["calls"]})
+    modules = {file: Module(file, (root / file).read_text(encoding="utf-8")) for file in sorted({n.partition("::")[0] for n in names})}
+    maps = {}
+    for name in names:
+        file, _, path = name.partition("::")
+        node, module = modules[file].functions[path], modules[file]
+        steps = module.logic(path)
+        keys = {int(k.rpartition("|")[2]) for k in every(steps, "key")}
+        maps[name] = {"module": file, "fn": path, "a": node.lineno, "b": node.end_lineno, "about": " ".join((ast.get_docstring(node) or "").split("\n\n")[0].split()),
+                      "steps": steps, "keys": keys, "calls": [], "all": sum(isinstance(n, DECISIONS) for n in inside(node))}
+    describe(maps, conf.get("words", {}))
+    for run in found:
+        for file, line, to, _ in run["links"]:  # what each line called on
+            for name, about in maps.items():
+                if about["module"] == file and about["a"] <= line <= about["b"] and to in maps:
+                    for step in lines_of(about["steps"]):
+                        if step["a"] <= line <= step.get("b", step["a"]) and to not in step.setdefault("calls", []):
+                            step["calls"].append(to)
     runs = {}
     for choices, run in zip(combinations, found):
-        steps, at = [], {}
-        for kind, a, b, n in run["seen"]:
-            if kind == "gate" and a in gates:
-                if a not in at:
-                    at[a] = {"gate": a, "went": {}}
-                    steps.append(at[a])
-                at[a]["went"][b] = n
-            elif kind == "hop":
-                to, _, fn = b.partition("::")
-                if (a, to) not in at:  # the first call from one file to another stands for the rest
-                    at[a, to] = {"from": a, "to": to, "fn": fn}
-                    steps.append(at[a, to])
-        runs["|".join(c["id"] for c in choices)] = {"steps": steps, "end": run["end"], "printed": run["printed"]}
-    return {"inputs": [{**{k: i[k] for k in ("id", "ask")}, "choices": [{k: c[k] for k in ("id", "label", "about") if k in c} for c in i["choices"]]} for i in inputs],
-            "gates": gates, "calls": conf.get("calls", {}), "never": never, "runs": runs}
+        went = {}
+        for name, calls in run["calls"].items():
+            about = maps[name]
+            for one in calls:
+                one["went"] = [w for w in one["went"] if w[0] in about["keys"]]
+                if one not in about["calls"]:
+                    about["calls"].append(one)
+                went.setdefault(name, []).append(about["calls"].index(one))
+        runs["|".join(c["id"] for c in choices)] = {"calls": went, "end": run["end"], "printed": run["printed"]}
+    first = conf.get("open")
+    if first and first not in maps:
+        sys.exit(f"paths.json opens with {first}, which no run went into.")
+    for name in [n for n, about in maps.items() if not about["keys"]]:
+        del maps[name]
+        for run in runs.values():
+            run["calls"].pop(name, None)
+    for about in maps.values():
+        del about["keys"]
+    return {"open": first or next(iter(maps)), "inputs": [{**{k: i[k] for k in ("id", "ask")}, "choices": [{k: c[k] for k in ("id", "label") if k in c} for c in i["choices"]]} for i in inputs],
+            "maps": maps, "runs": runs}
+
+
+def every(steps, what: str):
+    """Every value called this, anywhere in these steps."""
+    for part in steps if isinstance(steps, list) else steps.values() if isinstance(steps, dict) else []:
+        yield from every(part, what)
+    if isinstance(steps, dict) and what in steps:
+        yield steps[what]
+
+
+def lines_of(steps):
+    """Everything in these steps that stands for a line of code."""
+    if isinstance(steps, dict) and "text" in steps and "a" in steps:
+        yield steps
+    for part in steps if isinstance(steps, list) else steps.values() if isinstance(steps, dict) else []:
+        yield from lines_of(part)
+
+
+def describe(maps: dict, words: dict) -> None:
+    """Put what a person wrote beside the code it is about. It has to be there, and only once."""
+    for where, say in words.items():
+        name, _, text = where.partition("#")
+        if name not in maps:
+            sys.exit(f"paths.json describes {name}, which no run went into.")
+        found = [step for step in lines_of(maps[name]["steps"]) if text == step["text"]] or [step for step in lines_of(maps[name]["steps"]) if text in step["text"]]
+        if len(found) != 1:
+            sys.exit(f"paths.json describes \"{text}\" in {name}, which is there {len(found)} times.")
+        found[0]["say"] = say
 
 
 def git(root: Path, *args) -> str:
@@ -302,11 +457,11 @@ def main() -> None:
     found = record(conf, root)
     out = HERE / "data" / folder.name
     out.mkdir(parents=True, exist_ok=True)
-    about = {"title": conf["title"], "about": conf.get("about", ""), "start": conf["run"].replace(".", "/") + ".py",
+    about = {"title": conf["title"], "about": conf.get("about", ""),
              "commit": git(root, "rev-parse", "--short", "HEAD"), "on": date.today().isoformat()}
     (out / "paths.json").write_text(json.dumps({**about, **found}, ensure_ascii=False, separators=(",", ":")))
     ends = Counter(run["end"]["how"] for run in found["runs"].values())
-    print(f"{len(found['runs'])} runs: {', '.join(f'{n} {how}' for how, n in ends.items())}. {len(found['gates'])} decisions reached, {found['never']} beside them never were.")
+    print(f"{len(found['runs'])} runs: {', '.join(f'{n} {how}' for how, n in ends.items())}. The logic of {len(found['maps'])} functions.")
 
 
 if __name__ == "__main__":
