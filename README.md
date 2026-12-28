@@ -34,7 +34,7 @@ It needs Claude Code 2.1.248 or later. If several are installed, the first on yo
 
 People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
-and every answer of everyone you can meet, in the city and in the pull requests you have opened. That can be thousands of lines, so the first time takes a while: a Mac records about 200 a minute. What Claude says is only shown.
+and every answer of everyone you can meet, in the city and in the pull requests you have opened. That can be thousands of lines, so the first time takes a while: a Mac records about 50 a minute. What Claude says is only shown.
 Run it again after `extract.py`, or after opening another pull request: it records what has changed. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, or the Mute button, turns the voices off.
 
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
