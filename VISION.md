@@ -4,7 +4,7 @@ Code Worlds turns a codebase into a city you can walk around, so that you can un
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
 After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. The first part of that, walking through a pull request, is here.
 
-Status checked on 28 December 2026 against `main` at `6d966f0`, with walking through a pull request added. How to use what exists is in the [README](README.md).
+Status checked on 28 December 2026 against `main` at `8104f94`, with reading JavaScript added. How to use what exists is in the [README](README.md).
 
 ## What holds it together
 
@@ -20,7 +20,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 | Part | Status |
 |---|---|
-| A city from a Python or Rust codebase | Done |
+| A city from a Python, Rust or JavaScript codebase, or a mix | Done |
 | People who explain their jobs, aloud if you record voices | Done |
 | Claude beside you, answering from the code, as Clawd if you have the model | Done |
 | Guided stories, and levers that stop a service | Done, but written by hand for each city |
@@ -28,18 +28,17 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Buildings that stay put between builds | Done |
 | Opening help: first steps to do in the city | Done |
 | A fast ride: a flying carpet, with Claude on jets beside you | Done |
-| Choose a pull request and walk through what it changes | Done for Python and Rust code |
+| Choose a pull request and walk through what it changes | Done for Python, Rust and JavaScript code |
 | **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
 | Discuss a new requirement with Claude and see what would change | Not started |
 | A timeline of the city, merge by merge | Not started |
-| A JavaScript reader | Not started |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
 
-**The city.** `extract.py` reads a Python package, or a Rust crate or workspace, and draws its modules, functions, imports and calls. Districts are grouped into boroughs. You can walk, search, use the map, open any function's code, and switch between day and dusk.
+**The city.** `extract.py` reads a Python package, a folder of JavaScript, or a Rust crate or workspace, and draws its modules, functions, imports and calls. Districts are grouped into boroughs. You can walk, search, use the map, open any function's code, and switch between day and dusk.
 
 **Buildings that stay put.** Plots are remembered in `places.json`, so a longer file no longer rearranges the city. A new row can still push what is north of it, in one piece.
 
@@ -85,7 +84,7 @@ What a visitor should be able to do:
 
 - **Showing what is real.** The levers panel says its traffic is invented, and a replay gives its date and commit. The traffic panel doesn't say it is simulated, and runners between buildings follow real imports but set off at random.
 - **Showing what is unknown.** Files that can't be parsed are listed in the terminal, not in the city. Imports made by name while running are missed without a word.
-- **The example city.** It is drawn from this repository's Python, so it leaves out the JavaScript behind the page itself, and a pull request here can only list those files. It has no stories, levers or replay. Its test files stand as buildings, and every building is marked as untested.
+- **The example city.** It is drawn from this repository's Python and JavaScript. It has no stories, levers or replay. Its test files stand as buildings, and every Python building is marked as untested.
 - **Getting around without 3D.** There is search and a clickable map, but no full list of what is in the city. Only the close-up on a face heeds the reduced motion setting.
 
 ## After that: showing change
@@ -103,8 +102,7 @@ The foundation is there: `compare.py` compares any two commits, and the city sho
 In a suggested order:
 
 1. **A better example city**, with a story, levers and a recorded run, so a newcomer sees the best parts first.
-2. **A JavaScript reader**, which would also let the example include its own page.
-3. **Clear labels** on every connection and movement: read from the code, simulated or recorded. Proposed changes will need one too.
+2. **Clear labels** on every connection and movement: read from the code, simulated or recorded. Proposed changes will need one too.
 
 ## Not decided
 

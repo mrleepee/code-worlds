@@ -133,7 +133,7 @@ class Comparing(Shop):
 
     def test_files_that_are_not_drawn_and_their_lines(self):
         found = self.compared(AFTER)
-        self.assertEqual([(f["path"], f["status"]) for f in found["elsewhere"]], [("readme.md", "changed")])
+        self.assertEqual([(f["path"], f["status"], f["is"], f["why"]) for f in found["elsewhere"]], [("readme.md", "changed", "document", "plain")])
         rows = json.loads((self.out / "diff" / found["elsewhere"][0]["diff"]).read_text())["rows"]
         self.assertEqual(rows, [["@", 1, 1, ""], ["-", 1, None, "One"], ["+", None, 1, "Two"]])
 

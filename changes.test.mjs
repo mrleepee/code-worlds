@@ -14,7 +14,7 @@ const world = {
     'old.py': module([fn('stamp', 1, 2)]), 'label.py': module([fn('make', 1, 2, { d: 'Make a label.' })], { doc: 'Labels' }), 'kept.py': module([fn('alone', 1, 2)], { out: ['pay.py'] }), 'desk.py': module([fn('back', 1, 2)]),
   },
   change: {
-    id: 'pr-7', number: 7, title: 'Tax', author: 'ann', state: 'open', on: '2026-01-02T00:00:00Z', body: '<!-- hidden -->\n_Requested by **Ann**_\n\n## Why\n\nAdds `tax` to [totals](https://example.com).\n\nMore.', elsewhere: [{ path: 'readme.md', plus: 1, minus: 1 }],
+    id: 'pr-7', number: 7, title: 'Tax', author: 'ann', state: 'open', on: '2026-01-02T00:00:00Z', body: '<!-- hidden -->\n_Requested by **Ann**_\n\n## Why\n\nAdds `tax` to [totals](https://example.com).\n\nMore.', elsewhere: [{ path: 'readme.md', plus: 1, minus: 1, is: 'document', why: 'plain' }],
     modules: { 'pay.py': { status: 'changed', top: 'changed', sets: ['RATE'], plus: 2, minus: 1, diff: '0.json', fns: [{ i: 0, status: 'changed', was: [3, 5], took: ['prices'] }, { name: 'refund', status: 'gone', was: [8, 9] }] }, 'old.py': { status: 'gone', fns: [], plus: 0, minus: 2, diff: '1.json' }, 'label.py': { status: 'new', fns: [], plus: 9, minus: 0, diff: '2.json' } },
     routes: [{ from: 'order.py', to: 'pay.py', status: 'changed', new: [], gone: [], asked: [], answers: ['total'], takes: [], drops: [] }, { from: 'desk.py', to: 'old.py', status: 'gone', new: [], gone: [['back', 'stamp']], asked: [], answers: [], takes: [], drops: [] }],
     touched: { 'order.py': [{ fn: 0, steps: 1, by: ['pay.py', 0], end: ['pay.py', 0] }, { fn: 1, steps: 2, by: ['order.py', 0], end: ['pay.py', 0] }], 'desk.py': [{ fn: 0, steps: 1, lost: 'stamp' }], 'pay.py': [{ fn: 1, steps: 1, on: 'RATE', end: ['pay.py', -1] }] },
@@ -49,7 +49,13 @@ test('routes that are changed, removed or left alone', () => {
 test('the summary says what it is, what was measured and where to look', () => {
   const text = changes.summary();
   assert.match(text, /^By ann\. A proposal, not merged\. The author says: “Adds tax to totals\.”/);
-  assert.match(text, /1 new \(label\), 1 changed \(pay\) and 1 taken down \(old\)/); assert.match(text, /1 removed and 1 changed/); assert.match(text, /such as readme\.md/); assert.match(text, /look first at pay, because 2 functions/);
+  assert.match(text, /1 new \(label\), 1 changed \(pay\) and 1 taken down \(old\)/); assert.match(text, /1 removed and 1 changed/); assert.match(text, /Not code, so without a building: 1 document\./); assert.match(text, /look first at pay, because 2 functions/);
+});
+test('files without a building say why, code first', () => {
+  const file = (path, is, why, plus = 1) => ({ path, is, why, plus, minus: 0 }), elsewhere = [file('a.md', 'document', 'plain'), file('b.md', 'document', 'plain', 5), file('look.css', 'style sheet', 'plain'), file('x.go', 'Go', 'unknown'), file('y.go', 'Go', 'unknown', 9), file('old', undefined, undefined)];
+  const found = new Changes({ ...world, change: { ...world.change, elsewhere } }, new Jobs(world));
+  assert.deepEqual(found.without.map((g) => [g.why, g.files.map((f) => f.path)]), [['unknown', ['y.go', 'x.go']], ['plain', ['b.md', 'a.md', 'look.css', 'old']]]);
+  assert.match(found.summary(), /Not code, so without a building: 2 documents, 1 style sheet and 1 other file\.\nCode the city can’t read yet: 2 in Go, such as y\.go\. The city has no reader/);
 });
 test('the changed lines of one function', () => {
   const rows = [['@', 1, 1, ''], [' ', 2, 2, 'x'], ['-', 3, null, 'old'], ['+', null, 3, 'new'], [' ', 9, 9, 'y']];

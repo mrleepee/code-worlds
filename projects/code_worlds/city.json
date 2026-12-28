@@ -2,9 +2,11 @@
  "title": "Code worlds",
  "repo": "../..",
  "root": ".",
+ "language": ["python", "javascript"],
  "package": "",
- "invite": "This small city is drawn from the Python that builds the cities.",
+ "invite": "This small city is drawn from its own code: the Python that builds the cities, and the JavaScript of the page you are looking at.",
  "labels": {"blender": "Model makers"},
+ "districts": [{"id": "page", "label": "The page", "files": ["*.js", "*.mjs"]}],
  "people": [
   {
    "id": "surveyor",

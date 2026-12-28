@@ -12,9 +12,12 @@ the page can show it, and a replay file for each story that was recorded. data/c
 places.json in the project folder is written too: it keeps buildings where they are in the next build (see places.py).
 """
 
+import fnmatch
 import importlib
+import importlib.util
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -26,7 +29,9 @@ from places import AVENUE, BLOCK, Places
 
 HERE = Path(__file__).parent
 KINDS = json.loads((HERE / "kinds.json").read_text())
-READERS = {"python": "read_python", "rust": "read_rust"}  # loaded when a city needs one: some want a parser installed
+READERS = {"python": "read_python", "rust": "read_rust", "javascript": "read_javascript"}  # loaded when a city needs one: some want a parser installed
+PARSERS = {"rust": ["tree-sitter", "tree-sitter-rust"], "javascript": ["tree-sitter", "tree-sitter-javascript"]}
+SUFFIXES = {".py": "python", ".rs": "rust", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript"}
 
 BERTHS = [-31.5, -16.5, 16.5, 31.5]  # where ships can lie
 PLAZAS = {"arrivals": {"depth": 46, "name": "Arrivals square"}, "square": {"depth": 66, "name": "Archive square"}}
@@ -46,6 +51,34 @@ def changes_in_90_days(repo: Path, root: Path, commit: str = "HEAD") -> Counter:
     prefix = "" if root == repo else root.relative_to(repo).as_posix() + "/"
     top = git(repo, "rev-parse", "--show-prefix")  # the repo folder may sit inside a larger repository
     return Counter(line.removeprefix(top).removeprefix(prefix) for line in log.splitlines())
+
+
+def languages(conf: dict) -> list[str]:
+    """The languages a city is read from. city.json gives one, or a list."""
+    given = conf.get("language", "python")
+    names = [given] if isinstance(given, str) else given
+    if not names or set(names) - set(READERS):
+        sys.exit(f"\"language\" in city.json can be {', '.join(READERS)} or a list of them, not {json.dumps(given)}")
+    return names
+
+
+def language_of(module_id: str) -> str:
+    return SUFFIXES.get(Path(module_id).suffix, "python")
+
+
+def fetch_parsers(folder: Path) -> None:
+    """Start this program again through uv if the city needs a parser that isn't installed. uv keeps it apart from everything else, and downloads it only once."""
+    conf = folder / "city.json"
+    needed = dict.fromkeys(p for name in languages(json.loads(conf.read_text())) for p in PARSERS.get(name, [])) if conf.exists() else {}
+    missing = [p for p in needed if not importlib.util.find_spec(p.replace("-", "_"))]
+    if not missing:
+        return
+    uv = shutil.which("uv")
+    if not uv or os.environ.get("CODE_WORLDS_FETCHED"):
+        sys.exit(f"Reading this city needs {' and '.join(missing)}. Install uv from https://docs.astral.sh/uv and it is fetched for you, or install {'it' if len(missing) == 1 else 'them'} with pip.")
+    sys.stdout.flush()
+    command = [uv, "run", "--quiet", "--no-project", "--python", sys.executable, *(part for p in needed for part in ("--with", p)), "python", *sys.argv]
+    sys.exit(subprocess.run(command, env={**os.environ, "CODE_WORLDS_FETCHED": "1"}).returncode)
 
 
 class City:
@@ -76,8 +109,13 @@ class City:
             self.landmarks.insert(0, {"id": "entrance", "kind": "entrance", "of": "where requests arrive"})
         self.problems, self.gathered = [], self.conf.get("districts", [])
         tests = self.repo / self.conf["tests"] if "tests" in self.conf else None
-        reader = importlib.import_module(READERS[self.conf.get("language", "python")])
-        self.modules = reader.read(self.root, tests, self.conf.get("package", (self.home / self.conf["root"]).name))
+        self.languages, self.modules = languages(self.conf), {}
+        for language in self.languages:
+            self.modules.update(importlib.import_module(READERS[language]).read(self.root, tests, self.conf.get("package", (self.home / self.conf["root"]).name)))
+        stems = Counter(key.rpartition(".")[0] for key in self.modules)
+        for key, module in self.modules.items():  # replay.py and replay.js can't both be called replay
+            if stems[key.rpartition(".")[0]] > 1:
+                module.setdefault("name", key.split("/")[-1])
         churn = changes_in_90_days(self.home, self.home / self.conf["root"], self.commit)
         for key, module in self.modules.items():
             module["churn"], module["district"] = churn[key], self.district_of(key)
@@ -91,7 +129,9 @@ class City:
 
     @staticmethod
     def covers(name: str, module_id: str) -> bool:
-        """A file, or a folder if it ends in a slash."""
+        """A file, a folder if it ends in a slash, or a pattern such as *.js, which stays within one folder."""
+        if "*" in name:
+            return name.count("/") == module_id.count("/") and fnmatch.fnmatchcase(module_id, name)
         return module_id == name or name.endswith("/") and module_id.startswith(name)
 
     def district_of(self, module_id: str) -> str:
@@ -460,6 +500,7 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     folder = Path(sys.argv[1]).resolve()
+    fetch_parsers(folder)
     city = City(folder)
     world = city.build()
     if city.problems:

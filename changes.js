@@ -6,7 +6,19 @@ import { count, ended, listed, nameOf, opening, some } from './jobs.js';
 
 export const CHANGE = 'What does this change for you?', SUMMARY = 'What is this pull request for, what does it change overall, and where should I look first?';
 export const KINDS = { new: 'New', gone: 'Removed', changed: 'Changed' };
-const TEST = /(^|[_./])tests?([_./]|$)/;
+const TEST = /(^|[_./])(tests?|spec)([_./]|$)/;
+const LANGUAGE = /^([A-Z]|server-side)/, sort = (n, what) => (LANGUAGE.test(what) ? `${n} in ${what}` : count(n, what));
+/** Why a file has no building: `title` for the list, and `text` to explain it. `plain` files hold no code, so nothing is missing. */
+const WITHOUT = {
+  plain: () => ['Not code, so no building', 'A building shows the functions in a file, and these have none. Their changes are here to read.'],
+  unknown: () => ['Code the city can’t read yet', 'The city has no reader for this language, so it can’t show what is in these files.'],
+  unset: () => ['Code this city isn’t set to show', 'The city can read this language, but hasn’t been told to. Add it to “language” in city.json and build the city again.'],
+  outside: (root) => ['Code outside this city', `The city is drawn from ${root === '.' ? 'one folder' : root}, and these files are somewhere else in the repository.`],
+  skipped: () => ['Code in folders the city leaves out', 'These are in folders for tests, for finished builds or for other people’s code.'],
+  broken: () => ['Code that can’t be read', 'There is a mistake in how these files are written, or something so new that the city doesn’t know it.'],
+  passes: () => ['Files that only pass names on', 'They hold no functions of their own. The routes go straight to the buildings behind them.'],
+  large: () => ['Files too large to read', 'These are over 1 MB, or only point at another file.'],
+};
 const day = (text) => new Date(text).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export class Changes {
@@ -41,6 +53,15 @@ export class Changes {
   }
   name(id, i) { return i < 0 ? `the first lines of ${this.jobs.short(id)}` : nameOf(this.world.modules[id].fns[i]); }
 
+  /** The files that have no building, put together by why. Code comes first, because that is what is missing. */
+  get without() {
+    const order = Object.keys(WITHOUT).toSorted((a, b) => (a === 'plain') - (b === 'plain')), size = (f) => f.plus + f.minus;
+    const all = Map.groupBy(this.change.elsewhere, (f) => (WITHOUT[f.why] ? f.why : 'plain'));
+    return order.filter((why) => all.has(why)).map((why) => { const [title, text] = WITHOUT[why](this.world.root); return { why, title, text, files: all.get(why).toSorted((a, b) => size(b) - size(a)) }; });
+  }
+  /** What kinds of files these are, such as '2 documents' and '1 in Go'. */
+  sorts(files) { return [...Map.groupBy(files, (f) => f.is ?? 'other file')].map(([what, all]) => sort(all.length, what)); }
+
   // ---- Claude's own summary, from what was measured ----
   get standing() {
     const { state, on, draft } = this.change;
@@ -60,7 +81,9 @@ export class Changes {
     const routes = Object.entries(KINDS).flatMap(([s, text]) => { const n = change.routes.filter((r) => r.status === s).length; return n ? [`${n} ${text.toLowerCase()}`] : []; });
     lines.push(routes.length ? `Routes between them: ${listed(routes)}.` : 'No route between them changes.');
     if (all.length) lines.push(`${count(all.length, 'function or class', 'functions and classes')} in ${count(Object.keys(this.touched).length, 'building')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
-    if (change.elsewhere.length) lines.push(`${count(change.elsewhere.length, 'more file')} can’t be drawn here, such as ${change.elsewhere.toSorted((a, b) => b.plus + b.minus - a.plus - a.minus)[0].path}.`);
+    const plain = this.without.filter((g) => g.why === 'plain').flatMap((g) => g.files), code = this.without.filter((g) => g.why !== 'plain');
+    if (plain.length) lines.push(`Not code, so without a building: ${listed(this.sorts(plain))}.`);
+    for (const g of code) lines.push(`${g.title}: ${listed(this.sorts(g.files))}, such as ${g.files[0].path}. ${g.text}`);
     if (first) { const n = this.weight(first); lines.push(`I’d look first at ${short(first)}, ${n ? `because ${count(n, 'function')} elsewhere ${n === 1 ? 'relies' : 'rely'} on what changes there` : 'where the most lines change'}.`); }
     return lines.join('\n');
   }
