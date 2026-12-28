@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from speak import add, aloud, kept, mouth, packed
+from speak import add, aloud, keep, kept, mouth, only_there, packed
 
 
 class Aloud(unittest.TestCase):
@@ -44,6 +44,15 @@ class Kept(unittest.TestCase):
             self.assertEqual(add(out, {"b": "m3"}, {"b": "Two."}), {"a": "One.", "b": "Two."})
             self.assertEqual(kept(out), ({"a": "-2", "b": "m3"}, {"a": "One.", "b": "Two."}))
             self.assertEqual(json.loads((out / "index.json").read_text()), {"a": "-2", "b": "m3"})
+
+    def test_a_line_that_never_reached_the_list_is_recorded_again(self):
+        with tempfile.TemporaryDirectory() as room:
+            keep(Path(room), {"a": "-2"}, {"a": "One.", "lost": "Stopped before it was listed."})
+            self.assertEqual(add(Path(room), {}, {}), {"a": "One."})
+
+    def test_a_pull_request_has_all_its_own_lines_recorded_and_none_of_the_citys(self):
+        there = [{"key": "change", "turn": 0}, {"key": "longer now", "turn": 3}, {"key": "same", "turn": 3}]
+        self.assertEqual([line["key"] for line in only_there(there, [{"key": "same", "turn": 2}])], ["change", "longer now"])
 
 
 if __name__ == "__main__":

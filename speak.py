@@ -5,7 +5,7 @@
 """Record a city's voices with Kokoro, on this machine.
 
     uv run speak.py <city>          needs ffmpeg and node
-    uv run speak.py <city> pr-18    only what this pull request changes for people. serve.py does this when one is opened
+    uv run speak.py <city> pr-18    only what people say in this pull request and not in the city itself. serve.py does this when one is opened
 
 Reads data/<city>/world.json, and those of the pull requests opened in it, and writes data/<city>/voices: one recording a
 line, and index.json with the shape of the mouth for every fortieth of a second. said.json holds what was read out, for checking. Lines that are already recorded are
@@ -160,13 +160,24 @@ def keep(out: Path, index: dict, said: dict) -> None:
 
 
 def add(out: Path, new: dict, said: dict) -> dict:
-    """Put new recordings on the list, next to those that another run made in the meantime. Returns what was read out for all of them."""
+    """Put new recordings on the list, next to those that another run made in the meantime. Returns what was read out for all that are on it."""
     with alone(out):
         index, before = kept(out)
-        before |= {k: said[k] for k in new}
+        index, before = {**index, **new}, {**before, **{k: said[k] for k in new}}
         if new:
-            keep(out, {**index, **new}, before)
-        return before
+            keep(out, index, before)
+        return {k: before.get(k) for k in index}  # a run that was stopped may have left a line in only one of the two
+
+
+def spoken_in(*worlds: Path) -> list[dict]:
+    """Every line in these, what you hear first at the top."""
+    return json.loads(subprocess.run(["node", HERE / "lines.mjs", *worlds], check=True, capture_output=True, text=True).stdout)
+
+
+def only_there(lines: list[dict], city: list[dict]) -> list[dict]:
+    """What people say in a pull request and not in the city itself. The city's own lines can be thousands, and wait for a run of their own."""
+    known = {line["key"] for line in city}
+    return [line for line in lines if line["key"] not in known]
 
 
 def main():
@@ -179,9 +190,10 @@ def main():
     change = home / "changes" / sys.argv[2] / "world.json" if len(sys.argv) == 3 else None
     if change and not change.exists():
         sys.exit(f"{change} is missing. Open the pull request in the city first, or run compare.py.")
-    lines = json.loads(subprocess.run(["node", HERE / "lines.mjs", world, *sorted(home.glob("changes/[!.]*/world.json"), key=lambda p: -p.stat().st_mtime)] if not change else ["node", HERE / "lines.mjs", change], check=True, capture_output=True, text=True).stdout)
+    lines = spoken_in(change) if change else spoken_in(world, *sorted(home.glob("changes/[!.]*/world.json"), key=lambda p: -p.stat().st_mtime))
+    if change:
+        lines = only_there(lines, spoken_in(world))
     sounds = json.loads(world.read_text()).get("sounds", {})
-    lines = [line for line in lines if not change or line["turn"] < 2]
     said = {line["key"]: aloud(line["text"], sounds) for line in lines}
     out = home / "voices"
     out.mkdir(exist_ok=True)

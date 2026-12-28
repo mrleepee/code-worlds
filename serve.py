@@ -6,7 +6,7 @@ Questions go to the Claude Code that is installed here, signed in with the accou
 this program sees that sign-in. Claude Code runs in the city's repository and is only given the tools that read files.
 The page works without Claude Code too. Then the companion says what is missing.
 Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
-If the city has recorded voices, speak.py then records what the pull request changes for its people.
+If the city has recorded voices, speak.py then records what its people say in the pull request and not otherwise.
 """
 import argparse
 import fnmatch
