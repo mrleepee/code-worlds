@@ -456,6 +456,23 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
     tell_claude(change, files, new.repo, within, new.home, base, head)
 
 
+def numbered(diff: bytes, gone: bool = False) -> bytes:
+    """A diff with each line's number in the new file in front, or in the old one if the file is gone: Claude names lines by what it reads."""
+    out, at, left = [], 0, [0, 0]
+    for line in diff.split(b"\n"):
+        found = re.match(rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line) if left == [0, 0] else None
+        if found:
+            at, left = int(found[1 if gone else 3]), [int(found[2] or 1), int(found[4] or 1)]
+        elif left != [0, 0] and line[:1] in (b" ", b"+", b"-"):
+            counts = line[:1] != (b"+" if gone else b"-")
+            out.append((b"%6d " % at if counts else b" " * 7) + line)
+            at += counts
+            left = [left[0] - (line[:1] != b"+"), left[1] - (line[:1] != b"-")]
+            continue
+        out.append(line)
+    return b"\n".join(out)
+
+
 def tell_claude(change: dict, files: list, copy: Path, within: Path, repo: Path, base: str, head: str) -> None:
     """Put the change itself in the copy of the code, where Claude can read it.
 
@@ -471,7 +488,7 @@ def tell_claude(change: dict, files: list, copy: Path, within: Path, repo: Path,
         if path.startswith(inside) and safe(name):
             target = folder / (GONE if kind == "D" else CHANGED) / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(run(top, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", base, head, "--", f":(literal,top){path}"))
+            target.write_bytes(numbered(run(top, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", base, head, "--", f":(literal,top){path}"), kind == "D"))
     said = f"# {change['title']}\n\nBy {change.get('author', 'someone')}. State: {change['state']}.\n\n## What its author wrote\n\n{change.get('body') or 'Nothing.'}\n\n## Files\n\n"
     (folder / "about.md").write_text(said + "".join(f"- {f['path']}: {f['status']}, {f['plus']} lines in, {f['minus']} out\n" for f in files), encoding="utf-8")
 
@@ -510,7 +527,7 @@ def main() -> None:
     print(f"  not in this city: {len(found['elsewhere'])} files")
     for problem in found["stale"]:
         print(f"  no longer true: {problem}")
-    print(f"Open http://localhost:8767/?city={folder.name}&change={change['id']}")
+    print(f"Open http://localhost:8767/?city={folder.name}&change={change['id']} (with the port you gave serve.py, if you chose one)")
 
 
 if __name__ == "__main__":
