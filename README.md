@@ -132,7 +132,7 @@ A run can still reach whatever its code reaches, such as a web service or a data
 | `inputs` | Each has an `id`, a question to `ask`, and `choices` with an `id`, a `label` and any of `files`, `put`, `without` (names to leave out) and `args`. `"earlier": true` runs the program once before, and `since` holds the `files`, `put` and `without` that changed after that |
 | `open` | The function to show first: `"file.py::Class.method"` |
 | `put` | Text for the places marked `{{name}}` in the made-up files. A choice can have its own |
-| `words` | Plain words to show with a condition or a result, if you like: `"file.py::Class.method#code": "what it means"`, with the code written as in the file |
+| `words` | Plain words to show with a condition or a result, if you like: `"file.py::Class.method#code": "what it means"`, with the code written as in the file. Add `@2` for the second place with the same code |
 
 The recorder stops if `words` name something that is not in the code.
 A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.

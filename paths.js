@@ -203,7 +203,7 @@ export class Paths {
   build(name, ...spot) { (this.stands[name] ??= []).push(spot); }
   tag(className, spot, rank, key, text = '', small = '') {
     const { el } = this, tag = el('span', { className: `mark ${className}` }, ...(key ? [el('b', { textContent: key })] : []), ...(text ? [el('code', { textContent: text })] : []), ...(small ? [el('small', { textContent: small })] : [])); tag.hidden = true; this.$('names').append(tag);
-    this.tags.push({ tag, at: this.at(spot), rank, w: 0, h: 0, down: className.startsWith('fork') ? 10 : 0, side: spot.side ?? 0, id: spot.id });     // clear of the roads that leave it
+    this.tags.push({ tag, at: this.at(spot), rank, w: 0, h: 0, down: className.startsWith('fork') ? 10 : 0, side: spot.side ?? 0, id: spot.id, fork: className.startsWith('fork') });     // clear of the roads that leave it
   }
 
   drawPanel() {
@@ -233,7 +233,7 @@ export class Paths {
   told() {
     const { el, way, logic } = this; if (!way) return ['With this input the program never gets to this function.'];
     const asked = way.seen.filter((s) => s.way && s.way.sign !== 'TRY').length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
-    if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push(`It turns off at `, el('code', { textContent: short(item.text || 'try', 60) }), '. '); } else if (this.before) out.push('The same path as before. ');
+    if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push('It turns off at ', ...(item.say ? [el('b', { textContent: `“${item.say}”` })] : [el('code', { textContent: short(item.text || 'try', 60) })]), '. '); } else if (this.before) out.push('The same path as before. ');
     out.push(`${asked} ${asked === 1 ? 'gate' : 'gates'}, then `);
     if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else if (way.end.how === 'lost') out.push('the program goes on in a way this map can’t show.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
     return out;
@@ -290,16 +290,16 @@ export class Paths {
     const { way, node } = route[gates[gate - 1]], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';
     const code = { if: `if ${yes ? way.text : item.text}`, loop: `${item.ways[0].sign === 'FOR EACH' ? 'for' : 'while'} ${item.text}`, match: `match ${item.text}`, try: `except ${way.text}` }[item.kind];
     const text = { if: way.sign === 'THEN' ? 'Yes, so THEN.' : yes ? 'Not the ones before, but this one: ELSE IF.' : 'No, so ELSE.', loop: way.round ? 'Yes, so round it goes.' : 'No more, so it goes on.', match: `It goes to ${way.sign}.`, try: 'That error came up, and this deals with it.' }[item.kind];
-    return { title: `Gate ${gate} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a };
+    return { title: `Gate ${gate} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a, say: (yes ? way.say : null) ?? item.say };
   }
   drawBar() {
     const { el, trip } = this, had = this.bar.contains(document.activeElement) && document.activeElement.dataset.do, { module } = this.runs.maps[this.fn];
     if (!trip) { this.bar.replaceChildren(el('p', { textContent: 'With this input the program never gets to this function, so there is no path to follow.' })); return; }
     const at = trip.mark && trip.atMark ? (trip.mark === trip.last ? this.way.end.node : this.route[this.gates[trip.mark - 1]].node) : null; for (const t of this.tags) if (t.id !== undefined) t.tag.classList.toggle('at', t.id === at);
-    const now = this.here(), going = trip.moving || trip.playing, first = !trip.mark && trip.atMark, last = trip.mark === trip.last && trip.atMark;
+    this.atNode = at; const now = this.here(), going = trip.moving || trip.playing, first = !trip.mark && trip.atMark, last = trip.mark === trip.last && trip.atMark;
     const button = (id, textContent, onclick, more = {}) => { const b = el('button', { textContent, onclick, ...more }); b.dataset.do = id; return b; };
     this.bar.replaceChildren(
-      el('div', { className: 'now', role: 'status' }, el('b', { textContent: now.title }), ...(now.code ? [el('code', { textContent: now.code })] : []), el('span', { textContent: now.text })),
+      el('div', { className: 'now', role: 'status' }, el('b', { textContent: now.title }), ...(now.code ? [el('code', { textContent: now.code })] : []), ...(now.say ? [el('span', { textContent: `“${now.say}”` })] : []), el('span', { textContent: now.text })),
       button('code', '', () => this.showCode({ module, a: Math.max(1, now.line - 4), b: now.line + 8 }), { className: 'file', title: 'Show the code' }),
       el('div', { className: 'row' }, button('start', 'Start again', () => this.go('start'), { disabled: first }), button('back', 'Last gate', () => this.go('back'), { disabled: first, title: 'Key: ,' }),
         button('play', going ? 'Stop' : 'Play', () => this.go(going ? 'stop' : 'play'), { className: 'go', title: 'Key: P' }), button('next', trip.behind >= trip.last - 1 ? 'To the end' : 'Next gate', () => this.go('next'), { disabled: last, title: 'Key: .' }),
@@ -353,15 +353,22 @@ export class Paths {
     }
     this.camera.updateMatrixWorld(); this.label(k > 0.5 ? 1e9 : 46);
   }
+  /** A gate's sign in full, or only its first word where there is little room. */
+  size(t, brief) {
+    if (t.brief !== brief) { t.brief = brief; t.tag.classList.toggle('brief', brief); }
+    const known = (t.sizes ??= {})[brief]; if (!known) { t.tag.hidden = false; t.sizes[brief] = [t.tag.offsetWidth, t.tag.offsetHeight]; } [t.w, t.h] = t.sizes[brief];
+  }
   /** Labels over the map. Where there is no room for all of them, what matters most stays, and the rest comes back as you zoom in. */
   label(reach) {
     const taken = [], { you } = this;
     this.edge = innerWidth > 820 ? this.panel.offsetLeft + this.panel.offsetWidth : 0;
     if (this.sorted !== this.tags) { this.sorted = this.tags; this.order = [...this.tags].sort((a, b) => b.rank - a.rank); }
-    for (const t of this.order) {
+    const order = [...this.order.filter((t) => t.id !== undefined && t.id === this.atNode), ...this.order.filter((t) => t.id === undefined || t.id !== this.atNode)];      // where you are comes first
+    for (const t of order) {
       this.spot.set(t.at.x, 0.4, t.at.z).project(this.camera); let x = ((this.spot.x + 1) / 2) * innerWidth; const y = ((1 - this.spot.y) / 2) * innerHeight + t.down;
       let show = this.spot.z < 1 && x > -60 && x < innerWidth + 60 && y > 0 && y < innerHeight && Math.hypot(t.at.x - you.position.x, t.at.z - you.position.z) < reach;
-      if (show) { if (!t.w) { t.tag.hidden = false; t.w = t.tag.offsetWidth; t.h = t.tag.offsetHeight; } x += t.side * Math.max(0, t.w / 2 - 24); if (t.side) x = Math.max(Math.min(x, innerWidth - t.w / 2 - 4), this.edge + t.w / 2 + 4); show = !taken.some((b) => Math.abs(b.x - x) < (b.w + t.w) / 2 + 3 && Math.abs(b.y - y) < (b.h + t.h) / 2 + 1); }
+      const fits = () => !taken.some((b) => Math.abs(b.x - x) < (b.w + t.w) / 2 + 3 && Math.abs(b.y - y) < (b.h + t.h) / 2 + 1);
+      if (show) { this.size(t, false); x += t.side * Math.max(0, t.w / 2 - 24); if (t.side) x = Math.max(Math.min(x, innerWidth - t.w / 2 - 4), this.edge + t.w / 2 + 4); show = fits(); if (!show && t.fork) { this.size(t, true); show = fits(); } }
       if (show) { taken.push({ x, y, w: t.w, h: t.h }); t.tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; }
       if (t.tag.hidden === show) t.tag.hidden = !show;
     }
