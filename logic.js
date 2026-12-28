@@ -31,7 +31,7 @@ function build(steps) {
     if (!ways) { out.push({ ...s }); if (s.t !== 'do') break; continue; }
     const rest = steps.slice(i + 1), broken = s.t === 'loop' && breaks(s.body), open = ways.filter((w) => !w.round && !never(w.body)), along = !broken && open.length === 1;
     if (along) open[0].body = [...open[0].body, ...rest];
-    const item = { t: 'fork', kind: s.t, key: s.key, a: s.a ?? ways[0].a, text: s.text ?? ways[0].text ?? '', say: s.say ?? ways[0].say, calls: s.calls ?? ways[0].calls, ways: ways.map((w) => ({ ...w, body: build(w.body) })) };
+    const item = { t: 'fork', kind: s.t, key: s.key, a: s.a ?? ways[0].a, b: s.b, text: s.text ?? ways[0].text ?? '', say: s.say ?? ways[0].say, calls: s.calls ?? ways[0].calls, ways: ways.map((w) => ({ ...w, body: build(w.body) })) };
     if (s.t === 'try') item.text = '';
     item.joins = broken || item.ways.some((w) => !ends(w.body)); item.broken = broken;
     out.push(item);
@@ -110,16 +110,24 @@ export class Logic {
 
   /** Follow a recorded call: every road in the order it was taken, and what was passed. */
   walk(call) {
-    const seen = [], lines = new Set(), events = call.went.map(([n, way]) => [`${this.module}|${n}`, way]), handlers = [], keys = new Set(); let end = null;
+    const OUT = 'an error leaves for a finally, or the end of a with';
+    const seen = [], lines = new Set(), events = call.went.map(([n, way, line]) => [n < 0 ? OUT : `${this.module}|${n}`, way, line]), handlers = []; let end = null;
     const STOP = {}, jump = (key) => ({ jump: key });
-    const list = (block) => { for (const i of block) if (i.t === 'fork') { if (i.key) keys.add(i.key); for (const w of i.ways) { if (w.key) keys.add(w.key); list(w.body); } } }; list(this.block);
     const go = (road, item, way = null) => { seen.push({ road, node: item?.id ?? null, way }); };
     const stop = (how, item) => { end = { how, node: item?.id ?? null }; throw STOP; };
-    const failed = (a, b, item) => { if (call.error && !events.length && a <= call.error && call.error <= b) stop('error', item); };
+    /** An error comes next. Go to the road that catches it, or stop here. */
+    const raised = (item) => {
+      const line = events.length ? events[0][2] : call.error, at = events.findIndex(([key]) => handlers.includes(key));
+      if (events[0]?.[0] === OUT && events[at]?.[2] === line) events.splice(0, at);     // what a finally asked on the way there is not on the map
+      if (handlers.includes(events[0]?.[0])) throw jump(events[0][0]);
+      stop(line === call.error ? 'error' : 'lost', item);
+    };
+    const error = () => (events.length ? events[0][0] === OUT || handlers.includes(events[0][0]) : Boolean(call.error)), from = (a, b) => { const line = events.length ? events[0][2] : call.error; return a <= line && line <= b; };
+    const failed = (a, b, item) => { if (error() && from(a, b)) raised(item); };
     const ask = (key, item) => {
-      if (!events.length) stop(call.error ? 'error' : call.cut ? 'cut' : 'lost', item);
-      const [next, way] = events[0];
-      if (next !== key) { if (handlers.includes(next)) throw jump(next); stop('lost', item); }
+      if (error()) raised(item);
+      if (!events.length) stop(call.cut ? 'cut' : 'lost', item);
+      const [next, way] = events[0]; if (next !== key) stop('lost', item);
       events.shift(); return way;
     };
     const take = (item, way, run) => { go(way.road, item, way); const how = run(way.body); if (how === 'next' && way.out !== undefined) go(way.out, null); return how; };
@@ -129,9 +137,10 @@ export class Logic {
         if (item.t === 'do') { go(item.road, item); for (const l of item.lines) { for (let n = l.a; n <= l.b; n++) lines.add(n); failed(l.a, l.b, item); } continue; }
         if (item.t === 'end') {
           go(item.road, item); for (let n = item.a; n <= item.b; n++) lines.add(n);
+          failed(item.a, item.b, item); if (item.how === 'raise' && error()) raised(item);
           if (item.how === 'continue') return 'back';
           if (item.how === 'break') return 'break';
-          stop(call.error ? 'error' : item.how, item);
+          stop(item.how, item);
         }
         const how = fork(item); if (how !== 'next') return how;
       }
@@ -142,7 +151,7 @@ export class Logic {
       if (item.kind === 'if') {
         for (const w of item.ways) { if (w.key) { lines.add(w.a); if (!ask(w.key, item)) continue; } return take(item, w, run); }
       }
-      if (item.kind === 'match') { const way = events[0]?.[0] === item.key ? events.shift()[1] : null; return take(item, item.ways.find((w) => w.way === way) ?? item.ways.at(-1), run); }
+      if (item.kind === 'match') { failed(item.a, item.b, item); const way = events[0]?.[0] === item.key ? events.shift()[1] : null; return take(item, item.ways.find((w) => w.way === way) ?? item.ways.at(-1), run); }
       if (item.kind === 'try') {
         const own = item.ways.filter((w) => w.handles).map((w) => w.key), depth = handlers.length; handlers.push(...own);
         const caught = (key) => { handlers.length = depth; events.shift(); const w = item.ways.find((q) => q.key === key); lines.add(w.a); return take(item, w, run); };

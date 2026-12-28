@@ -219,7 +219,7 @@ export class Paths {
     const asked = way.seen.filter((s) => s.way && s.way.sign !== 'TRY').length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
     if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push(`It turns off at `, el('code', { textContent: short(item.text || 'try', 60) }), '. '); } else if (this.before) out.push('The same path as before. ');
     out.push(`${asked} ${asked === 1 ? 'decision' : 'decisions'}, then `);
-    if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
+    if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else if (way.end.how === 'lost') out.push('the program goes on in a way this map can’t show.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
     return out;
   }
 

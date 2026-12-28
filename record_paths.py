@@ -13,6 +13,7 @@ The result goes to data/<project>/paths.json, for paths.js to show.
 
 Not noted: which half of an "and" or "or" settled it, filters inside comprehensions, a "a if b else c" in the middle of a longer line,
 and choices made by looking something up in a table. Generators and other processes the program starts are not followed.
+A return, break or continue inside a try skips past its finally on the map, and so does an error on its way out.
 """
 import argparse
 import ast
@@ -126,10 +127,12 @@ class Module:
             caught = [{"key": h.key, "a": h.lineno, "text": self.text(h.type) if h.type else "any error", "body": self.steps(h.body)} for h in node.handlers]
             return [{"t": "try", "a": node.lineno, "body": self.steps([*node.body, *node.orelse]), "caught": caught}, *self.steps(node.finalbody)]
         if isinstance(node, ast.Match):
-            return [{"t": "match", "key": node.key, "a": node.lineno, "text": self.text(node.subject),
+            return [{"t": "match", "key": node.key, "a": node.lineno, "b": node.end_lineno, "text": self.text(node.subject),
                      "ways": [{"way": (way := self.text(c.pattern) + (f" if {self.text(c.guard)}" if c.guard else "")), "text": way, "body": self.steps(c.body)} for c in node.cases]}]
         if isinstance(node, (ast.With, ast.AsyncWith)):
-            return [self.do(node, "with " + ", ".join(self.text(i) for i in node.items)) | {}, *self.steps(node.body)]
+            opens = self.do(node, "with " + ", ".join(self.text(i) for i in node.items))
+            opens["lines"][0]["b"] = node.items[-1].context_expr.end_lineno
+            return [opens, *self.steps(node.body)]
         if isinstance(node, ast.Return):
             def leaves(value):
                 return [{"t": "end", "how": "return", "a": node.lineno, "b": node.end_lineno, "text": self.text(value) if value else ""}]
@@ -180,8 +183,31 @@ class Mark(ast.NodeTransformer):
 
     def visit_ExceptHandler(self, node):
         self.generic_visit(node)
-        node.body.insert(0, said("_gate_", node.body[0], node.key, True))
+        node.body.insert(0, said("_caught_", node.body[0], node.key))
         return node
+
+    def fall(self, body):
+        """Say so when an error leaves these lines for a finally or the end of a with. It goes on as it would have."""
+        at = body[0]
+        return ast.copy_location(ast.Try(body, [ast.copy_location(ast.ExceptHandler(None, None, [said("_fell_", at), ast.copy_location(ast.Raise(), at)]), at)], [], []), at)
+
+    def visit_Try(self, node):
+        self.generic_visit(node)
+        if not node.finalbody:
+            return node
+        after, node.finalbody = node.finalbody, []
+        whole = self.fall([node] if node.handlers else node.body)
+        whole.finalbody = after
+        return ast.copy_location(whole, node)
+
+    visit_TryStar = visit_Try
+
+    def visit_With(self, node):
+        self.generic_visit(node)
+        node.body = [self.fall(node.body)]
+        return node
+
+    visit_AsyncWith = visit_With
 
     def visit_Match(self, node):
         ways = [self.module.text(c.pattern) + (f" if {self.module.text(c.guard)}" if c.guard else "") for c in node.cases]
@@ -228,11 +254,11 @@ class Watch:
             self.here.stack = []
         return self.here.stack
 
-    def note(self, key, way):
+    def note(self, key, way, *line):
         if self.stack:
             went = self.stack[-1]["went"]
             if len(went) < LONGEST_WAY:
-                went.append([int(key.rpartition("|")[2]), way])
+                went.append([int(key.rpartition("|")[2]), way, *line])
             else:
                 self.stack[-1]["cut"] = True
 
@@ -240,6 +266,18 @@ class Watch:
         went = bool(value)
         self.note(key, int(went))
         return went
+
+    def caught(self, key):
+        self.note(key, 1, self.raised())
+
+    def fell(self):
+        self.note("-1", 1, self.raised())
+
+    @staticmethod
+    def raised() -> int:
+        """The line of the running function that the error came through."""
+        trace = sys.exc_info()[1].__traceback__
+        return trace.tb_lineno if trace else 0
 
     def enter(self, module, name, pauses):
         frame = sys._getframe(2)
@@ -279,6 +317,7 @@ class Watch:
 
     def run(self, module: str, args: list) -> None:
         builtins._gate_, builtins._case_, builtins._enter_, builtins._leave_ = self.gate, self.note, self.enter, self.leave
+        builtins._caught_, builtins._fell_ = self.caught, self.fell
         atexit.register(self.save)
         sys.meta_path.insert(0, self)
         sys.argv = [module, *args]
@@ -395,7 +434,7 @@ def record(conf: dict, root: Path) -> dict:
         for name, calls in run["calls"].items():
             about = maps[name]
             for one in calls:
-                one["went"] = [w for w in one["went"] if w[0] in about["keys"]]
+                one["went"] = [w for w in one["went"] if w[0] in about["keys"] or w[0] == -1]
                 if one not in about["calls"]:
                     about["calls"].append(one)
                 went.setdefault(name, []).append(about["calls"].index(one))

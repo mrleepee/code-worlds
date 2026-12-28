@@ -28,11 +28,22 @@ test('a loop goes round, on, and out', () => {
   assert.deepEqual(go(steps, [[0, 1], [1, 1], [0, 1], [1, 0], [2, 1]]).said, ['FOR EACH', 'THEN', 'continue', 'FOR EACH', 'ELSE', 'THEN', 'break', 'after', 'finish']);
   assert.deepEqual(go(steps, [[0, 0]]).said, ['WHEN DONE', 'none was big', 'after', 'finish']);
 });
-test('an error jumps to the road that handles it, or ends the call', () => {
-  const steps = [{ t: 'try', a: 1, body: [does(2, 'risky()'), choice(0, 'x', [does(3, 'more()')])], caught: [{ key: 'm.py|1', a: 4, text: 'KeyError', body: [does(5, 'mend()')] }] }, does(6, 'after')];
-  assert.deepEqual(go(steps, [[0, 0]]).said, ['TRY', 'risky()', 'ELSE', 'after', 'finish']);
-  assert.deepEqual(go(steps, [[0, 1], [1, 1]]).said.slice(-3), ['IF KeyError HAPPENS', 'mend()', 'after', 'finish'].slice(-3));
-  assert.equal(go([does(2, 'a'), does(3, 'b')], [], { error: 3 }).walk.end.how, 'error');
+const tried = (body, handler, after) => [{ t: 'try', a: 1, body, caught: [{ key: 'm.py|9', a: 5, text: 'KeyError', body: handler }] }, ...after];
+test('an error in a call jumps to the road that catches it, also when only the other road goes on', () => {
+  const steps = tried([does(2, 'risky()'), does(3, 'more()')], [back(6, '-1')], [back(7, 'y')]);
+  assert.deepEqual(go(steps, []).said, ['TRY', 'risky()', 'more()', 'return']);
+  const { said, walk, logic } = go(steps, [[9, 1, 2]]);
+  assert.deepEqual(said, ['TRY', 'risky()', 'IF KeyError HAPPENS', 'return']); assert.equal(logic.nodes[walk.end.node].item.text, '-1');
+});
+test('a raise is caught, and the loop goes on', () => {
+  const steps = [{ t: 'loop', kind: 'for', key: 'm.py|0', a: 1, text: 'x in xs', body: tried([choice(1, 'bad', [back(3, 'raise KeyError', 'raise')], [], 2)], [does(6, 'mend()')], []), other: [] }];
+  assert.deepEqual(go(steps, [[0, 1], [1, 1], [9, 1, 3], [0, 1], [1, 0], [0, 0]]).said, ['FOR EACH', 'TRY', 'THEN', 'raise', 'IF KeyError HAPPENS', 'mend()', 'FOR EACH', 'TRY', 'ELSE', 'WHEN DONE', 'finish']);
+});
+test('an error nobody here catches stops where it is raised', () => {
+  const steps = [does(2, 'a'), choice(0, 'x', [does(4, 'b')], [], 3), does(5, 'c')];
+  const { walk, logic } = go(steps, [[0, 0]], { error: 5 }); assert.deepEqual([walk.end.how, logic.nodes[walk.end.node].item.lines[0].a], ['error', 5]);
+  assert.equal(go(steps, [[-1, 1, 2], [0, 1]], { error: 2 }).walk.end.how, 'error');      // a finally asked something on the way out
+  assert.equal(go(steps, [[-1, 1, 2], [0, 1]]).walk.end.how, 'lost');                      // a with dealt with it, and the map has no road for that
 });
 test('match goes to its case, or past them all', () => {
   const steps = [{ t: 'match', key: 'm.py|0', a: 1, text: 'x', ways: [{ way: '1', text: '1', body: [does(2, 'one')] }] }];

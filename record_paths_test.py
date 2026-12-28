@@ -62,7 +62,7 @@ class Recording(unittest.TestCase):
 
     def test_the_steps(self):
         found = self.record(inputs=CONF["inputs"][:1])["maps"]["main.py::main"]
-        self.assertIn({"went": [[1, 0], [2, 1], [3, "_"], [4, 1]], "error": 19}, found["calls"])  # nothing in the file: int() fails, and the error is passed on
+        self.assertIn({"went": [[1, 0], [2, 1], [3, "_"], [4, 1, 19]], "error": 19}, found["calls"])  # nothing in the file: int() fails, and the error is passed on
         steps = found["steps"]
         self.assertEqual([s["t"] for s in steps], ["do", "if", "if", "match", "try"])
         self.assertEqual(steps[1]["ways"][0]["say"], "there is any text")
@@ -70,6 +70,13 @@ class Recording(unittest.TestCase):
         self.assertEqual(steps[1]["ways"][1], {"body": []})
         self.assertEqual([w["text"] for w in steps[3]["ways"]], ['"secret"', "_"])
         self.assertEqual((steps[4]["caught"][0]["text"], steps[4]["caught"][0]["body"][0]["how"]), ("ValueError", "raise"))
+
+    def test_errors_say_which_line_they_came_through(self):
+        source = "def f():\n    try:\n        try:\n            int('1')\n            int('x')\n        finally:\n            y = 1\n    except ValueError:\n        return y\n\n\nf()\n"
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "main.py").write_text(source)
+            found = record_paths.record({**CONF, "words": {}, "inputs": [{"id": "a", "ask": "?", "choices": [{"id": "x", "label": "X"}]}]}, Path(d))
+        self.assertEqual(found["maps"]["main.py::f"]["calls"], [{"went": [[-1, 1, 5], [0, 1, 5]]}])
 
     def test_loops_and_else_if(self):
         source = "def f(xs):\n    for x in xs:\n        if x == 1:\n            continue\n        elif x == 2:\n            break\n        else:\n            y = 1 if x else 2\n    while xs:\n        xs.pop()\n    return xs if y else None\n"

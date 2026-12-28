@@ -133,6 +133,7 @@ A run can still reach whatever its code reaches, such as a web service or a data
 | `words` | Plain words to show with a condition or a result, if you like: `"file.py::Class.method#code": "what it means"`, with the code written as in the file |
 
 The recorder stops if `words` name something that is not in the code.
+A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.
 The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
 
 ## Rust
