@@ -290,7 +290,7 @@ export class Paths {
     const { way, node } = route[gates[gate - 1]], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';
     const code = { if: `if ${yes ? way.text : item.text}`, loop: `${item.ways[0].sign === 'FOR EACH' ? 'for' : 'while'} ${item.text}`, match: `match ${item.text}`, try: `except ${way.text}` }[item.kind];
     const text = { if: way.sign === 'THEN' ? 'Yes, so THEN.' : yes ? 'Not the ones before, but this one: ELSE IF.' : 'No, so ELSE.', loop: way.round ? 'Yes, so round it goes.' : 'No more, so it goes on.', match: `It goes to ${way.sign}.`, try: 'That error came up, and this deals with it.' }[item.kind];
-    return { title: `Gate ${gate} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a, say: (yes ? way.say : null) ?? item.say };
+    return { title: `Gate ${gate} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a, say: yes || item.kind === 'try' ? way.say : item.say };
   }
   drawBar() {
     const { el, trip } = this, had = this.bar.contains(document.activeElement) && document.activeElement.dataset.do, { module } = this.runs.maps[this.fn];

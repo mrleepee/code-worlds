@@ -477,7 +477,9 @@ def describe(maps: dict, words: dict) -> None:
         if name not in maps:
             sys.exit(f"paths.json describes {name}, which no run went into.")
         found = [step for step in lines_of(maps[name]["steps"]) if text == step["text"]] or [step for step in lines_of(maps[name]["steps"]) if text in step["text"]]
-        if nth and 0 < int(nth) <= len(found):
+        if nth:
+            if not 0 < int(nth) <= len(found):
+                sys.exit(f"paths.json describes number {nth} of \"{text}\" in {name}, which is there {len(found)} times.")
             found = [found[int(nth) - 1]]
         if len(found) != 1:
             sys.exit(f"paths.json describes \"{text}\" in {name}, which is there {len(found)} times.")
