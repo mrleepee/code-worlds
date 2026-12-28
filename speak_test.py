@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from speak import add, aloud, keep, kept, mouth, only_there, packed
+from speak import RATE, add, aloud, ending, keep, kept, mouth, only_there, packed
 
 
 class Aloud(unittest.TestCase):
@@ -34,6 +34,19 @@ class Mouth(unittest.TestCase):
         track = mouth("mˈɑː p", [2, 3, 1, 4, 2, 1, 2, 1])
         self.assertEqual(track, "--mmmaaaaaaa-mm-")
         self.assertEqual(packed(track), "-2m3a7-m2-")
+
+
+class Ending(unittest.TestCase):
+    def test_nothing_is_left_after_the_last_sound(self):
+        class Sound(list):  # as much of an array as is needed
+            def __getitem__(self, at):
+                return Sound(list.__getitem__(self, at)) if isinstance(at, slice) else list.__getitem__(self, at)
+
+        sound, track = ending(Sound([1.0] * (8 * RATE // 40)), "-aam----")
+        self.assertEqual(track, "-aam")
+        self.assertEqual(len(sound), 4 * RATE // 40)
+        self.assertEqual((sound[0], sound[-1]), (1.0, 0.0))
+        self.assertEqual(ending(Sound(), "---"), ([], ""))
 
 
 class Kept(unittest.TestCase):

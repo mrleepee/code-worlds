@@ -22,7 +22,7 @@ import time
 import warnings
 from pathlib import Path
 
-HERE, RATE = Path(__file__).parent, 24000
+HERE, RATE, PAUSE = Path(__file__).parent, 24000, 12  # samples a second, and fortieths of a second between the parts of a long line
 
 # ---- from written to spoken ----
 CAPITALS = set("ai api apis aws cli cpu css csv db dfp dns doi dois ec2 fs gpu html http https id ids io ip issn jwks jwt kb llm ml orm os pdf pmc pmid qa sdk sql ssl tcp tls tsv ui uri uris url urls usd utc uuid xcc xdbc xml".split())
@@ -109,6 +109,17 @@ def mouth(phonemes, frames):
 
 def packed(track):
     return re.sub(r"(.)\1*", lambda m: m[1] + (str(len(m[0])) if len(m[0]) > 1 else ""), track)
+
+
+def ending(sound, track: str):
+    """One part of a line without what comes after its last sound, faded out over a hundredth of a second. Kokoro starts to murmur in the
+    long silence that reader() gives it, and the first of that would be heard as a small extra word."""
+    track = track.rstrip("-")
+    sound = sound[:len(track) * RATE // 40].copy()
+    fade = min(RATE // 100, len(sound))
+    for i in range(fade):
+        sound[-1 - i] *= i / fade
+    return sound, track
 
 
 def reader(device):
@@ -224,9 +235,13 @@ def main():
             parts, track = [], ""
             for r in readers[line["voice"][0]](said[line["key"]], voice=line["voice"]):
                 known = [p for p in r.phonemes if p in model.vocab]
-                parts.append(r.audio.cpu().numpy())
-                track += mouth(known, r.pred_dur.tolist())
-            if not parts:
+                sound, shapes = ending(r.audio.cpu().numpy(), mouth(known, r.pred_dur.tolist()))
+                if parts:  # the pause between two parts
+                    parts.append(np.zeros(PAUSE * RATE // 40, dtype=sound.dtype))
+                    track += "-" * PAUSE
+                parts.append(sound)
+                track += shapes
+            if not track:
                 print("nothing to say:", line["text"][:80], flush=True)
                 continue
             sound = np.concatenate(parts)
