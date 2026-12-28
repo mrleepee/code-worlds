@@ -195,6 +195,10 @@ class City:
             for name in ground:
                 packages[name.split("/")[0]].append(name)
             given = [{"id": p, "name": named.get(p) or p.replace("_", " ").capitalize(), "districts": names} for p, names in packages.items()]
+        else:  # code in a new place can come before anyone has said which borough it is in, as in a pull request
+            for name in sorted(set(ground) - {d for b in given for d in b.get("districts", [])}):
+                self.problems.append(f"district {name} is in no borough")
+                given = [*given, {"id": f"district {name}", "name": named[name], "districts": [name]}]
         out, owner = [], {}
         for i, borough in enumerate(given):
             who = f"borough {borough['id']}"
@@ -215,9 +219,6 @@ class City:
             main = ", ".join(lib for lib, n in uses.most_common(2) if n * 3 >= len(held))
             out.append({"id": borough["id"], "name": borough["name"], "of": borough.get("of", f"mostly {main}" if main else ""), "about": borough.get("about", ""), **style,
                         "districts": mine, "landmarks": [m for m in borough.get("landmarks", []) if m in marks], "uses": uses.most_common(6), "areas": [], "signs": []})
-        for name in sorted(set(ground) - set(owner)):
-            self.problems.append(f"district {name} is in no borough")
-
         for borough in out:
             for side in ("west", "east"):
                 row = [d for d in self.districts if d["side"] == side]

@@ -141,6 +141,29 @@ class Comparing(Shop):
         (self.folder / "jobs.json").write_text(json.dumps({"old.py": ["Stamping", "old.py::stamp"], "never.py": ["Nothing", "never.py::x"]}))
         self.assertEqual(self.compared(AFTER)["stale"], ["jobs.json: no module old.py", "old.py::stamp: no such file"])
 
+    def test_new_code_in_no_borough(self):
+        city = json.loads((self.folder / "city.json").read_text())
+        (self.folder / "city.json").write_text(json.dumps({**city, "boroughs": [{"id": "all", "name": "All", "districts": ["(root)"]}]}))
+        self.assertEqual(self.compared({**BEFORE, "shop/van/drive.py": "def go():\n    return 1\n"})["stale"], ["district van is in no borough"])
+        world = json.loads((self.out / "world.json").read_text())
+        boroughs = {b["id"]: b for b in world["boroughs"]}
+        for district in world["districts"]:  # the page needs a borough, colours and a roof for every building
+            self.assertIn(district["id"], boroughs[district["borough"]]["districts"])
+            self.assertTrue(district["color"] and district["wall"] and district["shape"])
+        self.assertEqual(boroughs["district van"]["name"], "Van")
+
+    def test_lines_have_the_numbers_of_their_file(self):
+        self.compared(AFTER)
+        kept = self.out / ".code-worlds/after/.code-worlds"
+        for name, files, sign in (("changes/shop/pay.py", AFTER, "+"), ("changes/shop/label.py", AFTER, "+"), ("removed/shop/old.py", BEFORE, "-")):
+            lines, found = files[name.split("/", 1)[1]].split("\n"), 0
+            for line in (kept / name).read_text().split("\n"):
+                if line[:6].strip().isdigit():
+                    self.assertEqual(line[8:], lines[int(line[:6]) - 1])
+                    found += line[7] == sign
+            self.assertTrue(found, name)
+        self.assertIn("       -def refund(price):", (kept / "changes/shop/pay.py").read_text())
+
     def test_links_are_not_copied(self):
         (self.repo / "shop/link.py").symlink_to("/etc/passwd")
         self.git("add", "-A")
