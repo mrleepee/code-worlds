@@ -109,9 +109,11 @@ A Python program can be recorded once and played back in its city: what ran when
 
 ## Changing the input
 
-Press What if to see the logic of one function as roads on the meadow north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
-Pick another input, and the bright road shows the way the program then goes. Pale roads were taken by other inputs only, and dashed ones by none. Click a decision for its code, how many
-runs go each way, and an input that goes the other way. Any other function that ran can be picked too. The example has one:
+Press What if to see the logic of one function as paths through a field north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
+Pick another input, and the bright path shows the way the program then goes, with its gates open. Earth paths were taken by other inputs only, and overgrown ones by none.
+
+Play goes along the path and looks at each gate. Stop (P), Last gate (,) and Next gate (.) take you through it one decision at a time, from above or on foot. The bar says what each gate
+asked, what the answer was, and in which file and line. Click a gate for its code, how many runs go each way, and an input that goes the other way. Any other function that ran can be picked too. The example has one:
 
     python3 record_paths.py projects/code_worlds
 

@@ -424,6 +424,7 @@ addEventListener('keydown', (e) => {
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
   if (typing() || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return;
+  if (!e.repeat && $('code').hidden && paths?.key(e.code)) return;
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
@@ -493,6 +494,7 @@ function movePlayer(dt) {
     return;
   }
   if (ride.on) { steerRide(dt); return; }
+  if (paths?.on) { const { x, z } = you.position; if (paths.lead()) { you.stride(Math.hypot(you.position.x - x, you.position.z - z), dt); return; } }
   const p = you.position, x0 = p.x, z0 = p.z;
   walkPlayer(dt);
   if (!you.path?.length) { standClear(p, dt); nav.collide(p); }        // a planned route is already clear, and being pushed off it is what made you shake
@@ -866,7 +868,7 @@ function step(dt) {
     light.follow(0, -50);
   }
 }
-Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; } }).then((found) => { paths = found; });
+Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
 window.city = { get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
