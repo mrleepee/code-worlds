@@ -109,10 +109,11 @@ A Python program can be recorded once and played back in its city: what ran when
 
 ## Changing the input
 
-Decisions in the code can stand in the city as gates. Pick other inputs, and the line on the ground shows which doors the program then goes through,
-what changed, and where it went before. Press What if, or walk the path and press E at a gate to see its code and the input that turns it. The example has one:
+Press What if to see the logic of one function as roads on the meadow north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
+Pick another input, and the bright road shows the way the program then goes. Pale roads were taken by other inputs only, and dashed ones by none. Click a decision for its code, how many
+runs go each way, and an input that goes the other way. Any other function that ran can be picked too. The example has one:
 
-    uv run --no-project --with tree-sitter --with tree-sitter-rust python record_paths.py projects/code_worlds
+    python3 record_paths.py projects/code_worlds
 
 That runs the real program once for every combination of the inputs (at most 64), in a temporary copy of its code with made-up files, and writes `data/<project>/paths.json`.
 A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python programs can be recorded.
@@ -126,11 +127,13 @@ A run can still reach whatever its code reaches, such as a web service or a data
 | `copy` | Which files of the root to copy, as patterns. `["**/*.py"]` if left out |
 | `needs` | Libraries that must be there, so that a missing one isn't recorded as the program's own doing |
 | `files` | The made-up files: a name, and its text, a list of lines, or JSON |
-| `inputs` | Each has an `id`, a question to `ask`, and `choices` with an `id`, a `label` and any of `files`, `without` (names to leave out) and `args`. `"earlier": true` runs the program once before, and `since` holds the `files` and `without` that changed after that |
-| `words` | The gates to show: `"file.py::Class.method#condition"`, with a question to `ask`, what `yes` and `no` lead to, and `skipped` for when it isn't asked. The condition is written as in the code |
-| `calls` | A remark on a call from one file to another: `"a.py > b.py"` |
+| `inputs` | Each has an `id`, a question to `ask`, and `choices` with an `id`, a `label` and any of `files`, `put`, `without` (names to leave out) and `args`. `"earlier": true` runs the program once before, and `since` holds the `files`, `put` and `without` that changed after that |
+| `open` | The function to show first: `"file.py::Class.method"` |
+| `put` | Text for the places marked `{{name}}` in the made-up files. A choice can have its own |
+| `words` | Plain words to show with a condition or a result, if you like: `"file.py::Class.method#code": "what it means"`, with the code written as in the file |
 
-The recorder stops if `words` or `calls` name something that is not in the code or that no run reached. Decisions nobody described are only counted and listed.
+The recorder stops if `words` name something that is not in the code.
+A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.
 The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
 
 ## Rust
