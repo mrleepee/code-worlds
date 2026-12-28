@@ -11,6 +11,8 @@ export class Trip {
   get moving() { return this.goal !== null; }
   /** 0 is the start, then the gates, and after them the end. */
   get atMark() { return this.goal === null && Math.abs(this.s - this.marks[this.mark]) < NEAR; }
+  /** The last gate passed, whichever way it is going. On the way back from the end it is a gate or the start, never the end. */
+  get behind() { if (this.atMark) return this.mark; let n = this.last - 1; while (n > 0 && this.marks[n] > this.s + NEAR) n -= 1; return n; }
   get last() { return this.marks.length - 1; }
   play() { this.settle(); if (this.mark === this.last && this.atMark) { this.s = 0; this.mark = 0; } this.playing = true; this.wait = 0; this.aim(this.mark + 1); }
   stop() { this.playing = false; this.goal = null; this.settle(); }

@@ -259,14 +259,17 @@ export class Paths {
     return { x: line[0][0], z: line[0][1], turn: Math.PI };
   }
   show() { this.dot.visible = Boolean(this.trip) && this.wantAbove; if (this.trip) { const { x, z } = this.spotOn(); this.dot.position.set(x, 0.3, z); } }
-  put() { const { x, z, turn } = this.spotOn(); this.you.position.set(x, 0, z); this.you.heading = this.trip.goal !== null && this.trip.goal <= this.trip.mark ? turn + Math.PI : turn; }
-  /** Leads you along the path while you are on foot. Returns whether it did. Your own steps stop it. */
+  put() { const { x, z, turn } = this.spotOn(); this.left = { x, z }; this.you.position.set(x, 0, z); this.you.heading = this.trip.goal !== null && this.trip.goal <= this.trip.mark ? turn + Math.PI : turn; }
+  /** On foot, the walk stops for your own steps, a click on the ground, and being taken somewhere else. */
+  giveWay() {
+    const { trip, you } = this; if (this.wantAbove || !trip || !(trip.moving || trip.playing)) return;
+    if (this.steering() || you.path?.length || Math.hypot(you.position.x - this.left.x, you.position.z - this.left.z) > 1) { trip.stop(); this.drawBar(); }
+  }
+  /** Leads you along the path while you are on foot. Returns whether it did. */
   lead() {
     if (!this.on || this.wantAbove || !this.trip) return false;
-    const going = this.trip.moving || this.trip.playing;
-    if (this.steering()) { if (going) { this.trip.stop(); this.drawBar(); } return false; }
-    if (this.trip.moving) { this.still(); this.put(); }
-    return going;
+    this.giveWay(); if (this.trip.moving) { this.still(); this.put(); }
+    return this.trip.moving || this.trip.playing;
   }
   view(above) {
     if (above === this.wantAbove) return;
@@ -283,11 +286,11 @@ export class Paths {
       if (walk.end.how === 'lost' || walk.end.how === 'cut') return { title: 'As far as it goes', code: '', text: 'The program went on, but the map can’t show how.', line };
       return { title: 'The end', code: item.text ? short(item.how === 'return' ? `return ${item.text}` : item.text, 90) : '', text: item.say ? `${item.say[0].toUpperCase()}${item.say.slice(1)}.` : '', line };
     }
-    if (!trip.mark) return { title: 'The start', code: this.name(this.fn), text: `${n || 'No'} ${n === 1 ? 'gate' : 'gates'} on this path.`, line: about.a };
-    const { way, node } = route[gates[trip.mark - 1]], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';
+    const gate = trip.behind; if (!gate) return { title: 'The start', code: this.name(this.fn), text: `${n || 'No'} ${n === 1 ? 'gate' : 'gates'} on this path.`, line: about.a };
+    const { way, node } = route[gates[gate - 1]], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';
     const code = { if: `if ${yes ? way.text : item.text}`, loop: `${item.ways[0].sign === 'FOR EACH' ? 'for' : 'while'} ${item.text}`, match: `match ${item.text}`, try: `except ${way.text}` }[item.kind];
     const text = { if: way.sign === 'THEN' ? 'Yes, so THEN.' : yes ? 'Not the ones before, but this one: ELSE IF.' : 'No, so ELSE.', loop: way.round ? 'Yes, so round it goes.' : 'No more, so it goes on.', match: `It goes to ${way.sign}.`, try: 'That error came up, and this deals with it.' }[item.kind];
-    return { title: `Gate ${trip.mark} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a };
+    return { title: `Gate ${gate} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a };
   }
   drawBar() {
     const { el, trip } = this, had = this.bar.contains(document.activeElement) && document.activeElement.dataset.do, { module } = this.runs.maps[this.fn];
@@ -299,7 +302,7 @@ export class Paths {
       el('div', { className: 'now', role: 'status' }, el('b', { textContent: now.title }), ...(now.code ? [el('code', { textContent: now.code })] : []), el('span', { textContent: now.text })),
       button('code', '', () => this.showCode({ module, a: Math.max(1, now.line - 4), b: now.line + 8 }), { className: 'file', title: 'Show the code' }),
       el('div', { className: 'row' }, button('start', 'Start again', () => this.go('start'), { disabled: first }), button('back', 'Last gate', () => this.go('back'), { disabled: first, title: 'Key: ,' }),
-        button('play', going ? 'Stop' : 'Play', () => this.go(going ? 'stop' : 'play'), { className: 'go', title: 'Key: P' }), button('next', trip.mark >= trip.last - 1 ? 'To the end' : 'Next gate', () => this.go('next'), { disabled: last, title: 'Key: .' }),
+        button('play', going ? 'Stop' : 'Play', () => this.go(going ? 'stop' : 'play'), { className: 'go', title: 'Key: P' }), button('next', trip.behind >= trip.last - 1 ? 'To the end' : 'Next gate', () => this.go('next'), { disabled: last, title: 'Key: .' }),
         button('view', this.wantAbove ? 'Walk it' : 'See from above', () => this.view(!this.wantAbove)), ...(this.wantAbove ? [button('closer', 'Closer', () => this.closer(0.7)), button('further', 'Further', () => this.closer(1.4))] : [])));
     this.bar.querySelector('.file').append(el('code', { textContent: module }), ` line ${now.line}`);
     if (had) { const b = [...this.bar.querySelectorAll('button')].find((x) => x.dataset.do === had); (!b || b.disabled ? this.bar.querySelector('.go') : b).focus({ preventScroll: true }); }
@@ -326,9 +329,9 @@ export class Paths {
     if (!this.calm.matches) this.arrows.offset.x -= dt * 0.8;
     if (this.wantAbove && this.steering()) this.view(false);
     if (this.trip) {
-      const { mark, moving } = this.trip, there = this.trip.tick(dt, this.wantAbove ? 24 : 8);
+      this.giveWay(); const { behind, moving } = this.trip, there = this.trip.tick(dt, this.wantAbove ? 24 : 8);
       if (there && !this.wantAbove) this.put();
-      if (there || mark !== this.trip.mark || moving !== this.trip.moving) this.drawBar();
+      if (there || behind !== this.trip.behind || moving !== this.trip.moving) this.drawBar();
       this.show();
     }
   }

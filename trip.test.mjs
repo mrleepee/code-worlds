@@ -19,3 +19,7 @@ test('playing looks at each gate, stops when told, and carries on from there', (
 test('pressed again on the way, it is there at once', () => { const t = trip(); t.next(); t.tick(0.05, 10); t.next(); assert.equal(t.s, 4); t.next(); t.tick(0.05, 10); t.back(); t.back(); assert.equal(t.s, 4); });
 test('at a gate the leg is the one leading on', () => { const t = trip(); t.next(); run(t, 3); assert.equal(t.leg(), 1); });
 test('turning round on the way back goes to the gate just left behind', () => { const t = trip(); t.next(); run(t, 3); t.next(); run(t, 3); t.back(); t.tick(0.05, 10); t.next(); assert.deepEqual(run(t, 3), [2, 20]); });
+test('on the way back from the end, the gate behind is never the end', () => {
+  const t = trip(); t.play(); run(t, 20); assert.equal(t.behind, 3); t.back(); assert.equal(t.behind, 2); t.tick(0.05, 10); assert.equal(t.behind, 2); run(t, 3); assert.equal(t.behind, 2); t.back(); t.tick(0.05, 10); assert.equal(t.behind, 1);
+  const none = new Trip([{ long: 4 }], []); none.next(); run(none, 2); assert.equal(none.behind, 1); none.back(); assert.equal(none.behind, 0);
+});
