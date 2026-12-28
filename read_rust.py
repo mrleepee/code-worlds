@@ -19,7 +19,7 @@ TYPES = {"struct_item": "struct", "enum_item": "enum", "trait_item": "trait", "u
 NAMED = {*TYPES, "function_item", "type_item", "const_item", "static_item", "macro_definition"}
 SCOPED = {"scoped_identifier", "scoped_type_identifier"}
 STEPS = {"identifier", "type_identifier", "crate", "self", "super"}
-SKIP = {"target", ".git", "node_modules"}
+SKIP = {".code-worlds", "target", ".git", "node_modules"}
 
 
 def text(node) -> str:

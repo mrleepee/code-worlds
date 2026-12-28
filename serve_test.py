@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+import compare
 import serve
 
 SESSION = "8c2e1252-0e42-45e9-8e1f-2ca333649e45"
@@ -120,6 +121,54 @@ class Serving(unittest.TestCase):
         for wrong in ({"city": "../.."}, {"question": "  "}, {"session": "--dangerously-skip-permissions"}, {"about": None}):
             self.assertEqual(self.send(body={**good, **wrong}).status, 400, wrong)
         self.assertEqual(self.send(body=[]).status, 400)
+
+    def pull(self):
+        """A pull request that was read before, with a copy of its code."""
+        copy, made = self.room / "copy", self.room / "data/shop/changes/pr-7"
+        copy.mkdir()
+        made.mkdir(parents=True)
+        (made / "repo.json").write_text(json.dumps({"path": str(copy), "of": str(self.repo)}))
+        return copy
+
+    def test_a_question_about_a_pull_request_is_answered_from_its_code(self):
+        copy = self.pull()
+        self.settings(self.repo / ".claude", {"deny": ["Read(/billing/**)", f"Read(/{self.repo}/plans/**)"]})
+        self.settings(copy / ".claude", {"deny": ["Read(/nothing)"]})  # a pull request can't write its own rules
+        self.news(body={"city": "shop", "change": "pr-7", "question": "What for?", "about": ""})
+        ran = json.loads(self.log.read_text())
+        self.assertEqual(ran["cwd"], str(copy))
+        denied = json.loads(ran["args"][ran["args"].index("--settings") + 1])["permissions"]["deny"]
+        self.assertIn(f"Read(/{copy}/billing/**)", denied)
+        self.assertIn(f"Read(/{copy}/plans/**)", denied)
+        self.assertNotIn(f"Read(/{copy}/nothing)", denied)
+
+    def test_only_a_pull_request_that_was_read_can_be_asked_about(self):
+        self.pull()
+        for change in ("pr-8", "../pr-7", "", 7):
+            self.assertEqual(self.send(body={"city": "shop", "change": change, "question": "What?", "about": ""}).status, 400, change)
+
+    def test_the_list_of_pull_requests(self):
+        ask = lambda city="shop": self.send(method="GET", path=f"/pulls?city={city}")  # noqa: E731
+        self.assertIn("extract.py", json.loads(ask().read())["text"])  # built before the project folder was written down
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        with mock.patch("compare.pulls", return_value=[{"number": 7}]) as asked:
+            self.assertEqual(json.loads(ask().read()), {"pulls": [{"number": 7}]})
+            asked.assert_called_with(self.repo)
+        with mock.patch("compare.pulls", side_effect=compare.Trouble("No sign-in.")):
+            answer = ask()
+            self.assertEqual((answer.status, json.loads(answer.read())["text"]), (503, "No sign-in."))
+        self.assertEqual(ask("../..").status, 400)
+
+    def test_reading_a_pull_request(self):
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        for number in ("7; ls", -1, True, None):
+            self.assertEqual(self.send(path="/pulls", body={"city": "shop", "number": number}).status, 400, number)
+        self.assertEqual(self.send(path="/pulls", body={"city": "shop", "number": 7}, Origin="https://evil.example").status, 403)
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)) as ran:
+            self.assertEqual(json.loads(self.send(path="/pulls", body={"city": "shop", "number": 7}).read()), {"id": "pr-7"})
+            self.assertEqual(ran.call_args.args[0][2:], [str(self.room), "7"])
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=1, stderr="a\nIt is gone.\n")), mock.patch("builtins.print"):
+            self.assertEqual(json.loads(self.send(path="/pulls", body={"city": "shop", "number": 7}).read())["text"], "It is gone.")
 
     def test_what_went_wrong_is_said_in_words(self):
         self.assertIn("isn't signed in", self.news("signed out")[0]["text"])

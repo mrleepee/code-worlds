@@ -138,6 +138,29 @@ The recorder stops if `words` name something that is not in the code.
 A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.
 The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
 
+## Walking through a pull request
+
+Press Pull requests and pick one. `compare.py` reads the code before and after it, and the page opens the city with both in it:
+
+- **Buildings.** What stays the same is nearly white. A new building is green, a changed one has an amber frame, and one that is taken away stays standing in red, so you can see what used to be there. A blue kerb marks a building whose own code stays the same but which relies on something that changes.
+- **Routes** between buildings. A new one is a solid line, a changed one has beads on it, and a removed one is dashed. A changed route still joins the same two buildings, but the calls on it, how they are made, or what is done at the other end is different.
+- **People** answer "What does this change for you?". Someone whose code stays the same can name whom they call, and whom that one calls, down to the change.
+- **Claude** gives a summary from what was measured. Read it and tell me more has Claude read the change itself, through your own Claude Code, and the page remembers the answer for that version.
+
+Next stop takes you round, starting where the most others rely on a change. The panel lists everything, with the changed lines a click away, and also the files that can't be drawn.
+Nothing here writes to GitHub or to your repository's files and branches. The city goes back to normal when you leave.
+
+It needs GitHub's [gh](https://cli.github.com) command, signed in, and a city built since `compare.py` existed. Commits are fetched from `origin` if you don't have them yet. The code is only read, never run.
+Without the page, or without GitHub:
+
+    python3 compare.py projects/code_worlds 18
+    python3 compare.py projects/code_worlds main my-branch
+
+It prints a link. The result is in `data/<project>/changes/`, with a full copy of the newer version for Claude to look in, so don't publish that either.
+
+What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
+A pull request is shown on today's plots and with today's project folder. Lines in that folder that it would make untrue are listed. Stories, levers and traffic are left out.
+
 ## Rust
 
 `"language": "rust"` reads a crate or a whole workspace, found through its `Cargo.toml` files. Each crate gets its own
@@ -149,7 +172,7 @@ A file that only declares modules gets no building. Names passed on through it a
 
 ## Another language
 
-`read_python.py` and `read_rust.py` are the only parts that know a language, apart from the two recorders, which only know Python. Write a `read(root, tests, package)` that returns the same dictionary,
+`read_python.py` and `read_rust.py` are the only parts that know a language, apart from the two recorders, which only know Python, and `compare.py`, which can tell a change of words in Python from a change of code. Write a `read(root, tests, package)` that returns the same dictionary,
 add it to `READERS` in `extract.py`, and set `language` in `city.json`. A module may also have a `name` for its sign.
 
 ## Private code
@@ -161,5 +184,5 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
+    python3 -m unittest compare_test places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test

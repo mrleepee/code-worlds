@@ -1,10 +1,11 @@
-"""Serve the cities on this machine, and let people in them put questions to Claude.
+"""Serve the cities on this machine, and let people in them put questions to Claude and look at pull requests.
 
     python3 serve.py
 
 Questions go to the Claude Code that is installed here, signed in with the account of whoever runs this. Nothing in
 this program sees that sign-in. Claude Code runs in the city's repository and is only given the tools that read files.
 The page works without Claude Code too. Then the companion says what is missing.
+Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
 """
 import argparse
 import http.server
@@ -14,9 +15,13 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
+
+import compare
 
 HERE = Path(__file__).resolve().parent
 TOOLS = "Read,Grep,Glob"
@@ -37,6 +42,7 @@ PROBLEMS = {
     "rate_limit": "Your Claude account has reached a usage limit. Try again later.",
     "overloaded": "Claude is very busy just now. Ask me again in a moment.",
 }
+OLD_CITY = "This city was built before I moved in, so I don't know where its code is. Run extract.py on it again."
 MISSING = "Claude Code isn't installed on this computer. Install it from https://claude.com/claude-code, sign in, start serve.py again, then ask me again."
 
 
@@ -60,10 +66,13 @@ def find_claude(path: str | None = None) -> tuple[str | None, str]:
     return None, MISSING
 
 
-def kept_private(repo: Path, own: Path | None = None) -> list[str]:
-    """What Claude may not use or open: whatever this user and the repository already rule out, and the usual secrets."""
+def kept_private(repo: Path, own: Path | None = None, copy: Path | None = None) -> list[str]:
+    """What Claude may not use or open: whatever this user and the repository already rule out, and the usual secrets.
+
+    copy is where Claude looks instead when it is asked about a pull request. The rules still come from the repository itself, because a
+    pull request could change them."""
     own, rules = own or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").absolute(), []
-    for base, file in ((own, own / "settings.json"), (repo, repo / ".claude/settings.json"), (repo, repo / ".claude/settings.local.json")):
+    for base, file in ((own, own / "settings.json"), (copy or repo, repo / ".claude/settings.json"), (copy or repo, repo / ".claude/settings.local.json")):
         try:
             settings = json.loads(file.read_text(encoding="utf-8"))
             denied = settings.get("permissions", {}).get("deny", [])
@@ -75,6 +84,8 @@ def kept_private(repo: Path, own: Path | None = None) -> list[str]:
             raise ValueError(f"I can't tell which files are private, because {file} can't be read. Put it right, then ask me again.") from problem
         # One slash means "from where this rule is written", which is lost when the rule is passed on.
         rules += [re.sub(r"^Read\((!?)/(?!/)", lambda m: f"Read({m[1]}/{base.as_posix()}/", rule) for rule in denied]
+    if copy:  # a rule can also name a folder of the repository in full
+        rules += [rule.replace(f"/{repo.as_posix()}/", f"/{copy.as_posix()}/") for rule in rules if f"/{repo.as_posix()}/" in rule]
     return rules + [f"Read({name})" for name in SECRETS]
 
 
@@ -93,8 +104,8 @@ def surroundings(claude: str) -> dict[str, str]:
     return own if signed_in else dict(os.environ)
 
 
-def command(claude: str, repo: Path, session: str | None, model: str | None) -> list[str]:
-    settings = {"permissions": {"deny": kept_private(repo)}}
+def command(claude: str, repo: Path, session: str | None, model: str | None, rules_of: Path | None = None) -> list[str]:
+    settings = {"permissions": {"deny": kept_private(rules_of, copy=repo) if rules_of else kept_private(repo)}}
     # --restricted leaves out the repository's own hooks and settings, and keeps file reading inside the repository.
     return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", "40",
             "--settings", json.dumps(settings), "--append-system-prompt", MANNER,
@@ -136,6 +147,7 @@ def told(event: dict, repo: Path) -> dict | None:
 
 class Page(http.server.SimpleHTTPRequestHandler):
     claude, missing, model, data = None, MISSING, None, HERE / "data"
+    making = threading.Lock()  # one comparison at a time
 
     def __init__(self, *args):
         super().__init__(*args, directory=str(HERE))
@@ -155,7 +167,54 @@ class Page(http.server.SimpleHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/companion":
             return self.answer(200, {"ready": bool(self.claude), "text": "" if self.claude else self.missing})
+        where = urllib.parse.urlsplit(self.path)
+        if where.path == "/pulls":
+            return self.pulls(urllib.parse.parse_qs(where.query).get("city", [""])[0])
         super().do_GET()
+
+    def city(self, name) -> dict:
+        """Where a city's code and project folder are. Only cities that have been built can be named."""
+        if name not in [c["id"] for c in json.loads((self.data / "cities.json").read_text(encoding="utf-8"))]:
+            raise ValueError
+        try:
+            return json.loads((self.data / name / "repo.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+
+    def pulls(self, name: str):
+        """The pull requests there are to choose from."""
+        try:
+            known = self.city(name)
+        except (OSError, ValueError):
+            return self.send_error(400)
+        if "project" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        try:
+            self.answer(200, {"pulls": compare.pulls(Path(known["path"]))})
+        except compare.Trouble as problem:
+            self.answer(503, {"text": str(problem)})
+        except (OSError, ValueError, KeyError, TypeError):
+            self.answer(503, {"text": "I couldn't make sense of what GitHub said."})
+
+    def read_pull(self, asked: dict):
+        """Build the city of a pull request. It is read afresh each time, because it may have changed."""
+        try:
+            known, number = self.city(asked["city"]), asked["number"]
+            if type(number) is not int or number < 1:
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            return self.send_error(400)
+        if "project" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        try:
+            with self.making:
+                done = subprocess.run([sys.executable, str(HERE / "compare.py"), known["project"], str(number)], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=LONGEST)
+        except subprocess.TimeoutExpired:
+            return self.answer(503, {"text": "That took too long, so I stopped."})
+        if done.returncode:
+            print(done.stderr, file=sys.stderr)
+            return self.answer(503, {"text": (done.stderr.strip().splitlines() or ["compare.py stopped without saying why."])[-1]})
+        self.answer(200, {"id": f"pr-{number}"})
 
     def do_HEAD(self):
         return super().do_HEAD() if self.ours() else self.send_error(403)
@@ -173,33 +232,38 @@ class Page(http.server.SimpleHTTPRequestHandler):
         # A page elsewhere can't send this type without asking first, and it is never told yes.
         if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
             return self.send_error(403)
-        if self.path != "/ask":
+        if self.path not in ("/ask", "/pulls"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size < 40_000:
                 raise ValueError
             asked = json.loads(self.rfile.read(size))
-            city, question, about, session = asked["city"], asked["question"].strip(), asked["about"], asked.get("session")
+            if self.path == "/pulls":
+                return self.read_pull(asked)
+            city, change = asked["city"], asked.get("change")
+            question, about, session = asked["question"].strip(), asked["about"], asked.get("session")
             if not question or not isinstance(about, str) or not (session is None or re.fullmatch(r"[0-9a-f-]{36}", session)):
                 raise ValueError
-            if city not in [c["id"] for c in json.loads((self.data / "cities.json").read_text(encoding="utf-8"))]:
+            if change is not None and not re.fullmatch(r"\w[\w.-]*", change):
                 raise ValueError
-        except (ValueError, KeyError, TypeError, AttributeError):
+            known = self.city(city)
+            if change is not None:
+                known = json.loads((self.data / city / "changes" / change / "repo.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return self.send_error(400)
         if not self.claude:
             return self.answer(503, {"text": self.missing})
-        try:
-            repo = Path(json.loads((self.data / city / "repo.json").read_text(encoding="utf-8"))["path"])
-        except FileNotFoundError:
-            return self.answer(503, {"text": "This city was built before I moved in, so I don't know where its code is. Run extract.py on it again."})
+        if "path" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        repo = Path(known["path"])
         if not repo.is_dir():
             return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
-        self.ask(repo, f"{about}\n\nThe question: {question}", session)
+        self.ask(repo, f"{about}\n\nThe question: {question}", session, Path(known["of"]) if change is not None else None)
 
-    def ask(self, repo: Path, prompt: str, session: str | None):
+    def ask(self, repo: Path, prompt: str, session: str | None, rules_of: Path | None = None):
         try:
-            run = subprocess.Popen(command(self.claude, repo, session, self.model), cwd=repo, env=surroundings(self.claude), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+            run = subprocess.Popen(command(self.claude, repo, session, self.model, rules_of), cwd=repo, env=surroundings(self.claude), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
         except ValueError as problem:
             return self.answer(503, {"text": str(problem)})
         except OSError as problem:

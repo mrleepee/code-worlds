@@ -41,15 +41,17 @@ def git(repo: Path, *args) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def changes_in_90_days(repo: Path, root: Path) -> Counter:
-    log = git(repo, "log", "--since=90.days", "--name-only", "--relative", "--pretty=format:", "--", str(root.relative_to(repo)))
+def changes_in_90_days(repo: Path, root: Path, commit: str = "HEAD") -> Counter:
+    log = git(repo, "log", commit, "--since=90.days", "--name-only", "--relative", "--pretty=format:", "--", str(root.relative_to(repo)))
     prefix = "" if root == repo else root.relative_to(repo).as_posix() + "/"
     top = git(repo, "rev-parse", "--show-prefix")  # the repo folder may sit inside a larger repository
     return Counter(line.removeprefix(top).removeprefix(prefix) for line in log.splitlines())
 
 
 class City:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, version: tuple[Path, str] | None = None):
+        """version is a copy of the repository as it was at a commit, and that commit. compare.py reads two of them. Without it, the files as they are now."""
+
         def part(name, empty):
             path = folder / name
             return json.loads(path.read_text()) if path.exists() else empty
@@ -62,6 +64,9 @@ class City:
         self.recording = part("recording.json", None)
         self.places = Places(part("places.json", {}))
         self.repo = (folder / Path(self.conf["repo"]).expanduser()).resolve()
+        self.home, self.commit, self.version = self.repo, "HEAD", version  # home is the real repository, whose history is read
+        if version:
+            self.repo, self.commit = version
         self.root = self.repo / self.conf["root"]
         if not self.root.is_dir():
             sys.exit(f"{self.root} is not a folder")
@@ -72,8 +77,8 @@ class City:
         self.problems, self.gathered = [], self.conf.get("districts", [])
         tests = self.repo / self.conf["tests"] if "tests" in self.conf else None
         reader = importlib.import_module(READERS[self.conf.get("language", "python")])
-        self.modules = reader.read(self.root, tests, self.conf.get("package", self.root.name))
-        churn = changes_in_90_days(self.repo, self.root)
+        self.modules = reader.read(self.root, tests, self.conf.get("package", (self.home / self.conf["root"]).name))
+        churn = changes_in_90_days(self.home, self.home / self.conf["root"], self.commit)
         for key, module in self.modules.items():
             module["churn"], module["district"] = churn[key], self.district_of(key)
         for place in self.gathered:
@@ -335,7 +340,8 @@ class City:
             kind = next((k for k, known in (("module", self.modules), ("cast", self.people), ("borough", self.wards)) if name in known), None)
             self.check(kind, f"{who} works with {name}, but there is nobody called that")
             self.check(kind != "borough" or name in self.led, f"{who} works with borough {name}, but nobody leads it: name the keeper of one of its landmarks in \"heart\"")
-            links.append({"kind": kind, "id": name, "why": why, "code": self.resolve(ref)})
+            if kind and (kind != "borough" or name in self.led):
+                links.append({"kind": kind, "id": name, "why": why, "code": self.resolve(ref)})
         return {"talk": self.answers(about.get("talk", [])), "with": links}
 
     def build(self) -> dict:
@@ -436,14 +442,13 @@ class City:
             found = [key for key, m in self.modules.items() if key == guard.get("in", key) and guard["absent"] in m["source"]]
             self.check(not found, f"{', '.join(found)} now has \"{guard['absent']}\": {guard['because']}")
 
-        if self.problems:
-            sys.exit(f"{self.id} no longer matches its code:\n  " + "\n  ".join(self.problems))
         for name, job in jobs.items():
-            self.modules[name]["job"] = job
+            if name in self.modules:
+                self.modules[name]["job"] = job
         keep = ("name", "district", "lines", "doc", "job", "fns", "out", "in", "uses", "took", "libs", "exported", "churn", "tests", "x", "z", "w", "d", "h")
         return {
             "id": self.id, "title": self.conf["title"], "invite": self.conf.get("invite", ""), "sounds": self.conf.get("sounds", {}),
-            "commit": git(self.repo, "rev-parse", "--short", "HEAD"), "edited": bool(git(self.repo, "status", "--porcelain", "--", self.conf["root"])), "root": self.conf["root"], "north": round(self.north, 1), "avenue": AVENUE,
+            "commit": git(self.home, "rev-parse", "--short", self.commit), "edited": not self.version and bool(git(self.repo, "status", "--porcelain", "--", self.conf["root"])), "root": self.conf["root"], "north": round(self.north, 1), "avenue": AVENUE,
             "boroughs": boroughs, "districts": self.districts, "plazas": self.plazas, "landmarks": landmarks, "ships": ships, "cast": cast,
             "levers": levers, "stories": stories, "traffic": traffic,
             "modules": {k: {f: m[f] for f in keep if f in m} for k, m in self.modules.items()},
@@ -456,6 +461,8 @@ def main() -> None:
     folder = Path(sys.argv[1]).resolve()
     city = City(folder)
     world = city.build()
+    if city.problems:
+        sys.exit(f"{city.id} no longer matches its code:\n  " + "\n  ".join(city.problems))
     out = HERE / "data" / city.id
     shutil.rmtree(out / "src", ignore_errors=True)  # only ever written below
     (out / "src").mkdir(parents=True)
@@ -466,7 +473,7 @@ def main() -> None:
     for name, found in city.replays.items():
         (out / f"replay-{name}.json").write_text(json.dumps(found, separators=(",", ":")))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
-    (out / "repo.json").write_text(json.dumps({"path": str(city.repo)}))  # where serve.py sends Claude to look
+    (out / "repo.json").write_text(json.dumps({"path": str(city.repo), "project": str(folder)}))  # where serve.py sends Claude to look, and what it gives compare.py
     kept = json.dumps(city.places.saved(), indent=1) + "\n"
     where = folder / "places.json"
     if not where.exists() or where.read_text() != kept:

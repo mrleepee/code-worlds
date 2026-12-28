@@ -79,6 +79,12 @@ const ROOF = {
 
 const inUse = (m) => m.in.length > 0 || Boolean(m.exported);
 
+/** In the city of a pull request, what stays the same is nearly white, so that what changes stands out. */
+function proposed(id, { wall, roof }, change) {
+  const status = change.modules[id]?.status, pale = (k) => ({ wall: `#${mix(wall, '#f1f3f6', k).getHexString()}`, roof: `#${mix(roof, '#d5dbe3', k).getHexString()}` });
+  return { new: { wall: '#dcf2e1', roof: '#2c9457' }, gone: { wall: '#f4d8dc', roof: '#b9475a' }, changed: {}, words: pale(0.6) }[status] ?? pale(change.touched[id] ? 0.6 : 0.88);
+}
+
 /** Everything above the ground floor. Lit windows mean something in the package imports this module. */
 function upperStoreys(m) {
   const f = new Faces(), x = m.w / 2, z = m.d / 2, top = m.h, lit = inUse(m);
@@ -358,7 +364,7 @@ export function buildWorld(scene, data, kit, colliders) {
 
   // ---- one building per module ----
   const styles = new Map(data.districts.map((d) => [d.id, { borough: d.borough, roof: d.color, wall: d.wall, shape: d.shape }]));
-  const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), ...styles.get(m.district) }); });
+  const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), ...styles.get(m.district) }, data.change && proposed(id, styles.get(m.district), data.change)); });
   const unlit = Array.from({ length: Math.max(1, data.levers.length) }, () => new THREE.Vector4());   // plots of stopped buildings
   const floor = new Faces(), uppers = modules.map(upperStoreys);
   const batch = new THREE.BatchedMesh(modules.length, uppers.reduce((s, g) => s + g.attributes.position.count, 0), uppers.reduce((s, g) => s + g.index.count, 0), glaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
@@ -370,14 +376,14 @@ export function buildWorld(scene, data, kit, colliders) {
     tower(m.x - m.w / 2 - 0.5, m.z - m.d / 2 - 0.5, m.x + m.w / 2 + 0.5, m.z + m.d / 2 + 0.5, m.h + (m.churn ? 3.4 : 0.3 + Math.min(3, m.d * 0.3)));
     m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
     m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
-    const size = (fn) => fn.b - fn.a, list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
+    const altered = new Set((data.change?.modules[m.id]?.fns ?? []).filter((f) => f.status !== 'words').map((f) => m.fns[f.i])), size = (fn) => fn.b - fn.a + (altered.has(fn) ? 1e6 : 0), list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
     const spotsHere = benchSpots(m);
     m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
     for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
     signs.push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62, bg: m.roof });
     if (m.tests) flags.push(matrix(m.x + m.w / 2 - 0.2, WALL, m.z + m.d / 2 + 0.3));
-    if (!m.doc) scaffolds.push(matrix(m.x - m.w / 2 + 1.7, 0, m.z + m.d / 2 + 0.75, 0, Math.min(1, (m.w / 2 - DOOR / 2 + 0.4) / 3.2)));
-    if (m.churn) {
+    if (!m.doc && !data.change) scaffolds.push(matrix(m.x - m.w / 2 + 1.7, 0, m.z + m.d / 2 + 0.75, 0, Math.min(1, (m.w / 2 - DOOR / 2 + 0.4) / 3.2)));
+    if (m.churn && !data.change) {                                 // building work means something else there
       const at = [m.x + m.w * 0.2, m.h + STACK[m.shape], m.z - m.d * 0.18];
       chimneys.push(matrix(...at));
       for (let k = 0; k < Math.min(7, Math.ceil(m.churn / 5)); k++) smoky.push([at, k, Math.min(1.5, 0.5 + m.churn / 30)]);

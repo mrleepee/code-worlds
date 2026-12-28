@@ -90,6 +90,14 @@
      [
       "record_paths_test.py",
       7.49
+     ],
+     [
+      "compare.py",
+      9.59
+     ],
+     [
+      "compare_test.py",
+      8.22
      ]
     ]
    }
