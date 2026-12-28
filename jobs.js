@@ -226,11 +226,11 @@ export class Jobs {
     }
     if (groups.length) return { text: 'These are the ones I deal with. Pick one and I\'ll take you there.', groups };
     // Nobody is named, so the code has to say it: whom someone at a building works beside, or what a lead has in their own borough.
-    if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever that building deals with.`, groups: [...this.group('In this building', [this.asPerson(p.module, opening(this.modules[p.module].doc || this.modules[p.module].job?.a, 110), null)]), ...this.askModule(p.module, WHO).groups] };
+    if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever that building deals with.`, groups: [...this.group('In this building', [this.asPerson(p.module, opening(this.modules[p.module].doc || this.modules[p.module].job?.a, 110), null)]), ...this.askModule(p.module, WHO).groups.map((g) => ({ ...g, title: { 'They call on me': 'They call on this building', 'I call on them': 'This building calls on them' }[g.title] ?? 'Keepers it deals with' }))] };
     if (p.leads && mine.length) {
       const { on, by } = this.neighbours(p.borough), busiest = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length);
       return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough. ${mine.length > 1 && this.modules[busiest[0]].in.length ? 'Those that most others depend on come first.' : ''}`.trim(), groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'building depends', 'buildings depend')} on it` : 'no other building imports it', null))) };
     }
-    return { text: 'Nobody. I work on my own here, as far as the city can see.', groups };
+    return { text: 'I can\'t name anyone in particular. The city found nobody in the code who works with me directly.', groups };
   }
 }

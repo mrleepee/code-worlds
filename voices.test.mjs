@@ -33,6 +33,12 @@ test('everyone at a bench and every runner is heard, whatever they are asked, an
       assert.ok(keys.has(keyOf(voiceOf(ref, all, { body: { female } }), (q === CHANGE ? changes.ask(ref) : all.ask(ref, q)).text)), `${JSON.stringify(ref)} ${q}`);
   }
 });
+test('a route in the panel is heard, also one that is taken away', () => {
+  const data = structuredClone(world); data.modules['b.py'] = mod([fn('f')]); data.districts[0].modules.push('b.py');
+  data.change = { modules: {}, touched: {}, routes: [{ from: 'a.py', to: 'b.py', status: 'gone', new: [], gone: [], takes: [], drops: [], asked: [], answers: [] }] };
+  const all = new Jobs(data), voice = voiceOf({ kind: 'run' }, all);
+  assert.ok(script(all).some((l) => l.key === keyOf(voice, new Changes(data, all).askRoute('a.py', 'b.py').text)));
+});
 test('a visitor sounds like whoever is standing there', () => {
   assert.deepEqual(of('Only my file.'), [VOICES[0][0], VOICES[1][0]]);
   assert.equal(voiceOf({ kind: 'crew', id: 'visitor' }, jobs, { body: { female: 1 } }), VOICES[1][0]);

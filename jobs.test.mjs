@@ -54,8 +54,8 @@ test('nobody says it was never written down whom they work with', () => {
   const all = new Jobs(data), lead = all.ask({ kind: 'cast', id: 'lead desk' }, WHO), beside = all.ask({ kind: 'cast', id: 'extra' }, WHO);
   assert.equal(lead.text, 'No other borough imports anything of ours, and we import nothing of theirs. I work with the keepers in my own borough.');
   assert.deepEqual(names(lead, 'In my borough'), ['api']);
-  assert.match(beside.text, /^I work at tasks/); assert.deepEqual(names(beside, 'In this building'), ['tasks']); assert.deepEqual(names(beside, 'I call on them'), ['store']);
-  assert.match(all.ask({ kind: 'crew', id: 'worker' }, WHO).text, /^Nobody\. I work on my own/);
+  assert.match(beside.text, /^I work at tasks/); assert.deepEqual(names(beside, 'In this building'), ['tasks']); assert.deepEqual(names(beside, 'This building calls on them'), ['store']);
+  assert.match(all.ask({ kind: 'crew', id: 'worker' }, WHO).text, /^I can't name anyone in particular/);
 });
 test('everyone answers every question they offer, and every colleague they name can be met', () => {
   const refs = [...Object.entries(world.modules).flatMap(([id, m]) => [at(id), ...m.fns.map((_, i) => at(id, i))]), ...world.cast.map((c) => ({ kind: 'cast', id: c.id })), { kind: 'run', from: 'api.py', to: 'tasks.py' }, { kind: 'crew', id: 'worker' }, { kind: 'crew', id: 'visitor' }];

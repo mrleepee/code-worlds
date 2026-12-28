@@ -30,6 +30,7 @@ export function script(jobs) {
   if (world.traffic) { ask({ kind: 'crew', id: 'worker' }); either({ kind: 'crew', id: 'visitor' }); }
   for (const id of Object.keys(world.modules)) ask({ kind: 'module', id });
   for (const [id, m] of Object.entries(world.modules)) for (const to of changes ? changes.out(id) : m.out) either({ kind: 'run', from: id, to });
+  for (const { from, to, status } of world.change?.routes ?? []) if (status === 'gone') ask({ kind: 'run', from, to });   // nobody runs there any more, but the panel can still be asked
   for (const id of Object.keys(world.modules)) for (const { i } of jobs.front(id)) ask({ kind: 'fn', id, fn: i });
   return [...lines].map(([key, line]) => ({ key, ...line }));
 }
