@@ -1,9 +1,9 @@
 // The recorded voices: which line belongs to whom, and playing it. speak.py makes the recordings from script().
 import { CHANGE, Changes } from './changes.js';
-import { nameOf } from './jobs.js';
+import { JOB, nameOf } from './jobs.js';
 import { ROLES, VOICES, workerLook } from './looks.js';
 
-export const NARRATOR = 'bf_emma', EACH = 40;                       // reads what a lever did; mouth shapes a second
+export const NARRATOR = 'bf_emma', EACH = 40, AGAIN = 3000, PATIENCE = 20;                       // reads what a lever did; mouth shapes a second
 /** The name of a recording. It changes with the words, so an old recording is never played over new text. */
 export function keyOf(voice, text) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -19,10 +19,11 @@ export function voiceOf(ref, jobs, look = null) {
   if (ref.kind === 'guide' || (ref.kind === 'crew' && ref.id === 'worker')) return ROLES.courier.voice;
   return VOICES[look?.body.female ?? 0][0];
 }
-/** Every line to record: all that was written by hand, and every answer of everyone you can meet. In a pull request that includes what it changes for them. */
+/** Every line to record: all that was written by hand, and every answer of everyone you can meet. In a pull request that includes what it changes for them.
+ * `turn` is lower for what you hear sooner: 0 and 1 for what a pull request changes, 2 for how someone else begins, 3 for the rest. */
 export function script(jobs) {
-  const { world } = jobs, changes = world.change ? new Changes(world, jobs) : null, lines = new Map(), add = (voice, text) => { if (text) lines.set(keyOf(voice, text), { voice, text }); };
-  const ask = (ref, voice = voiceOf(ref, jobs)) => { for (const q of changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref)) add(voice, (q === CHANGE ? changes.ask(ref) : jobs.ask(ref, q)).text); };
+  const { world } = jobs, changes = world.change ? new Changes(world, jobs) : null, lines = new Map(), add = (voice, text, turn = 2) => { const key = keyOf(voice, text), had = lines.get(key); if (text && !(had?.turn <= turn)) lines.set(key, { voice, text, turn }); };
+  const ask = (ref, voice = voiceOf(ref, jobs)) => { for (const q of changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref)) { if (q === CHANGE) add(voice, changes.ask(ref).text, ref.kind === 'module' || ref.kind === 'cast' ? 0 : 1); else add(voice, jobs.ask(ref, q).text, q === JOB && !changes ? 2 : 3); } };
   const either = (ref) => { for (const female of [0, 1]) ask(ref, voiceOf(ref, jobs, { body: { female } })); };
   for (const s of world.stories) { for (const stop of s.stops) add(ROLES.courier.voice, stop.say); ask({ kind: 'guide', id: s.id }); }
   for (const l of world.levers) { for (const text of [l.stopped, l.started, ...l.facts.map((f) => f.a)]) add(NARRATOR, text); if (world.stories.length) add(ROLES.courier.voice, l.stopped); }
@@ -37,7 +38,7 @@ export function script(jobs) {
 
 /** One voice at a time. shape() is the sound being made now, so the mouth can follow it. */
 export class Voices {
-  constructor(home) { this.home = home; this.on = true; this.busy = false; this.lines = null; this.audio = null; }
+  constructor(home) { this.home = home; this.on = true; this.busy = false; this.lines = null; this.audio = null; this.waiting = null; }
   async load() {
     const r = await fetch(`${this.home}/voices/index.json`).catch(() => null);
     if (!r?.ok) return false;                                         // a city without recordings is only silent
@@ -45,17 +46,28 @@ export class Voices {
     this.audio.onended = this.audio.onerror = () => { this.busy = false; };
     return true;
   }
-  /** Start a line. False if there is no recording of it. */
-  say(voice, text) {
+  /** Start a line. False if there is no recording of it. With `late`, look again for a while, because it may be being made, and call that if it starts. */
+  say(voice, text, late = null) {
     this.stop();
     const key = this.lines && this.on && voice ? keyOf(voice, text) : null, marks = key && this.lines[key];
-    if (!marks) return false;
+    if (!marks) { if (key && late) this._wait(voice, text, late); return false; }
     this.marks = []; for (const [, sound, n] of marks.matchAll(/(\D)(\d*)/g)) for (let i = 0; i < Number(n || 1); i++) this.marks.push(sound);
     this.busy = true; this.audio.src = `${this.home}/voices/${key}.m4a`; this._play();
     return true;
   }
   _play() { this.audio.play().catch((e) => { if (e.name !== 'AbortError') this.busy = false; }); }
-  stop() { if (!this.busy) return; this.busy = false; this.audio.pause(); }
+  async _wait(voice, text, late) {
+    const mine = this.waiting = {};
+    for (let n = 0; n < PATIENCE && this.waiting === mine; n++) {
+      const now = await fetch(`${this.home}/voices/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (now) this.lines = now;
+      if (this.waiting !== mine) return;
+      if (this.lines[keyOf(voice, text)]) { if (this.say(voice, text)) late(); return; }
+      await new Promise((done) => { setTimeout(done, AGAIN); });
+    }
+    if (this.waiting === mine) this.waiting = null;
+  }
+  stop() { this.waiting = null; if (!this.busy) return; this.busy = false; this.audio.pause(); }
   hold(on) { if (!this.busy) return; if (on) this.audio.pause(); else this._play(); }
   shape() { return this.busy ? (this.audio.paused ? '-' : this.marks[Math.floor(this.audio.currentTime * EACH)] ?? '-') : null; }
 }
