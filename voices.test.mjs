@@ -44,6 +44,19 @@ test('a visitor sounds like whoever is standing there', () => {
   assert.equal(voiceOf({ kind: 'crew', id: 'visitor' }, jobs, { body: { female: 1 } }), VOICES[1][0]);
 });
 test('new words or another voice need a new recording', () => { assert.equal(new Set([keyOf('a', 'x'), keyOf('a', 'y'), keyOf('b', 'x'), keyOf('a', 'x')]).size, 3); });
+test('what you hear first is recorded first: what a pull request changes, then how everyone else begins', () => {
+  const change = { modules: {}, touched: {}, routes: [] }, turns = (city) => new Map(script(new Jobs(city)).map((l) => [l.text, l.turn])), pull = turns({ ...world, change });
+  assert.equal(pull.get('Nothing. My code stays the same, and so does everything I call, as far as the code shows.'), 0);
+  assert.equal(pull.get('Nothing. My code stays the same, and so does everyone I call, as far as the code shows.'), 1);
+  assert.equal(pull.get('Makes things.'), 3); assert.equal(turns(world).get('Makes things.'), 2);
+});
+test('a line that is being recorded starts when it is ready, unless you have left', async (t) => {
+  const v = new Voices('data/x'), key = keyOf('a', 'Hi'); let ready = false, late = 0; v.lines = {}; v.audio = { paused: false, currentTime: 0, play: async () => {}, pause() {} };
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => (ready ? { [key]: 'a3' } : {}) })); t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise((done) => { setImmediate(done); }), start = () => v.say('a', 'Hi', () => { late++; });
+  assert.equal(start(), false); await settle(); assert.equal(late, 0); ready = true; t.mock.timers.tick(3000); await settle(); assert.equal(late, 1); assert.equal(v.busy, true);
+  v.lines = {}; ready = false; start(); await settle(); v.stop(); ready = true; t.mock.timers.tick(3000); await settle(); assert.equal(late, 1); assert.equal(v.busy, false);
+});
 test('the mouth follows the clock of the recording, and shuts when it stops', () => {
   const v = new Voices('data/x'); v.audio = { paused: false, currentTime: 0, play: async () => {}, pause() { this.paused = true; } };
   v.lines = { [keyOf('a', 'Hi')]: '-2a3m' };

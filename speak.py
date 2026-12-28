@@ -5,11 +5,14 @@
 """Record a city's voices with Kokoro, on this machine.
 
     uv run speak.py <city>          needs ffmpeg and node
+    uv run speak.py <city> pr-18    only what this pull request changes for people. serve.py does this when one is opened
 
 Reads data/<city>/world.json, and those of the pull requests opened in it, and writes data/<city>/voices: one recording a
 line, and index.json with the shape of the mouth for every fortieth of a second. said.json holds what was read out, for checking. Lines that are already recorded are
 kept, and those nobody says any more are removed.
+What you hear first is recorded first, and two of these can run at once.
 """
+import contextlib
 import json
 import os
 import re
@@ -132,32 +135,66 @@ def reader(device):
     return Even(repo_id="hexgrad/Kokoro-82M").to(device).eval()
 
 
+@contextlib.contextmanager
+def alone(out: Path):
+    """One at a time while the list of recordings is changed."""
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        yield
+        return
+    with (out / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def kept(out: Path) -> tuple[dict, dict]:
+    """The recordings there are: the shapes of the mouth, and what was read out."""
+    return tuple(json.loads((out / name).read_text()) if (out / name).exists() else {} for name in ("index.json", "said.json"))
+
+
+def keep(out: Path, index: dict, said: dict) -> None:
+    for name, all_of in (("said.json", said), ("index.json", index)):  # the page reads the second, at any moment
+        (out / f"{name}.new").write_text(json.dumps(all_of, ensure_ascii=False, separators=(",", ":")))
+        (out / f"{name}.new").replace(out / name)
+
+
+def add(out: Path, new: dict, said: dict) -> dict:
+    """Put new recordings on the list, next to those that another run made in the meantime. Returns what was read out for all of them."""
+    with alone(out):
+        index, before = kept(out)
+        before |= {k: said[k] for k in new}
+        if new:
+            keep(out, {**index, **new}, before)
+        return before
+
+
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     home = HERE / "data" / sys.argv[1]
     world = home / "world.json"
     if not world.exists():
         sys.exit(f"{world} is missing. Run extract.py first.")
-    lines = json.loads(subprocess.run(["node", HERE / "lines.mjs", world, *sorted(home.glob("changes/[!.]*/world.json"))], check=True, capture_output=True, text=True).stdout)
+    change = home / "changes" / sys.argv[2] / "world.json" if len(sys.argv) == 3 else None
+    if change and not change.exists():
+        sys.exit(f"{change} is missing. Open the pull request in the city first, or run compare.py.")
+    lines = json.loads(subprocess.run(["node", HERE / "lines.mjs", world, *sorted(home.glob("changes/[!.]*/world.json"), key=lambda p: -p.stat().st_mtime)] if not change else ["node", HERE / "lines.mjs", change], check=True, capture_output=True, text=True).stdout)
     sounds = json.loads(world.read_text()).get("sounds", {})
+    lines = [line for line in lines if not change or line["turn"] < 2]
     said = {line["key"]: aloud(line["text"], sounds) for line in lines}
-    out, index = home / "voices", {}
+    out = home / "voices"
     out.mkdir(exist_ok=True)
-    if (out / "index.json").exists():
-        index = json.loads((out / "index.json").read_text())
-    before = json.loads((out / "said.json").read_text()) if (out / "said.json").exists() else {}
-    index = {k: v for k, v in index.items() if k in said and said[k] == before.get(k) and (out / f"{k}.m4a").exists()}
-    for old in out.glob("*.m4a"):
-        if old.stem not in index:
-            old.unlink()
+    with alone(out):
+        index, before = kept(out)
+        index = {k: v for k, v in index.items() if (out / f"{k}.m4a").exists() and (said[k] == before.get(k) if k in said else change)}
+        if not change:
+            keep(out, index, {k: before[k] for k in index})
+            for old in out.glob("*.m4a"):
+                if old.stem not in index and time.time() - old.stat().st_mtime > 60:  # a newer one may be about to be listed by another run
+                    old.unlink()
     todo = [line for line in lines if line["key"] not in index]
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
-
-    def save():
-        (out / "said.json").write_text(json.dumps({k: said[k] for k in index}, ensure_ascii=False, indent=0))
-        (out / "index.new").write_text(json.dumps(index, separators=(",", ":")))
-        (out / "index.new").replace(out / "index.json")
 
     if todo:
         os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
@@ -168,8 +205,10 @@ def main():
         device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
         model = reader(device)
         readers = {accent: KPipeline(lang_code=accent, repo_id="hexgrad/Kokoro-82M", model=model) for accent in {line["voice"][0] for line in todo}}
-        began, spoken = time.time(), 0.0
+        began, spoken, new, saved, done = time.time(), 0.0, {}, time.time(), {}
         for n, line in enumerate(todo, 1):
+            if done.get(line["key"]) == said[line["key"]]:
+                continue  # by another run
             parts, track = [], ""
             for r in readers[line["voice"][0]](said[line["key"]], voice=line["voice"]):
                 known = [p for p in r.phonemes if p in model.vocab]
@@ -182,14 +221,18 @@ def main():
             loud = sound[np.abs(sound) > 0.01]
             sound = sound * min(0.09 / (np.sqrt((loud ** 2).mean()) if len(loud) else 1), 0.95 / max(1e-6, np.abs(sound).max()))   # the same loudness for every voice
             assert abs(len(sound) / 600 - len(track)) < 2, line["key"]
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "aac", "-b:a", "36k", out / f"{line['key']}.m4a"], input=sound.astype("<f4").tobytes(), check=True)
-            index[line["key"]] = packed(track)
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "aac", "-b:a", "36k", "-f", "ipod", out / f"{line['key']}.m4a.{os.getpid()}"], input=sound.astype("<f4").tobytes(), check=True)
+            (out / f"{line['key']}.m4a.{os.getpid()}").replace(out / f"{line['key']}.m4a")
+            new[line["key"]] = packed(track)
+            if time.time() - saved > 5:  # somebody may be waiting to hear it
+                done = add(out, new, said)
+                new, saved = {}, time.time()
             spoken += len(sound) / RATE
             if n % 100 == 0:
-                save()
                 print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
-    save()
-    size = sum(f.stat().st_size for f in out.iterdir())
+        add(out, new, said)
+    index, _ = kept(out)
+    size = sum(f.stat().st_size for f in out.glob("*.m4a"))
     print(f"{len(index)} recordings, {size / 1e6:.0f} MB in {out}")
 
 

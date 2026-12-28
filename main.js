@@ -119,7 +119,7 @@ let topic = null;                                                     // what th
 function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
   if (person) { if (shot.who !== person) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }
-  const heard = voices.say(voice, text); person?.say(text, heard ? voices : null);
+  const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' })), ...(title ? [el('h2', { textContent: title })] : []),
     el('p', { textContent: text }), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
@@ -633,7 +633,7 @@ function moveCamera(dt) {
     camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
-  if (voices.busy && !replay.on && $('talk').hidden) voices.stop();            // nobody goes on talking once you have left
+  if ((voices.busy || voices.waiting) && !replay.on && $('talk').hidden) voices.stop();            // nobody goes on talking once you have left
   closeUp(dt);
   light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, inside);
 }

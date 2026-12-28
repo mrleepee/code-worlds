@@ -196,6 +196,22 @@ class Serving(unittest.TestCase):
         with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=1, stderr="a\nIt is gone.\n")), mock.patch("builtins.print"):
             self.assertEqual(json.loads(self.send(path="/pulls", body={"city": "shop", "number": 7}).read())["text"], "It is gone.")
 
+    def test_a_pull_request_that_is_opened_is_recorded_if_the_city_has_voices(self):
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)) as ran, mock.patch("serve.shutil.which", return_value="/bin/it"):
+            serve.record(self.room / "data/shop", "pr-7")
+            ran.assert_not_called()
+            (self.room / "data/shop/voices").mkdir()
+            (self.room / "data/shop/voices/index.json").write_text("{}")
+            self.send(path="/pulls", body={"city": "shop", "number": 7}).read()
+            until = time.monotonic() + 5
+            while ran.call_count < 2 and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertEqual(ran.call_args.args[0][3:], ["shop", "pr-7"])
+
+    def test_the_page_is_asked_for_afresh_each_time(self):
+        self.assertEqual(self.send(method="GET", path="/index.html").getheader("Cache-Control"), "no-cache")
+
     def test_what_went_wrong_is_said_in_words(self):
         self.assertIn("isn't signed in", self.news("signed out")[0]["text"])
         self.assertIn("Something new", self.news("strange")[0]["text"])

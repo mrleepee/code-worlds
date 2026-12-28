@@ -1,6 +1,9 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from speak import aloud, mouth, packed
+from speak import add, aloud, kept, mouth, packed
 
 
 class Aloud(unittest.TestCase):
@@ -31,6 +34,16 @@ class Mouth(unittest.TestCase):
         track = mouth("mˈɑː p", [2, 3, 1, 4, 2, 1, 2, 1])
         self.assertEqual(track, "--mmmaaaaaaa-mm-")
         self.assertEqual(packed(track), "-2m3a7-m2-")
+
+
+class Kept(unittest.TestCase):
+    def test_two_runs_do_not_lose_each_others_recordings(self):
+        with tempfile.TemporaryDirectory() as room:
+            out = Path(room)
+            add(out, {"a": "-2"}, {"a": "One.", "z": "Not yet."})
+            self.assertEqual(add(out, {"b": "m3"}, {"b": "Two."}), {"a": "One.", "b": "Two."})
+            self.assertEqual(kept(out), ({"a": "-2", "b": "m3"}, {"a": "One.", "b": "Two."}))
+            self.assertEqual(json.loads((out / "index.json").read_text()), {"a": "-2", "b": "m3"})
 
 
 if __name__ == "__main__":

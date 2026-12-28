@@ -6,6 +6,7 @@ Questions go to the Claude Code that is installed here, signed in with the accou
 this program sees that sign-in. Claude Code runs in the city's repository and is only given the tools that read files.
 The page works without Claude Code too. Then the companion says what is missing.
 Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
+If the city has recorded voices, speak.py then records what the pull request changes for its people.
 """
 import argparse
 import fnmatch
@@ -176,6 +177,21 @@ def told(event: dict, repo: Path) -> dict | None:
     return None
 
 
+speaking = threading.Lock()  # one recording at a time
+
+
+def record(city: Path, change: str) -> None:
+    """Give the people of a pull request their voices, in a city that has been recorded before."""
+    if not (city / "voices" / "index.json").exists():
+        return
+    if lacking := [name for name in ("uv", "node", "ffmpeg") if not shutil.which(name)]:
+        return print(f"Not recording {change}: {' and '.join(lacking)} can't be found.", file=sys.stderr)
+    with speaking:
+        done = subprocess.run(["uv", "run", str(HERE / "speak.py"), city.name, change], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+    if done.returncode:
+        print(f"{change} could not be recorded.\n{done.stderr[-2000:]}", file=sys.stderr)
+
+
 class Page(http.server.SimpleHTTPRequestHandler):
     claude, missing, model, data = None, MISSING, None, HERE / "data"
     making = threading.Lock()  # one comparison at a time
@@ -185,6 +201,11 @@ class Page(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def end_headers(self):
+        if not any(line.startswith(b"Cache-Control") for line in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")  # ask each time, or a page that was updated goes on as before
+        super().end_headers()
 
     def ours(self) -> bool:
         """Only this machine's own page may ask. Another site could otherwise spend your tokens or read your code."""
@@ -250,6 +271,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
             print(done.stderr, file=sys.stderr)
             return self.answer(503, {"text": (done.stderr.strip().splitlines() or ["compare.py stopped without saying why."])[-1]})
         self.answer(200, {"id": f"pr-{number}"})
+        threading.Thread(target=record, args=(self.data / asked["city"], f"pr-{number}"), daemon=True).start()
 
     def do_HEAD(self):
         return super().do_HEAD() if self.ours() and not self.hidden() else self.send_error(403)
