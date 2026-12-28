@@ -57,7 +57,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 ## In progress
 
-- **Code paths**, described next. The What if button in the example city shows the logic of a function as roads, and the way an input goes through it.
+- **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
 
 ## The next big thing: inputs that change the story
 
@@ -73,9 +73,9 @@ What a visitor should be able to do:
 
 **What we can build on:** the replay already plays one recorded run, and guides already lead you along a route.
 
-**What works now:** in the example city you can open any of the builder's functions that ran as a map of roads. An `if` splits the road into THEN and ELSE, loops go round, a decision inside another stands on that branch, and a `return` is where a road ends. You change two inputs, and the bright road shows the way the program goes. All 32 combinations are real recorded runs. The roads that only other inputs took are pale, the ones nobody took are dashed, and a decision can say which input goes the other way.
+**What works now:** in the example city you can open any of the builder's functions that ran as a field with paths. An `if` splits the path into THEN and ELSE, loops go round, a decision inside another stands on that branch, and a `return` is a cottage where a path ends. You can play the path, stop, go back to the last gate or on to the next, and always see which file and line you are at. You change two inputs, and the bright path shows the way the program goes. All 32 combinations are real recorded runs. The paths that only other inputs took are bare earth, the ones nobody took are overgrown, and a decision can say which input goes the other way.
 
-**Where the paths come from:** both the code and real runs. The code gives the roads, and the runs say which were taken. Nothing is simulated. A dashed road only means that none of these runs took it, because a recording can't say whether some other input would.
+**Where the paths come from:** both the code and real runs. The code gives the paths, and the runs say which were taken. Nothing is simulated. An overgrown path only means that none of these runs took it, because a recording can't say whether some other input would.
 
 **What is missing:** typing an input of your own, since each combination is recorded beforehand. The map shows one function at a time, and you go from one to the next by hand. A choice made by looking something up in a table has no fork. Only Python programs can be recorded, and generators are drawn but not followed.
 

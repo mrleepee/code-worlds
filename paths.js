@@ -1,10 +1,13 @@
-// Shows the logic of one function as roads on the meadow north of the city: every if, else, loop, try and return in it, drawn where the
-// code has it. Real runs were recorded for every combination of a few inputs (record_paths.py). The way this input goes is bright, the ways
-// only other inputs go are pale, and the ways nobody went are dashed. logic.js works all of that out; this file draws it.
+// Shows the logic of one function as paths through a field north of the city: every if, else, loop, try and return in it, laid where the
+// code has it. Real runs were recorded for every combination of a few inputs (record_paths.py). The way this input goes is bright, with its
+// gates open; ways only other inputs go are trodden earth, and ways nobody went are overgrown. logic.js works all of that out, trip.js goes
+// along it, country.js has the countryside, and this file puts them together.
 import * as THREE from 'three';
 import { Runs, SIZE, same } from './logic.js';
+import { Trip } from './trip.js';
+import { many, meadow, scenery } from './country.js';
 
-const NOW = '#0a5fb4', OTHER = '#8fb0dd', NEVER = '#a9b1bf', PART = '#ff2e5f';
+const NOW = '#fff0bf', OTHER = '#b98f58', NEVER = '#5c8f4a', PART = '#ff2e5f';
 const KIND = { if: 'IF', loop: 'LOOP', try: 'TRY', match: 'MATCH' }, HOW = { return: 'RETURN', raise: 'RAISE', continue: 'NEXT ROUND', break: 'LEAVE THE LOOP', finish: 'END' };
 const UP = new THREE.Vector3(0, Math.sin(1.25), Math.cos(1.25)), LEANING = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.25, 0, 0));      // how the view from above looks down
 const WIDEST = 330;                                                 // metres of meadow
@@ -62,14 +65,14 @@ export class Paths {
 
   constructor(world, recording) {
     Object.assign(this, world);                                      // $, el, scene, camera, home, north, byId, you, look, talk, shut, showCode, travel, busy, still, canvas
-    this.runs = new Runs(recording); this.on = false; this.above = 0; this.wantAbove = false; this.now = this.runs.first(); this.before = null; this.fn = recording.open; this.pick = 0; this.walking = null;
+    this.runs = new Runs(recording); this.on = false; this.above = 0; this.wantAbove = false; this.now = this.runs.first(); this.before = null; this.fn = recording.open; this.pick = 0; this.trip = null;
     this.ground = new THREE.Group(); this.tags = []; this.old = new Map(); this.zoom = 1; this.pan = { x: 0, z: 0 };
-    this.arrows = pattern((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#0005'; g.lineWidth = 8; g.beginPath(); g.moveTo(20, 10); g.lineTo(40, 32); g.lineTo(20, 54); g.stroke(); });
+    this.arrows = pattern((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#9a6a2a99'; g.lineWidth = 8; g.beginPath(); g.moveTo(20, 10); g.lineTo(40, 32); g.lineTo(20, 54); g.stroke(); });
     this.dashes = pattern((g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.fillRect(0, 0, 36, 64); });
     this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.ray = new THREE.Raycaster(); this.spot = new THREE.Vector3();
     const { el, $ } = this;
     document.head.append(el('link', { rel: 'stylesheet', href: 'paths.css' }));
-    this.panel = el('section', { id: 'paths', className: 'panel', hidden: true, ariaLabel: recording.title }); document.body.append(this.panel);
+    this.panel = el('section', { id: 'paths', className: 'panel', hidden: true, ariaLabel: recording.title }); this.bar = el('section', { id: 'pathbar', className: 'panel', hidden: true, ariaLabel: 'Going along the path' }); document.body.append(this.panel, this.bar);
     this.button = el('button', { textContent: 'What if', onclick: () => (this.on ? this.leave() : this.begin()) }); $('bMap').before(this.button);
     for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree, [data-close]') ?? box.lastChild).before(el('button', { textContent: 'Change an input, change the path', onclick: () => this.begin() }));
     this.listen();
@@ -82,7 +85,7 @@ export class Paths {
     addEventListener('pointermove', (e) => {
       if (!held || !mine(e)) return;
       const dx = e.clientX - held.x, dy = e.clientY - held.y; Object.assign(held, { x: e.clientX, y: e.clientY, far: held.far + Math.abs(dx) + Math.abs(dy) });
-      if (!over(e)) return; e.stopPropagation();
+      if (!over(e)) return; e.stopPropagation(); this.along = false;
       const metre = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (this.reach ?? 100)) / innerHeight; this.pan.x -= dx * metre; this.pan.z -= (dy * metre) / UP.y;
     }, true);
     addEventListener('pointerup', (e) => {
@@ -91,6 +94,11 @@ export class Paths {
       const hit = this.under(e.clientX, e.clientY); if (hit !== null) { e.stopPropagation(); this.tell(hit); }
     }, true);
     addEventListener('wheel', (e) => { if (!over(e)) return; e.preventDefault(); e.stopPropagation(); this.closer(Math.exp(e.deltaY * 0.0012)); }, { capture: true, passive: false });
+  }
+  /** The keys of the controls. Returns whether it was one of them. */
+  key(code) {
+    if (!this.on || !this.trip) return false;
+    const press = { Comma: () => this.go('back'), Period: () => this.go('next'), KeyP: () => this.go(this.trip.moving || this.trip.playing ? 'stop' : 'play') }[code]; press?.(); return Boolean(press);
   }
   closer(by) { this.zoom = Math.min(1.6, Math.max(0.12, this.zoom * by)); }
   under(x, y) {
@@ -110,23 +118,23 @@ export class Paths {
     if (this.on) return;
     this.clear();
     for (const id of ['talk', 'card', 'help', 'map', 'levers', 'start', 'code']) if (!this.$(id).hidden) this.shut(id);
-    this.from = { x: this.you.position.x, z: this.you.position.z }; this.on = this.wantAbove = true; this.above = 1; document.body.classList.add('whatif'); this.panel.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground);
+    this.from = { x: this.you.position.x, z: this.you.position.z }; this.on = this.wantAbove = true; this.above = 1; document.body.classList.add('whatif'); this.panel.hidden = this.bar.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground);
     this.before = null; this.open(this.fn); this.panel.querySelector('button').focus({ preventScroll: true });
   }
   leave() {
-    this.on = this.wantAbove = false; this.above = 0; this.walking = null; this.panel.hidden = true; this.recentre(); this.button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('overhead', 'whatif');
+    this.on = this.wantAbove = false; this.above = 0; this.trip = null; this.panel.hidden = this.bar.hidden = true; this.recentre(); this.button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('overhead', 'whatif');
     this.scene.remove(this.ground); clear(this.ground); this.wipe(); if (!this.$('talk').hidden) this.shut('talk');
     if (!this.busy()) { this.you.path = null; this.you.position.set(this.from.x, 0, this.from.z); } this.$('view').firstChild.focus({ preventScroll: true });
   }
   open(fn) {
     if (!this.$('talk').hidden) this.shut('talk');
-    this.fn = fn; this.before = null; this.pick = 0; this.zoom = 1; this.pan = { x: 0, z: 0 }; this.walking = null; this.wantAbove = true;
+    this.fn = fn; this.before = null; this.pick = 0; this.zoom = innerWidth > 820 ? 1 : 0.45; this.pan = { x: 0, z: 0 }; this.along = this.wantAbove = true;
     const { x0, x1 } = this.logic.bounds; this.scale = Math.min(1, WIDEST / (x1 - x0)); this.middle = (x0 + x1) / 2; this.south = this.north - 24;
-    this.draw(); this.stand(); this.check();
+    this.draw(); this.stand(); this.go('play', this.calm.matches); this.check();
   }
   choose(key) {
     if (key === this.now) return;
-    this.before = this.now; this.now = key; this.pick = 0; this.stop(); this.draw();
+    this.before = this.now; this.now = key; this.pick = 0; const going = this.trip?.playing; this.draw(); this.turnOff(); if (going) this.go('play', this.calm.matches);
   }
   /** Compare the steps with the code this city was built from. */
   async check() {
@@ -143,71 +151,79 @@ export class Paths {
     this.known = { roads: new Set(), nodes: new Set() }; runs.maps[fn].calls.forEach((_, i) => { const w = runs.walk(fn, i); for (const kind of ['roads', 'nodes']) w[kind].forEach((r) => this.known[kind].add(r)); });
     this.parted = this.parting();
     const flat = (mesh, x, z, y) => { mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y, z); this.ground.add(mesh); return mesh; };
-    const slab = flat(new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * scale + 8, y1 * scale + 16), new THREE.MeshStandardMaterial({ color: '#eef1f6', roughness: 0.95 })), 0, this.south - (y1 * scale) / 2, 0.06); slab.receiveShadow = true;
+    const field = { x0: -((x1 - x0) * scale) / 2 - 9, x1: ((x1 - x0) * scale) / 2 + 9, z0: this.south - y1 * scale - 9, z1: this.south + 9 }, grass = meadow(field.x1 - field.x0, field.z1 - field.z0); grass.position.set(0, 0.04, (field.z0 + field.z1) / 2); this.ground.add(grass);
     const place = (points) => round(points).map(([x, y]) => { const p = this.at({ x, y }); return [p.x, p.z]; });
+    this.stands = {}; const lines = [];
     for (const road of logic.roads) {
-      const state = this.way?.roads.has(road.id) ? 2 : this.known.roads.has(road.id) ? 1 : 0;
-      const mesh = new THREE.Mesh(strip(place(road.points), [0.55, 1.1, 1.7][state] * scale, 0.09 + state * 0.03), new THREE.MeshBasicMaterial({ color: [NEVER, OTHER, NOW][state], map: [this.dashes, null, this.arrows][state], transparent: !state, side: THREE.DoubleSide })); this.ground.add(mesh);
+      const line = place(road.points), state = this.way?.roads.has(road.id) ? 2 : this.known.roads.has(road.id) ? 1 : 0;
+      const mesh = new THREE.Mesh(strip(line, [0.9, 1.3, 2.3][state] * scale, 0.09 + state * 0.03), new THREE.MeshBasicMaterial({ color: [NEVER, OTHER, NOW][state], map: [this.dashes, null, this.arrows][state], transparent: !state, side: THREE.DoubleSide })); lines.push(line); this.ground.add(mesh);
     }
-    const start = place([[0, -5], [0, 0]]); this.ground.add(new THREE.Mesh(strip(start, 1.7 * scale, 0.15), new THREE.MeshBasicMaterial({ color: this.way ? NOW : NEVER, side: THREE.DoubleSide })));
+    const start = place([[0, -5], [0, 0]]); lines.push(start); this.ground.add(new THREE.Mesh(strip(start, 2.3 * scale, 0.15), new THREE.MeshBasicMaterial({ color: this.way ? NOW : NEVER, side: THREE.DoubleSide })));
     for (const node of logic.nodes) this.raise(node, flat);
+    for (const [name, spots] of Object.entries(this.stands)) this.ground.add(many(name, spots));
+    this.ground.add(scenery(field, lines, logic.nodes.map((n) => { const { x, z } = this.at(n); return [x, z, (n.item.t === 'do' ? 9 : 4.5) * scale]; }), logic.roads.length));
     // Which building this function lives in
     const m = this.byId.get(runs.maps[fn].module), a = new THREE.Vector3(m.x, m.h, m.z), b = new THREE.Vector3(start[0][0], 0.2, start[0][1]), mid = a.clone().lerp(b, 0.5).setY(m.h + 16);
     this.ground.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 40, 0.16, 6), new THREE.MeshBasicMaterial({ color: NOW })));
-    this.tag('start', { x: 0, y: -5 }, 6, '', `${this.name(fn)} starts here`);
-    this.dot = new THREE.Mesh(new THREE.SphereGeometry(1.1 * Math.max(scale, 0.6), 18, 12), new THREE.MeshBasicMaterial({ color: PART })); this.dot.visible = false; this.ground.add(this.dot);
-    this.route = this.way ? this.way.seen.map((s) => { const line = place(logic.roads[s.road].points); return { ...s, line, long: line.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0) }; }) : []; this.leg = 0; this.gone = 0;
+    this.tag('start', { x: 0, y: -5 }, 6, '', `${this.name(fn)} starts here`, runs.maps[fn].module);
+    this.dot = new THREE.Group(); this.dot.add(new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 16).rotateX(Math.PI).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ color: PART })), new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: PART }))); this.dot.scale.setScalar(Math.max(scale, 0.6)); this.ground.add(this.dot);
+    const length = (line) => line.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0), been = new Set();
+    this.route = this.way ? [{ road: null, node: null, way: null, line: start }, ...this.way.seen.map((s) => ({ ...s, line: place(logic.roads[s.road].points) }))].map((l) => { const again = been.has(l.road); been.add(l.road); return { ...l, again, long: length(l.line) }; }) : [];
+    this.gates = this.route.flatMap((l, i) => (l.way && l.way.sign !== 'TRY' ? [i] : [])); this.trip = this.way ? new Trip(this.route, this.gates) : null; this.show();
+    this.ground.traverse((o) => { if (o.material) o.material.fog = false; });      // from high up the haze would hide it
     this.drawPanel();
   }
   /** The first decision where this input goes another way than the one before it. */
   parting() {
     if (!this.before || !this.way) return null;
     const [was] = this.runs.calls(this.before, this.fn); if (!was) return null;
-    const then = this.runs.walk(this.fn, was.call).seen, at = this.way.seen.findIndex((s, i) => s.road !== then[i]?.road); return at < 0 ? null : this.way.seen[at].node;
+    const then = this.runs.walk(this.fn, was.call).seen, at = this.way.seen.findIndex((s, i) => s.road !== then[i]?.road); this.turned = at + 1; return at < 0 ? null : this.way.seen[at].node;
   }
   raise(node, flat) {
-    const { item } = node, { x, z } = this.at(node), k = this.scale, state = this.way?.nodes.has(node.id) ? 2 : this.known.nodes.has(node.id) ? 1 : 0, tone = ['#7d8798', '#3d5f92', '#0a377d'][state], failed = this.way?.end.how === 'error' && this.way.end.node === node.id;
+    const { item } = node, { x, z } = this.at(node), k = this.scale, state = this.way?.nodes.has(node.id) ? 2 : this.known.nodes.has(node.id) ? 1 : 0, tone = ['#6d7a5c', '#6b4d22', '#4a3410'][state], failed = this.way?.end.how === 'error' && this.way.end.node === node.id;
     if (item.t === 'do') {
       const lines = item.lines.map((l) => short(l.text, 46)), shown = lines.length > 3 ? [...lines.slice(0, 2), `and ${lines.length - 2} more`] : lines;
-      flat(plate(shown, SIZE.COL * 0.85 * k, (2 + shown.length * 1.3) * k, ['#dfe3ea', '#d3e0f3', '#ffffff'][state], tone), x, z, 0.2);
+      flat(plate(shown, SIZE.COL * 0.85 * k, (2 + shown.length * 1.3) * k, ['#c9d8b0', '#e9d6ae', '#fff8e3'][state], tone), x, z, 0.2);
       if (failed) this.tag('end bad', node, 8, '', 'An error is raised here'); return;
     }
     if (item.t === 'end') {
       const bad = item.how === 'raise', here = this.way?.end.node === node.id, inside = item.how === 'continue' || item.how === 'break';
-      if (!inside) { const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9 * k, 1.9 * k, 0.4, 28), new THREE.MeshStandardMaterial({ color: here ? (bad || failed ? '#b8143f' : '#17805a') : ['#c3c9d3', '#8fb0dd', '#8fb0dd'][state] })); disc.position.set(x, 0.3, z); this.ground.add(disc); }
+      if (!inside) this.build(here ? 'home' : state ? 'cottage' : 'empty', x, z - 1.2 * k, 0, 1.25 * k);
       this.tag(`end ${here ? (bad || failed ? 'bad' : 'here') : ''} ${['never', 'other', 'now'][state]}`, node, here ? 9 : inside ? 1 : 6 + state / 4, HOW[item.how], item.how === 'finish' && !item.say ? 'nothing more to do' : short(this.words(node) || '', 40)); return;
     }
-    const part = this.parted === node.id, diamond = new THREE.Mesh(new THREE.CylinderGeometry(2.1 * k, 2.1 * k, 0.4, 4), new THREE.MeshStandardMaterial({ color: part ? PART : ['#c3c9d3', '#8fb0dd', '#0a377d'][state] })); diamond.position.set(x, 0.3, z); this.ground.add(diamond);
+    const part = this.parted === node.id; this.build(part ? 'flag' : 'post', x + 2.2 * k, z + 0.6 * k, 0, (part ? 0.8 : 1.2) * k);
     const code = item.text || (item.kind === 'try' ? 'to do this' : ''), key = item.kind === 'loop' ? (item.ways[0].sign === 'FOR EACH' ? 'FOR' : 'WHILE') : KIND[item.kind], rounds = item.kind === 'loop' && this.way ? this.way.seen.filter((s) => s.way === item.ways[0]).length : 0;
     this.tag(`fork ${['never', 'other', 'now'][state]} ${part ? 'part' : ''}`, node, 7 + state / 2 + (part ? 2 : 0), key, short(code, item.say ? 28 : 36), [item.say, rounds > 1 ? `${rounds} rounds` : ''].filter(Boolean).join(' · '));
     for (const w of item.ways) {
       const taken = this.way?.roads.has(w.road) ? 2 : this.known.roads.has(w.road) ? 1 : 0, more = w.sign === 'ELSE IF' ? short(w.text, 34) : '';
-      this.tag(`way ${['never', 'other', 'now'][taken]}`, w.at, 5 + taken / 2, w.sign, more);
+      const gate = this.at(w.at); this.build(taken === 2 ? 'open' : 'shut', gate.x, gate.z, 0, 1.25 * k);
+      this.tag(`way ${['never', 'other', 'now'][taken]}`, { ...w.at, y: w.at.y + 1.6 }, 5 + taken / 2, w.sign, more);
     }
   }
+  build(name, ...spot) { (this.stands[name] ??= []).push(spot); }
   tag(className, spot, rank, key, text = '', small = '') {
     const { el } = this, tag = el('span', { className: `mark ${className}` }, ...(key ? [el('b', { textContent: key })] : []), ...(text ? [el('code', { textContent: text })] : []), ...(small ? [el('small', { textContent: small })] : [])); tag.hidden = true; this.$('names').append(tag);
-    this.tags.push({ tag, at: this.at(spot), rank, w: 0, h: 0, down: className.startsWith('fork') ? 10 : 0, side: spot.side ?? 0 });     // clear of the roads that leave it
+    this.tags.push({ tag, at: this.at(spot), rank, w: 0, h: 0, down: className.startsWith('fork') ? 10 : 0, side: spot.side ?? 0, id: spot.id });     // clear of the roads that leave it
   }
 
   drawPanel() {
     const { el, runs, fn, way } = this, about = runs.maps[fn], at = this.panel.scrollTop, had = this.panel.contains(document.activeElement) && document.activeElement.textContent, now = runs.chosen(this.now), forks = (f) => runs.logic(f).nodes.filter((n) => n.item.t === 'fork').length;
     this.listed ??= Object.keys(runs.maps).filter((f) => forks(f)).map((f) => ({ f, n: forks(f), turned: runs.inputs.some((i) => runs.matters(i.id, f)) })).sort((a, b) => b.n - a.n);
-    const option = ({ f, n }) => el('option', { value: f, selected: f === fn, textContent: `${this.name(f)} (${n} ${n === 1 ? 'decision' : 'decisions'})` }), pick = el('select', { ariaLabel: 'Function', onchange: () => this.open(pick.value) }, el('optgroup', { label: 'These inputs change its path' }, ...this.listed.filter((l) => l.turned).map(option)), el('optgroup', { label: 'They make no difference here' }, ...this.listed.filter((l) => !l.turned).map(option)));
+    const option = ({ f, n }) => el('option', { value: f, selected: f === fn, textContent: `${this.name(f)}, ${runs.maps[f].module} (${n} ${n === 1 ? 'gate' : 'gates'})` }), pick = el('select', { ariaLabel: 'Function', onchange: () => this.open(pick.value) }, el('optgroup', { label: 'These inputs change its path' }, ...this.listed.filter((l) => l.turned).map(option)), el('optgroup', { label: 'They make no difference here' }, ...this.listed.filter((l) => !l.turned).map(option)));
     const key = (color, text, dashed) => el('span', {}, el('i', { style: dashed ? `background:repeating-linear-gradient(90deg,${color} 0 6px,transparent 6px 10px)` : `background:${color}` }), text), quiet = runs.inputs.filter((i) => !runs.matters(i.id, fn));
     this.panel.replaceChildren(
       el('header', {}, el('h2', { textContent: this.name(fn) }), el('button', { textContent: 'Close', onclick: () => this.leave() })),
-      el('p', { textContent: fn === runs.open ? runs.about : about.about?.replaceAll('`', '') || `In ${about.module}, lines ${about.a} to ${about.b}.` }),
+      el('button', { className: 'file', title: 'Show the code', onclick: () => this.showCode({ module: about.module, a: about.a, b: about.b }) }, el('code', { textContent: about.module }), ` lines ${about.a} to ${about.b}`),
+      ...(fn === runs.open || about.about ? [el('p', { textContent: fn === runs.open ? runs.about : about.about.replaceAll('`', '') })] : []),
       ...(this.old.get(fn) ? [el('p', { className: 'warn', textContent: 'This function has changed since the runs were recorded, so the map may be out of date. Run record_paths.py again.' })] : []),
       ...runs.inputs.filter((i) => !quiet.includes(i)).map((i) => this.choices(i, now)),
-      ...(this.calls.length > 1 ? [el('div', { role: 'group', ariaLabel: 'Which call' }, el('h3', { textContent: `Called ${times(this.calls.reduce((s, c) => s + c.times, 0))}, ${this.calls.length} different ways` }), el('div', { className: 'choices' }, ...this.calls.map((c, i) => { const b = el('button', { textContent: `${i + 1}${c.times > 1 ? ` (${times(c.times)})` : ''}`, onclick: () => { this.stop(); this.pick = i; this.before = null; this.draw(); } }); b.setAttribute('aria-pressed', i === this.pick); return b; })))] : []),
+      ...(this.calls.length > 1 ? [el('div', { role: 'group', ariaLabel: 'Which call' }, el('h3', { textContent: `Called ${times(this.calls.reduce((s, c) => s + c.times, 0))}, ${this.calls.length} different ways` }), el('div', { className: 'choices' }, ...this.calls.map((c, i) => { const b = el('button', { textContent: `${i + 1}${c.times > 1 ? ` (${times(c.times)})` : ''}`, onclick: () => { this.pick = i; this.before = null; const going = this.trip?.playing; this.draw(); if (going) this.go('play', this.calm.matches); } }); b.setAttribute('aria-pressed', i === this.pick); return b; })))] : []),
       el('p', { className: 'result', role: 'status' }, ...this.told()),
-      el('div', { className: 'row' }, ...(way ? [el('button', { className: 'go', textContent: this.walking ? 'Stop walking' : 'Walk this path', onclick: () => (this.walking ? this.stop() : this.walk()) })] : []), ...(this.wantAbove ? [['Closer', 0.7], ['Further', 1.4]].map(([textContent, by]) => el('button', { textContent, onclick: () => this.closer(by) })) : [el('button', { textContent: 'See it from above', onclick: () => { this.stop(); this.wantAbove = true; this.drawPanel(); } })])),
       el('div', { className: 'key' }, key(NOW, 'This input'), key(OTHER, 'Only other inputs'), key(NEVER, 'Never taken', true), ...(this.parted !== null ? [key(PART, 'Where it turns off')] : [])),
       el('label', { className: 'other' }, 'Another function', pick),
       ...(quiet.length ? [el('details', { open: quiet.length === runs.inputs.length }, el('summary', { textContent: `${quiet.length} ${quiet.length === 1 ? 'input makes' : 'inputs make'} no difference here` }), ...quiet.map((i) => this.choices(i, now)))] : []),
       el('p', { className: 'small', textContent: `Every path is a real run: ${Object.keys(runs.runs).length} were recorded on ${new Date(`${runs.on}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, one for each combination of inputs.` }));
-    this.panel.scrollTop = at; if (had) [...this.panel.querySelectorAll('button')].find((b) => b.textContent === had)?.focus({ preventScroll: true });
+    this.drawBar(); this.panel.scrollTop = at; if (had) [...this.panel.querySelectorAll('button')].find((b) => b.textContent === had)?.focus({ preventScroll: true });
   }
   choices(input, now) {
     const { el, runs } = this;
@@ -218,26 +234,81 @@ export class Paths {
     const { el, way, logic } = this; if (!way) return ['With this input the program never gets to this function.'];
     const asked = way.seen.filter((s) => s.way && s.way.sign !== 'TRY').length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
     if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push(`It turns off at `, el('code', { textContent: short(item.text || 'try', 60) }), '. '); } else if (this.before) out.push('The same path as before. ');
-    out.push(`${asked} ${asked === 1 ? 'decision' : 'decisions'}, then `);
+    out.push(`${asked} ${asked === 1 ? 'gate' : 'gates'}, then `);
     if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else if (way.end.how === 'lost') out.push('the program goes on in a way this map can’t show.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
     return out;
   }
 
-  // ---- on foot ----
+  // ---- going along it ----
   stand() { const p = this.at({ x: 0, y: -5 }); this.you.position.set(p.x, 0, p.z + 1); this.you.path = null; this.you.speed = 0; this.you.heading = Math.PI; this.look.yaw = 0; }
-  walk() {
-    this.wantAbove = false; this.look.want = 15; this.look.pitch = 0.5; this.stand(); this.walking = { leg: -1, wait: 0, been: new Set() }; if (!this.$('talk').hidden) this.shut('talk'); this.drawPanel(); this.nextLeg();
+  /** play, stop, next, back or start. `hold` leaves it standing. */
+  go(what, hold = false) {
+    if (!this.trip || hold) return;
+    if (!this.$('talk').hidden) this.shut('talk');
+    this.along = true; this.you.path = null; this.trip[what](); this.show(); if (!this.wantAbove) this.put(); this.drawBar();
   }
-  nextLeg() {
-    const w = this.walking; w.leg += 1; const leg = this.route[w.leg]; if (!leg) { this.stop(); return; }
-    w.again = w.been.has(leg.road); w.been.add(leg.road); w.wait = w.again || leg.node === null ? 0 : 0.7; this.you.path = leg.line.map(([x, z]) => ({ x, z }));
+  /** After another input was chosen: wait at the gate where the way turns off. */
+  turnOff() {
+    const gate = this.parted === null ? -1 : this.gates.indexOf(this.turned); if (this.trip && gate >= 0) this.trip.arrive(gate + 1);
+    this.show(); if (!this.wantAbove && this.trip) this.put(); this.drawBar();
   }
-  stop() { if (!this.walking) return; this.walking = null; this.you.path = null; this.drawPanel(); }
+  /** Where on the ground the trip has got to. */
+  spotOn() {
+    const n = this.trip.leg(), leg = this.route[n], { line } = leg; let left = Math.min(leg.long, this.trip.s - this.trip.from[n]);
+    for (let i = 1; i < line.length; i++) { const [a, b] = [line[i - 1], line[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (left <= l || i === line.length - 1) { const t = l ? Math.min(1, left / l) : 0; return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, turn: Math.atan2(b[0] - a[0], b[1] - a[1]) }; } left -= l; }
+    return { x: line[0][0], z: line[0][1], turn: Math.PI };
+  }
+  show() { this.dot.visible = Boolean(this.trip) && this.wantAbove; if (this.trip) { const { x, z } = this.spotOn(); this.dot.position.set(x, 0.3, z); } }
+  put() { const { x, z, turn } = this.spotOn(); this.you.position.set(x, 0, z); this.you.heading = this.trip.goal !== null && this.trip.goal <= this.trip.mark ? turn + Math.PI : turn; }
+  /** Leads you along the path while you are on foot. Returns whether it did. Your own steps stop it. */
+  lead() {
+    if (!this.on || this.wantAbove || !this.trip) return false;
+    const going = this.trip.moving || this.trip.playing;
+    if (this.steering()) { if (going) { this.trip.stop(); this.drawBar(); } return false; }
+    if (this.trip.moving) { this.still(); this.put(); }
+    return going;
+  }
+  view(above) {
+    if (above === this.wantAbove) return;
+    this.wantAbove = above; this.show();
+    if (!above) { this.look.want = 15; this.look.pitch = 0.5; this.look.yaw = 0; this.you.path = null; if (this.trip) this.put(); }
+    this.drawPanel();
+  }
+  /** Which gate this is, what it asks, what the answer was, and where in the code. */
+  here() {
+    const { trip, route, gates, logic, way: walk } = this, about = this.runs.maps[this.fn], n = gates.length;
+    if (trip.mark === trip.last && trip.atMark) {
+      const item = logic.nodes[walk.end.node]?.item, line = item?.a ?? item?.lines?.[0].a ?? about.b;
+      if (walk.end.how === 'error') return { title: 'The end', code: '', text: 'An error is raised here.', line };
+      if (walk.end.how === 'lost' || walk.end.how === 'cut') return { title: 'As far as it goes', code: '', text: 'The program went on, but the map can’t show how.', line };
+      return { title: 'The end', code: item.text ? short(item.how === 'return' ? `return ${item.text}` : item.text, 90) : '', text: item.say ? `${item.say[0].toUpperCase()}${item.say.slice(1)}.` : '', line };
+    }
+    if (!trip.mark) return { title: 'The start', code: this.name(this.fn), text: `${n || 'No'} ${n === 1 ? 'gate' : 'gates'} on this path.`, line: about.a };
+    const { way, node } = route[gates[trip.mark - 1]], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';
+    const code = { if: `if ${yes ? way.text : item.text}`, loop: `${item.ways[0].sign === 'FOR EACH' ? 'for' : 'while'} ${item.text}`, match: `match ${item.text}`, try: `except ${way.text}` }[item.kind];
+    const text = { if: way.sign === 'THEN' ? 'Yes, so THEN.' : yes ? 'Not the ones before, but this one: ELSE IF.' : 'No, so ELSE.', loop: way.round ? 'Yes, so round it goes.' : 'No more, so it goes on.', match: `It goes to ${way.sign}.`, try: 'That error came up, and this deals with it.' }[item.kind];
+    return { title: `Gate ${trip.mark} of ${n}${trip.atMark ? '' : ', passed'}`, code: short(code, 90), text, line: way.a ?? item.a };
+  }
+  drawBar() {
+    const { el, trip } = this, had = this.bar.contains(document.activeElement) && document.activeElement.dataset.do, { module } = this.runs.maps[this.fn];
+    if (!trip) { this.bar.replaceChildren(el('p', { textContent: 'With this input the program never gets to this function, so there is no path to follow.' })); return; }
+    const at = trip.mark && trip.atMark ? (trip.mark === trip.last ? this.way.end.node : this.route[this.gates[trip.mark - 1]].node) : null; for (const t of this.tags) if (t.id !== undefined) t.tag.classList.toggle('at', t.id === at);
+    const now = this.here(), going = trip.moving || trip.playing, first = !trip.mark && trip.atMark, last = trip.mark === trip.last && trip.atMark;
+    const button = (id, textContent, onclick, more = {}) => { const b = el('button', { textContent, onclick, ...more }); b.dataset.do = id; return b; };
+    this.bar.replaceChildren(
+      el('div', { className: 'now', role: 'status' }, el('b', { textContent: now.title }), ...(now.code ? [el('code', { textContent: now.code })] : []), el('span', { textContent: now.text })),
+      button('code', '', () => this.showCode({ module, a: Math.max(1, now.line - 4), b: now.line + 8 }), { className: 'file', title: 'Show the code' }),
+      el('div', { className: 'row' }, button('start', 'Start again', () => this.go('start'), { disabled: first }), button('back', 'Last gate', () => this.go('back'), { disabled: first, title: 'Key: ,' }),
+        button('play', going ? 'Stop' : 'Play', () => this.go(going ? 'stop' : 'play'), { className: 'go', title: 'Key: P' }), button('next', trip.mark >= trip.last - 1 ? 'To the end' : 'Next gate', () => this.go('next'), { disabled: last, title: 'Key: .' }),
+        button('view', this.wantAbove ? 'Walk it' : 'See from above', () => this.view(!this.wantAbove)), ...(this.wantAbove ? [button('closer', 'Closer', () => this.closer(0.7)), button('further', 'Further', () => this.closer(1.4))] : [])));
+    this.bar.querySelector('.file').append(el('code', { textContent: module }), ` line ${now.line}`);
+    if (had) { const b = [...this.bar.querySelectorAll('button')].find((x) => x.dataset.do === had); (!b || b.disabled ? this.bar.querySelector('.go') : b).focus({ preventScroll: true }); }
+  }
   /** What is within reach, for the E key. */
-  near() { return this.logic.nodes.filter((n) => n.item.t !== 'do').map((n) => ({ at: { ...this.at(n), label: 1.6 }, text: n.item.t === 'fork' ? 'Look at this decision' : 'Look at this ending', run: () => this.tell(n.id) })); }
+  near() { return this.logic.nodes.filter((n) => n.item.t !== 'do').map((n) => ({ at: { ...this.at(n), label: 1.6 }, text: n.item.t === 'fork' ? 'Look at this gate' : 'Look at this ending', run: () => this.tell(n.id) })); }
   /** Who goes along here, and which input would. */
   tell(id) {
-    this.stop(); const { runs, fn, logic, way } = this, { item } = logic.nodes[id], about = runs.maps[fn], options = [], lines = item.lines ?? [{ a: item.a, b: item.b ?? item.a, text: item.text }], all = Object.keys(runs.runs).length;
+    if (this.trip?.playing) this.go('stop'); const { runs, fn, logic, way } = this, { item } = logic.nodes[id], about = runs.maps[fn], options = [], lines = item.lines ?? [{ a: item.a, b: item.b ?? item.a, text: item.text }], all = Object.keys(runs.runs).length;
     const send = (road, sign) => { const [key] = runs.through(fn, 'roads', road, this.now); if (!key || way?.roads.has(road)) return; options.push([`Go ${sign}: choose ${this.chosenText(key)}`, () => { this.choose(key); this.tell(id); }, true]); };
     let text;
     if (item.t === 'fork') {
@@ -245,7 +316,7 @@ export class Paths {
     } else { const n = runs.through(fn, 'nodes', id, this.now).length; text = `${lines.map((l) => l.text).filter(Boolean).join('\n')}\n${way?.nodes.has(id) ? 'This input comes here.' : 'This input does not come here.'} ${n ? `${n} of ${all} runs do.` : 'No recorded run does.'}`; if (n && !way?.nodes.has(id)) send(item.road, 'here'); }
     for (const to of new Set([...(item.calls ?? []), ...lines.flatMap((l) => l.calls ?? [])])) if (to !== fn && this.listed.some((l) => l.f === to)) options.push([`Go into ${this.name(to)}`, () => this.open(to)]);
     const title = item.t === 'fork' ? `${KIND[item.kind].toLowerCase()} ${item.text}` : item.t === 'do' ? 'What it does here' : HOW[item.how].toLowerCase();
-    this.talk({ who: item.t === 'fork' ? 'A decision' : item.t === 'do' ? 'A step' : 'The end of a path', of: `in ${this.name(fn)}, ${about.module}${lines[0].a ? `, line ${lines[0].a}` : ''}`, title: item.say || title, text: item.say && item.t === 'fork' ? `In the code: ${title}\n${text}` : text, options: [...options, ...(lines[0].a ? [['Show me the code', () => this.showCode({ module: about.module, a: Math.max(1, lines[0].a - 4), b: lines.at(-1).b + 6 })]] : []), ['Close', () => this.shut('talk')]] });
+    this.talk({ who: item.t === 'fork' ? 'A gate' : item.t === 'do' ? 'A step' : 'The end of a path', of: `in ${this.name(fn)}, ${about.module}${lines[0].a ? `, line ${lines[0].a}` : ''}`, title: item.say || title, text: item.say && item.t === 'fork' ? `In the code: ${title}\n${text}` : text, options: [...options, ...(lines[0].a ? [['Show me the code', () => this.showCode({ module: about.module, a: Math.max(1, lines[0].a - 4), b: lines.at(-1).b + 6 })]] : []), ['Close', () => this.shut('talk')]] });
   }
 
   /** Before the city moves on. */
@@ -253,26 +324,18 @@ export class Paths {
     if (!this.on) return;
     if (this.busy()) { this.leave(); return; }
     if (!this.calm.matches) this.arrows.offset.x -= dt * 0.8;
-    const w = this.walking, { you } = this;
-    if (w) {
-      this.still();
-      if (you.path === null) this.stop();                            // they took over with the keys
-      else if (you.path.length) you.follow(dt, w.again ? 60 : 8, true);        // the city's own walking adds to this
-      else if ((w.wait -= dt) <= 0) this.nextLeg();
-    } else if (this.wantAbove && you.speed > 0) { this.wantAbove = false; this.look.want = 15; this.look.pitch = 0.5; this.drawPanel(); }
-    this.roll(dt);
-  }
-  /** From above, a ball runs along the path again and again, in the order the code ran. */
-  roll(dt) {
-    this.dot.visible = Boolean(this.route.length) && !this.walking && !this.calm.matches; if (!this.dot.visible) return;
-    this.gone += dt * 26; let leg = this.route[this.leg];
-    while (this.gone > leg.long) { this.gone -= leg.long; this.leg += 1; if (this.leg >= this.route.length) { this.leg = 0; this.gone = 0; } leg = this.route[this.leg]; }
-    let left = this.gone; for (let i = 1; i < leg.line.length; i++) { const [a, b] = [leg.line[i - 1], leg.line[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (left <= l || i === leg.line.length - 1) { const t = l ? Math.min(1, left / l) : 0; this.dot.position.set(a[0] + (b[0] - a[0]) * t, 1, a[1] + (b[1] - a[1]) * t); break; } left -= l; }
+    if (this.wantAbove && this.steering()) this.view(false);
+    if (this.trip) {
+      const { mark, moving } = this.trip, there = this.trip.tick(dt, this.wantAbove ? 24 : 8);
+      if (there && !this.wantAbove) this.put();
+      if (there || mark !== this.trip.mark || moving !== this.trip.moving) this.drawBar();
+      this.show();
+    }
   }
   /** After the city's own camera has been placed. From above, the whole function is in view until you zoom in. */
   film(dt) {
     if (!this.on) return;
-    const wide = innerWidth > 820, talk = this.$('talk'), low = wide && !talk.hidden ? innerHeight - talk.offsetTop : 0, right = wide ? -(this.panel.offsetWidth + 18) / 2 : 0, down = wide ? low / 2 : (innerHeight - this.panel.offsetTop) / 2, { view } = this.camera;
+    const wide = innerWidth > 820, talk = this.$('talk'), low = wide ? innerHeight - (talk.hidden ? this.bar : talk).offsetTop : 0, right = wide ? -(this.panel.offsetWidth + 18) / 2 : 0, down = wide ? low / 2 : (innerHeight - this.bar.offsetTop) / 2, { view } = this.camera;
     if (!view?.enabled || view.offsetX !== right || view.offsetY !== down || view.fullWidth !== innerWidth || view.fullHeight !== innerHeight) this.camera.setViewOffset(innerWidth, innerHeight, right, down, innerWidth, innerHeight);
     this.above = this.calm.matches ? Number(this.wantAbove) : Math.max(0, Math.min(1, this.above + (this.wantAbove ? dt : -dt) / 0.9));
     const k = THREE.MathUtils.smootherstep(this.above, 0, 1); document.body.classList.toggle('overhead', k > 0.3);
@@ -280,7 +343,9 @@ export class Paths {
       const { x0, x1, y1 } = this.logic.bounds, t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), tx = t * this.camera.aspect * (1 - (2 * Math.abs(right)) / innerWidth - 0.03), ty = t * (1 - (2 * down) / innerHeight - (wide ? 0.05 : 0.2));
       const w = ((x1 - x0) / 2) * this.scale + 1, h = (y1 / 2) * this.scale + 5; let far = 0;
       for (const x of [-w, w]) for (const z of [-h, h]) { const toward = z * UP.z, up = -z * UP.y; far = Math.max(far, Math.abs(x) / tx + toward, Math.abs(up) / ty + toward); }
-      this.reach = far * this.zoom; const cx = this.pan.x, cz = this.south - h + 10 + this.pan.z;
+      this.reach = far * this.zoom;
+      if (this.zoom < 0.75 && this.trip && this.along) { const to = this.dot.position, by = Math.min(1, dt * 2.5); this.pan.x += (to.x - this.pan.x) * by; this.pan.z += (to.z - (this.south - h + 10) - this.pan.z) * by; }   // zoomed in, the view goes along
+      const cx = this.pan.x, cz = this.south - h + 10 + this.pan.z;
       this.eye ??= new THREE.Vector3(); this.camera.position.lerp(this.eye.set(cx, this.reach * UP.y, cz + this.reach * UP.z), k); this.camera.quaternion.slerp(LEANING, k);
     }
     this.camera.updateMatrixWorld(); this.label(k > 0.5 ? 1e9 : 46);
