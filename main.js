@@ -799,7 +799,7 @@ $('bPulls').onclick = togglePulls; $('bAsk').onclick = () => askClaude(); $('bMa
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
-for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
+for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
 if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
 document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
@@ -902,4 +902,4 @@ renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now -
 window.city = { changes, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 $('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known;
 if (known) works?.summary();
-(known ? renderer.domElement : $('start').querySelector('button')).focus({ preventScroll: true });
+(known ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });

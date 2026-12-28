@@ -15,7 +15,7 @@ const world = {
   },
   change: {
     id: 'pr-7', number: 7, title: 'Tax', author: 'ann', state: 'open', on: '2026-01-02T00:00:00Z', body: '<!-- hidden -->\n_Requested by **Ann**_\n\n## Why\n\nAdds `tax` to [totals](https://example.com).\n\nMore.', elsewhere: [{ path: 'readme.md', plus: 1, minus: 1 }],
-    modules: { 'pay.py': { status: 'changed', top: 'same', plus: 2, minus: 1, diff: '0.json', fns: [{ i: 0, status: 'changed', was: [3, 5], took: ['prices'] }, { name: 'refund', status: 'gone', was: [8, 9] }] }, 'old.py': { status: 'gone', fns: [], plus: 0, minus: 2, diff: '1.json' }, 'label.py': { status: 'new', fns: [], plus: 9, minus: 0, diff: '2.json' } },
+    modules: { 'pay.py': { status: 'changed', top: 'changed', sets: ['RATE'], plus: 2, minus: 1, diff: '0.json', fns: [{ i: 0, status: 'changed', was: [3, 5], took: ['prices'] }, { name: 'refund', status: 'gone', was: [8, 9] }] }, 'old.py': { status: 'gone', fns: [], plus: 0, minus: 2, diff: '1.json' }, 'label.py': { status: 'new', fns: [], plus: 9, minus: 0, diff: '2.json' } },
     routes: [{ from: 'order.py', to: 'pay.py', status: 'changed', new: [], gone: [], asked: [], answers: ['total'], takes: [], drops: [] }, { from: 'desk.py', to: 'old.py', status: 'gone', new: [], gone: [['back', 'stamp']], asked: [], answers: [], takes: [], drops: [] }],
     touched: { 'order.py': [{ fn: 0, steps: 1, by: ['pay.py', 0], end: ['pay.py', 0] }, { fn: 1, steps: 2, by: ['order.py', 0], end: ['pay.py', 0] }], 'desk.py': [{ fn: 0, steps: 1, lost: 'stamp' }], 'pay.py': [{ fn: 1, steps: 1, on: 'RATE', end: ['pay.py', -1] }] },
   },
@@ -27,7 +27,7 @@ test('each building has a status, and the ones others rely on come first', () =>
   assert.deepEqual(changes.stops, ['pay.py', 'label.py', 'old.py']);
 });
 test('people whose own code changes say how', () => {
-  assert.equal(says({ kind: 'module', id: 'pay.py' }), '1 function changes in here: total. 1 is taken out: refund. 1 more keeps its code but relies on something that changes.');
+  assert.equal(says({ kind: 'module', id: 'pay.py' }), '1 function changes in here: total. 1 is taken out: refund. Outside my functions, RATE is set to something else. 1 more keeps its code but relies on something that changes.');
   assert.equal(says({ kind: 'fn', id: 'pay.py', fn: 0 }), 'My code changes. I am now given tax too.');
   assert.match(says({ kind: 'module', id: 'label.py' }), /^I am new\. Nothing stood here before\. Labels\. No other/);
   assert.equal(says({ kind: 'module', id: 'old.py' }), 'This pull request takes my building down. Until now desk called on me.');

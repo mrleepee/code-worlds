@@ -27,9 +27,10 @@ export class Changes {
   relies(id, i) { return this.touched[id]?.find((t) => t.fn === i) ?? null; }
   /** Those elsewhere that rely on a change in this building. */
   leaning(id) { return Object.entries(this.touched).filter(([other]) => other !== id).flatMap(([other, all]) => all.filter((t) => t.end?.[0] === id).map((t) => [other, t])); }
-  /** The buildings to visit: those the most others rely on first, then those that change the most, and tests last. */
+  weight(id) { return this.leaning(id).filter(([other]) => !TEST.test(other)).length; }
+  /** The buildings to visit: those the most others rely on first, not counting tests, then those that change the most, and tests last. */
   get stops() {
-    const rank = (id) => [TEST.test(id) ? 1 : 0, -this.leaning(id).length, -((this.modules[id].plus ?? 0) + (this.modules[id].minus ?? 0))];
+    const rank = (id) => [TEST.test(id) ? 1 : 0, -this.weight(id), -((this.modules[id].plus ?? 0) + (this.modules[id].minus ?? 0))];
     return Object.keys(this.modules).filter((id) => this.modules[id].status !== 'words').map((id) => [rank(id), id]).sort(([a, x], [b, y]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || x.localeCompare(y)).map(([, id]) => id);
   }
   /** The changed lines of a building, or of one function in it. */
@@ -60,7 +61,7 @@ export class Changes {
     lines.push(routes.length ? `Routes between them: ${listed(routes)}.` : 'No route between them changes.');
     if (all.length) lines.push(`${count(all.length, 'function')} in ${count(Object.keys(this.touched).length, 'building')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
     if (change.elsewhere.length) lines.push(`${count(change.elsewhere.length, 'more file')} can’t be drawn here, such as ${change.elsewhere.toSorted((a, b) => b.plus + b.minus - a.plus - a.minus)[0].path}.`);
-    if (first) { const n = this.leaning(first).length; lines.push(`I’d look first at ${short(first)}, ${n ? `because ${count(n, 'function')} elsewhere ${n === 1 ? 'relies' : 'rely'} on what changes there` : 'where the most lines change'}.`); }
+    if (first) { const n = this.weight(first); lines.push(`I’d look first at ${short(first)}, ${n ? `because ${count(n, 'function')} elsewhere ${n === 1 ? 'relies' : 'rely'} on what changes there` : 'where the most lines change'}.`); }
     return lines.join('\n');
   }
 
@@ -110,7 +111,7 @@ export class Changes {
     const named = (status) => m.fns.filter((f) => f.status === status).map((f) => f.name ?? this.name(id, f.i)), lines = [];
     if (m.was) lines.push(`I used to be ${m.was}.`);
     for (const [status, say] of [['changed', (n, l) => `${count(n, 'function changes', 'functions change')} in here: ${l}.`], ['new', (n, l) => `${count(n, 'is', 'are')} new: ${l}.`], ['gone', (n, l) => `${count(n, 'is', 'are')} taken out: ${l}.`]]) { const l = named(status); if (l.length) lines.push(say(l.length, some(l, 4))); }
-    if (m.top === 'changed') lines.push(lines.length ? 'The lines outside my functions change too.' : 'Only the lines outside my functions change.');
+    if (m.top === 'changed') lines.push(m.sets ? `Outside my functions, ${some(m.sets, 3)} ${m.sets.length === 1 ? 'is' : 'are'} set to something else.` : lines.length ? 'The lines outside my functions change too.' : 'Only the lines outside my functions change.');
     for (const [l, say] of [...routes, [ends('to', 'new'), (l) => `${l} will start using me.`], [ends('to', 'gone'), (l) => `${l} will stop using me.`]]) if (l.length) lines.push(say(some(l, 4)));
     const inner = this.touched[id]?.length; if (inner) lines.push(`${count(inner, 'more keeps its code but relies', 'more keep their code but rely')} on something that changes.`);
     const order = ['changed', 'gone', 'new'], mates = m.fns.filter((f) => f.status !== 'words').toSorted((x, y) => order.indexOf(x.status) - order.indexOf(y.status)).map((f) => ({ ref: f.i === undefined ? { kind: 'module', id } : { kind: 'fn', id, fn: f.i }, name: f.name ?? this.name(id, f.i), at: '', why: { new: 'new', gone: 'taken out', changed: this.briefly(id, f) }[f.status], code: this.code(id, f) }));

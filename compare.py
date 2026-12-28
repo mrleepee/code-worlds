@@ -234,6 +234,8 @@ class Difference:
             if self.top[key] == "changed":
                 then, now = values(before[moved.get(key, key)], language), values(module, language)
                 self.reset[key] = {name for name in then if name in now and then[name] != now[name]}
+                if self.reset[key]:
+                    self.modules[key]["sets"] = sorted(self.reset[key])
         self.routes = self.find_routes()
         self.touched = self.find_touched()
 

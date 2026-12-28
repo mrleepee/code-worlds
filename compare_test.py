@@ -104,6 +104,7 @@ class Comparing(Shop):
         found = self.compared({**first, "shop/pay.py": first["shop/pay.py"].replace("RATE = 2", "RATE = 3")})
         total = self.names("pay.py", found["touched"]["pay.py"])
         self.assertEqual((list(total), total["total"]["on"]), (["total"], "RATE"))
+        self.assertEqual(found["modules"]["pay.py"]["sets"], ["RATE"])
         self.assertEqual(self.names("order.py", found["touched"]["order.py"])["quote"]["steps"], 3)
         self.assertEqual(self.names("kept.py", found["touched"]["kept.py"])["alone"]["on"], "RATE")
         self.assertEqual({r["from"]: r["answers"] for r in found["routes"]}, {"kept.py": ["RATE"]})
