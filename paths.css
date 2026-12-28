@@ -12,7 +12,7 @@ body:has(#talk:not([hidden])) #pathbar{visibility:hidden}
 #paths details{font-size:14.5px}#paths details>div{margin-top:9px}#paths summary{cursor:pointer;color:var(--blue);font-weight:500}
 .mark{position:fixed;left:0;top:0;pointer-events:none;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 6px;width:max-content;max-width:260px;text-align:center;background:#fffaec;color:#4a3410;border-radius:7px;padding:3px 8px;font-size:13px;line-height:1.25;box-shadow:0 2px 8px #2b3d1c59}
 .mark code{font:500 13px/1.25 "Ubuntu Mono",monospace;overflow-wrap:anywhere;min-width:0}.mark small{flex-basis:100%;font-size:12.5px;color:#6b5a3c}.mark b{font-size:11.5px;letter-spacing:.03em}
-.mark.fork.now{background:#2f5a34;color:#fff}.mark.fork.now small{color:#dcebcf}.mark.at{outline:4px solid #ffc93c;outline-offset:1px}.mark.part{box-shadow:0 0 0 3px var(--coral)}
+.mark.fork.now{background:#2f5a34;color:#fff}.mark.fork.now small{color:#dcebcf}.mark.brief code,.mark.brief small{display:none}.mark.at{outline:4px solid #ffc93c;outline-offset:1px}.mark.part{box-shadow:0 0 0 3px var(--coral)}
 .mark.way{padding:1px 6px;border-radius:4px}.mark.way.now{background:#2f5a34;color:#fff}.mark.never{background:#e3ecd3;color:#55643f;box-shadow:0 0 0 1px #a9bd8c}
 .mark.end.here{background:#9c4220;color:#fff}.mark.end.bad{background:var(--coral-ink);color:#fff}
 body.overhead .name,body.overhead #prompt,body.whatif #steps,body.whatif #left{display:none}

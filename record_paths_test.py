@@ -78,6 +78,14 @@ class Recording(unittest.TestCase):
             found = record_paths.record({**CONF, "words": {}, "inputs": [{"id": "a", "ask": "?", "choices": [{"id": "x", "label": "X"}]}]}, Path(d))
         self.assertEqual(found["maps"]["main.py::f"]["calls"], [{"went": [[-1, 1, 5], [0, 1, 5]]}])
 
+    def test_words_for_the_second_of_two(self):
+        maps = {"m.py::f": {"steps": record_paths.Module("m.py", "def f(x):\n    if x:\n        a()\n    if x:\n        b()\n").logic("f")}}
+        record_paths.describe(maps, {"m.py::f#x@2": "again"})
+        self.assertEqual([s["ways"][0].get("say") for s in maps["m.py::f"]["steps"]], [None, "again"])
+        for wrong in ("x@3", "x@0", "a()@2", "a()@0"):
+            with self.subTest(wrong), self.assertRaises(SystemExit):
+                record_paths.describe(maps, {f"m.py::f#{wrong}": "never"})
+
     def test_loops_and_else_if(self):
         source = "def f(xs):\n    for x in xs:\n        if x == 1:\n            continue\n        elif x == 2:\n            break\n        else:\n            y = 1 if x else 2\n    while xs:\n        xs.pop()\n    return xs if y else None\n"
         steps = record_paths.Module("m.py", source).logic("f")

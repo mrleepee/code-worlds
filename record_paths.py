@@ -22,6 +22,7 @@ import builtins
 import importlib.util
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -469,12 +470,17 @@ def lines_of(steps):
 
 
 def describe(maps: dict, words: dict) -> None:
-    """Put what a person wrote beside the code it is about. It has to be there, and only once."""
+    """Put what a person wrote beside the code it is about. It has to be there, and only once, or with "@2" at the end for the second one."""
     for where, say in words.items():
         name, _, text = where.partition("#")
+        text, _, nth = text.rpartition("@") if re.search(r"@\d+$", text) else (text, "", "")
         if name not in maps:
             sys.exit(f"paths.json describes {name}, which no run went into.")
         found = [step for step in lines_of(maps[name]["steps"]) if text == step["text"]] or [step for step in lines_of(maps[name]["steps"]) if text in step["text"]]
+        if nth:
+            if not 0 < int(nth) <= len(found):
+                sys.exit(f"paths.json describes number {nth} of \"{text}\" in {name}, which is there {len(found)} times.")
+            found = [found[int(nth) - 1]]
         if len(found) != 1:
             sys.exit(f"paths.json describes \"{text}\" in {name}, which is there {len(found)} times.")
         found[0]["say"] = say
