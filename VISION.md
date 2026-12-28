@@ -96,13 +96,13 @@ None of this is started. The three parts share one foundation: comparing two ver
 
 **Walk through a pull request.** You choose a pull request, and the city shows what it touches:
 
-- **What changes stands out.** The buildings it alters are highlighted, and so is a route that is new or gone.
+- **What changes stands out.** The buildings it alters are highlighted. So are the routes: new ones, removed ones, and changed ones that still join the same places but do something different on the way. You can tell the three apart, and a removed route stays visible so you can see what used to be there.
 - **The people affected can tell you.** Ask anyone there how this pull request changes what they do. That includes people whose own code stays the same but who rely on something that doesn't.
 - **Claude has the summary.** Claude can say what the pull request is for, what it changes overall and where to look first.
 
 The aim is to understand a pull request. Writing, approving and merging it stay where they are today. Until it is merged, what it shows is a proposal, and must look like one. Today people answer from one version of the code, so nobody can say what is about to change for them.
 
-**Still to settle:** how a changed building and a new route should look, and whether Claude leads you round the changes or you find your own way.
+**Still to settle:** how changed buildings, and new, changed and removed routes, should look, and whether Claude leads you round the changes or you find your own way.
 
 ## Also not started
 
