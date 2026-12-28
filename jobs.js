@@ -229,7 +229,7 @@ export class Jobs {
     if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever that building deals with.`, groups: [...this.group('In this building', [this.asPerson(p.module, opening(this.modules[p.module].doc || this.modules[p.module].job?.a, 110), null)]), ...this.askModule(p.module, WHO).groups] };
     if (p.leads && mine.length) {
       const { on, by } = this.neighbours(p.borough), busiest = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length);
-      return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough. ${mine.length > 1 ? 'Those that most others depend on come first.' : ''}`.trim(), groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'building depends', 'buildings depend')} on it` : 'no other building imports it', null))) };
+      return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough. ${mine.length > 1 && this.modules[busiest[0]].in.length ? 'Those that most others depend on come first.' : ''}`.trim(), groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'building depends', 'buildings depend')} on it` : 'no other building imports it', null))) };
     }
     return { text: 'Nobody. I work on my own here, as far as the city can see.', groups };
   }
