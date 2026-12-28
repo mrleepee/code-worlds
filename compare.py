@@ -12,6 +12,7 @@ What stands where comes from places.json, which is left as it is: a proposal doe
 """
 
 import ast
+import importlib
 import json
 import os
 import re
@@ -23,12 +24,12 @@ import textwrap
 from collections import Counter, deque
 from pathlib import Path, PurePosixPath
 
-from extract import HERE, City
+from extract import HERE, READERS, SUFFIXES, City, fetch_parsers, language_of
 from places import Places
 
 LARGEST = 1_000_000  # bytes of one file; anything longer is not code to read
 CHANGED, GONE = "changes", "removed"  # in the copy, under HIDDEN: what changes in the files there are, and in those that are taken away
-MAKERS = ("__init__", "__new__", "__post_init__")
+MAKERS = ("__init__", "__new__", "__post_init__", "constructor")
 LONGEST = 4000  # lines of one file's changes that are kept for the page
 HIDDEN = ".code-worlds"  # holds the copies, by a name the readers skip: this repository has a city too, and data/ is inside it
 
@@ -181,6 +182,20 @@ def keyed(module: dict) -> dict:
 def own_text(module: dict, index: int | None = None) -> str:
     """The code of a function. For a class, or for the module itself (None), what is left without the functions in it."""
     lines, fns = module["source"].splitlines(), module["fns"]
+    if any("at" in f for f in fns):  # the reader says exactly where each one is, because several can share a line
+        begin, end = (0, len(module["source"])) if index is None else fns[index]["at"]
+        left, at = "" if index is None else fns[index].get("pre", ""), begin  # const or export const, which it may share
+        if index is not None and fns[index]["k"] != "class":
+            return left + module["source"][begin:end]
+        for a, b in sorted(f["at"] for i, f in enumerate(fns) if i != index and begin <= f["at"][0] and f["at"][1] <= end):
+            if a >= at:
+                left, at = left + module["source"][at:a], b
+                if comma := re.match(r"\s*,", module["source"][at:end]):  # one of several in a const, as in const a = () => 1, b = 2
+                    at += comma.end()
+                elif left.rstrip().endswith(","):
+                    left = left.rstrip()[:-1]
+        left = re.sub(r"^\s*(export\s+)?(const|let|var)\s*;?\s*$", "", left + module["source"][at:end], flags=re.M)
+        return "\n".join(line for line in left.splitlines() if line.strip(" \t;"))
     a, b = (1, len(lines)) if index is None else (fns[index]["a"], fns[index]["b"])
     if index is None or fns[index]["k"] == "class":
         inner = {n for i, f in enumerate(fns) if i != index and a <= f["a"] and f["b"] <= b for n in range(f["a"], f["b"] + 1)}
@@ -188,8 +203,15 @@ def own_text(module: dict, index: int | None = None) -> str:
     return "\n".join(lines[a - 1 : b])
 
 
+def part_of(language: str, name: str):
+    """A function that a language's reader offers for comparing: meaning, values or unreadable. None if it has none of its own."""
+    return getattr(importlib.import_module(READERS[language]), name, None)
+
+
 def meaning(text: str, language: str) -> str:
-    """The code without its layout, and for Python without its comments and descriptions, so that a change of words is not taken for a change of behaviour."""
+    """The code without its layout, and for Python and JavaScript without its comments and descriptions, so that a change of words is not taken for a change of behaviour."""
+    if own := part_of(language, "meaning"):
+        return own(text)
     if language == "python":
         try:
             tree = ast.parse(textwrap.dedent(text))
@@ -217,6 +239,8 @@ def compared(before: str, after: str, language: str) -> str:
 
 def values(module: dict, language: str) -> dict[str, str]:
     """The names a module sets outside its functions, and what to."""
+    if own := part_of(language, "values"):
+        return own(module["source"])
     if language == "python":
         out = {}
         for node in ast.parse(module["source"]).body:
@@ -231,9 +255,9 @@ class Difference:
     """What became of every module, function and route. before and after are what a reader returns; moved gives the old name of a module by its new one.
     unread are the modules of which only one version could be read. Nothing is claimed about what they do or who uses them."""
 
-    def __init__(self, before: dict, after: dict, moved: dict[str, str], language: str = "python", unread: frozenset | set = frozenset()):
+    def __init__(self, before: dict, after: dict, moved: dict[str, str], unread: frozenset | set = frozenset()):
         self.unread = unread
-        self.before, self.after, self.moved, self.language = before, after, moved, language
+        self.before, self.after, self.moved = before, after, moved
         self.now = {was: now for now, was in moved.items()}
         self.fns, self.top = {}, {}  # (module, index) -> its status, for each function of the new version, and module -> the same for its own lines
         self.modules = {key: found for key in after if (found := self.module(key))}
@@ -242,7 +266,7 @@ class Difference:
         self.reset = {}  # module -> the names it sets to something else now
         for key, module in after.items():
             if self.top[key] == "changed" and key not in unread:
-                then, now = values(before[moved.get(key, key)], language), values(module, language)
+                then, now = values(before[moved.get(key, key)], language_of(moved.get(key, key))), values(module, language_of(key))
                 self.reset[key] = {name for name in then if name in now and then[name] != now[name]}
                 if self.reset[key]:
                     self.modules[key]["sets"] = sorted(self.reset[key])
@@ -261,11 +285,11 @@ class Difference:
         then, fns = keyed(old), []
         for name, i in keyed(new).items():
             j = then.pop(name, None)
-            status = self.fns[key, i] = "new" if j is None else compared(own_text(old, j), own_text(new, i), self.language)
+            status = self.fns[key, i] = "new" if j is None else compared(own_text(old, j), own_text(new, i), language_of(key))
             if status != "same":
                 fns.append({"i": i, "status": status, **({} if j is None else {"was": [old["fns"][j]["a"], old["fns"][j]["b"]], **self.told(old["fns"][j], new["fns"][i])})})
         fns += [{"name": name_of(old["fns"][j]), "status": "gone", "was": [old["fns"][j]["a"], old["fns"][j]["b"]]} for j in then.values()]
-        top = self.top[key] = compared(own_text(old), own_text(new), self.language)
+        top = self.top[key] = compared(own_text(old), own_text(new), language_of(key))
         if was != key:
             return {"status": "new", "was": was, "fns": fns, "top": top}
         if not fns and top == "same" and old["source"] == new["source"]:
@@ -299,7 +323,7 @@ class Difference:
             for to, at in uses:
                 if to == b:
                     fn = modules[b]["fns"][at]
-                    found = [" ".join(line.split()) for line in own_text(module, i).splitlines() if re.search(rf"\b{re.escape(fn['n'])}\b", line)]
+                    found = [" ".join(line.split()) for line in own_text(module, i).splitlines() if re.search(rf"(?<![\w$]){re.escape(fn['n'])}(?![\w$])", line)]
                     out["its first lines" if i is None else name_of(module["fns"][i]), name_of(fn)] = Counter(found)
         return out
 
@@ -364,7 +388,7 @@ class Difference:
             for i, fn in enumerate(module["fns"]):
                 if self.fns[key, i] in ("same", "words") and fn["k"] != "class":
                     text = own_text(module, i)
-                    out += [(key, i, there, name) for there, name in names if re.search(rf"(?<![\w.]){re.escape(name)}\b", text)][:1]
+                    out += [(key, i, there, name) for there, name in names if re.search(rf"(?:(?<![\w.$])|(?<=\.\.\.)){re.escape(name)}(?![\w$])", text)][:1]
         return out
 
     def stranded(self) -> list:
@@ -413,18 +437,69 @@ def build(folder: Path, change: dict, base: str, head: str, data: Path | None = 
     return out
 
 
+# Files that have no functions to show, and what to call them.
+PLAIN = {"document": "md rst txt adoc pdf", "web page": "html htm", "style sheet": "css scss sass less", "settings or data file": "json yaml yml toml ini cfg conf lock xml csv tsv env properties gitignore gitattributes dockerignore editorconfig",
+         "picture": "png jpg jpeg gif svg webp ico avif", "3D model": "glb gltf blend obj"}
+OTHERS = {"TypeScript": "ts tsx mts cts", "Go": "go", "Java": "java", "Kotlin": "kt kts", "Ruby": "rb", "PHP": "php", "C": "c h", "C++": "cc cpp cxx hpp hh", "C#": "cs", "Swift": "swift", "Scala": "scala",
+          "Shell": "sh bash zsh", "SQL": "sql", "Vue": "vue", "Svelte": "svelte", "XQuery": "xqy xq xquery", "server-side JavaScript": "sjs", "Terraform": "tf", "Lua": "lua", "Dart": "dart", "Elixir": "ex exs"}
+NAMES = {"python": "Python", "rust": "Rust", "javascript": "JavaScript"}
+
+
+REASONS = {"outside": "outside the city's root", "unknown": "a language that can't be read yet", "unset": "a language that isn't in \"language\" in city.json", "large": "a link, or too large",
+           "skipped": "in a folder that is left out", "broken": "can't be parsed", "passes": "only passes names on"}
+
+
+def left_out(path: str, name: str | None, city: City) -> dict:
+    """What a file without a building is, and why it has none. name is its path from the city's root, or None if it is outside. changes.js has the words."""
+    last = PurePosixPath(path).name.lower()
+    suffix = last.rpartition(".")[2]
+    if kind := next((kind for kind, all_of in PLAIN.items() if suffix in all_of.split()), None):
+        return {"is": kind, "why": "plain"}
+    language = SUFFIXES.get(f".{suffix}")
+    kind = NAMES.get(language) or next((kind for kind, all_of in OTHERS.items() if suffix in all_of.split()), None)
+    if not kind:
+        return {"is": "other file", "why": "plain"}
+    if name is None:
+        why = "outside"
+    elif not language:
+        why = "unknown"
+    elif language not in city.languages:
+        why = "unset"
+    elif not (city.root / name).is_file():
+        why = "large"
+    elif set(PurePosixPath(name).parts[:-1]) & importlib.import_module(READERS[language]).SKIP or any(part.startswith(".") for part in PurePosixPath(name).parts) or last.endswith(".min.js"):
+        why = "skipped"
+    else:
+        why = "broken" if broken(city, name) else "passes"
+    return {"is": kind, "why": why}
+
+
+def broken(city: City, name: str) -> bool:
+    """Whether a file is there but can't be parsed. Files in Rust are drawn all the same."""
+    path, language = city.root / name, SUFFIXES.get(PurePosixPath(name).suffix)
+    if language not in city.languages or language == "rust" or not path.is_file():
+        return False
+    source = path.read_text(encoding="utf-8", errors="replace")
+    if own := part_of(language, "unreadable"):
+        return own(source)
+    try:
+        ast.parse(source)
+    except (SyntaxError, ValueError):
+        return True
+    return False
+
+
 def write(new: City, old: City, change: dict, files: list, within: Path, base: str, head: str, made: Path) -> None:
     for city in (old, new):  # a recording is of the city as it is, not of a proposal
         city.stories = [{k: v for k, v in story.items() if k != "recording"} for story in city.stories]
     prefix = (within / new.conf["root"]).as_posix().removeprefix("./")
-    prefix = "" if prefix == "." else f"{prefix}/"
+    prefix = "" if prefix in (".", "") else f"{prefix}/"
     paths = {f["path"].removeprefix(prefix): f for f in files if f["path"].startswith(prefix)}
     moved = {now: f["was"].removeprefix(prefix) for now, f in paths.items() if "was" in f and now in new.modules and f["was"].removeprefix(prefix) in old.modules}
-    language, unread = new.conf.get("language", "python"), set()
-    if language == "python":  # a file that is in both versions but has a building in only one couldn't be read in the other
-        still = {name for name, f in paths.items() if f["status"] == "changed"} | {f["was"].removeprefix(prefix) for now, f in paths.items() if "was" in f and now not in new.modules}
-        unread = still & (set(old.modules) ^ set(new.modules))
-    found = Difference(old.modules, new.modules, moved, language, unread)
+    # A file that is in both versions but has a building in only one may be there and impossible to read in the other.
+    still = {name: name for name, f in paths.items() if f["status"] == "changed"} | {f["was"].removeprefix(prefix): now for now, f in paths.items() if "was" in f and now not in new.modules}
+    unread = {key for key, now in still.items() if (key in old.modules) != (key in new.modules) and broken(*((new, now) if key in old.modules else (old, key)))}
+    found = Difference(old.modules, new.modules, moved, unread)
     known = {**old.modules, **new.modules}
     plots = json.dumps(new.places.saved())
     old.build()
@@ -450,6 +525,8 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
             if key in found.modules:
                 found.modules[key].update(plus=file["plus"], minus=file["minus"], diff=file["diff"])
         file["drawn"] = name in known
+        if not file["drawn"]:
+            file.update(left_out(file["path"], name, old if file["status"] == "gone" else new))
     world.update(stories=[], levers=[], traffic=None, change={**change, "base": base[:7], "head": head[:7], "modules": found.modules, "routes": found.routes, "touched": found.touched, "unsure": found.unsure,
                                                               "elsewhere": [f for f in files if not f["drawn"]], "plus": sum(f["plus"] for f in files), "minus": sum(f["minus"] for f in files), "files": len(files), "stale": stale})
     (made / "world.json").write_text(json.dumps(world, separators=(",", ":")))
@@ -512,19 +589,22 @@ def main() -> None:
     if len(args) not in (2, 3) or len(args) == 2 and not args[1].isdigit():
         sys.exit(__doc__)
     folder = Path(args[0]).resolve()
+    fetch_parsers(folder)
     try:
         out, change = make(folder, args[1:])
     except Trouble as problem:
         sys.exit(str(problem))
     except ModuleNotFoundError as missing:
-        sys.exit(f"Reading this language needs {missing.name}, which isn't here. README.md says how to start with it, under Rust.")
+        sys.exit(f"Reading this language needs {missing.name}, which isn't here. README.md says how to get it, under Rust and JavaScript.")
     found = json.loads((out / "world.json").read_text())["change"]
     counts = Counter(m["status"] for m in found["modules"].values()), Counter(r["status"] for r in found["routes"])
     print(f"{change['title']}: {found['files']} files, {found['plus']} lines in, {found['minus']} out")
     for name, count in zip(("buildings", "routes"), counts):
         print(f"  {name}: {', '.join(f'{n} {status}' for status, n in count.items()) or 'none'}")
     print(f"  unchanged, but relying on something that changes: {sum(len(t) for t in found['touched'].values())} functions in {len(found['touched'])} buildings")
-    print(f"  not in this city: {len(found['elsewhere'])} files")
+    print(f"  without a building: {len(found['elsewhere'])} files")
+    for file in found["elsewhere"]:
+        print(f"    {file['path']}: {file['is']}{'' if file['why'] == 'plain' else ', ' + REASONS[file['why']]}")
     for problem in found["stale"]:
         print(f"  no longer true: {problem}")
     print(f"Open http://localhost:8767/?city={folder.name}&change={change['id']} (with the port you gave serve.py, if you chose one)")

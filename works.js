@@ -77,7 +77,7 @@ export class Works {
   // ---- the panel ----
   drawPanel() {
     const { el, $, changes, jobs } = this, { change } = changes, row = (color, name, note, run, shape = '') => el('button', { onclick: run }, el('i', { className: shape, style: `--tint:${color}` }), el('span', {}, name, el('small', { textContent: note })));
-    const list = (title, rows, open = true) => (rows.length ? [el('details', { open }, el('summary', {}, title, ' ', el('span', { textContent: rows.length })), el('div', { className: 'list' }, ...rows))] : []);
+    const list = (title, rows, open = true, about = '') => (rows.length ? [el('details', { open }, el('summary', {}, title, ' ', el('span', { textContent: rows.length })), ...(about ? [el('p', { className: 'small', textContent: about })] : []), el('div', { className: 'list' }, ...rows))] : []);
     const stops = changes.stops, near = Object.keys(changes.touched).filter((id) => changes.status(id) === 'near'), words = changes.of('words'), lines = (id) => `${SIGN[changes.status(id)]}, ${this.size(changes.modules[id])}`;
     const building = (id, note) => row(TINT[changes.status(id)], jobs.short(id), note, () => { this.at = stops.indexOf(id); this.meet({ kind: 'module', id }); });
     this.kinds = Object.entries(KINDS).map(([kind, name]) => { const n = change.routes.filter((r) => r.status === kind).length; return el('button', { className: 'kind', disabled: !n, ariaPressed: String(Boolean(n)), title: `Show or hide these routes`, onclick: (e) => { const on = this.routes[kind].visible = !this.routes[kind].visible; e.currentTarget.setAttribute('aria-pressed', on); } }, el('i', { className: `way ${kind}`, style: `--tint:${TINT[kind]}` }), `${name} ${n}`); });
@@ -86,7 +86,7 @@ export class Works {
       ...list('Routes', change.routes.map((r) => row(TINT[r.status], `${jobs.short(r.from)} to ${jobs.short(r.to)}`, SIGN[r.status], () => this.showRoute(r), `way ${r.status}`))),
       ...list('Not changed, but affected', near.map((id) => building(id, count(changes.touched[id].length, 'part relies', 'parts rely') + ' on a change'))),
       ...list('Only words change', words.map((id) => building(id, this.size(changes.modules[id]))), false),
-      ...list('Files that can’t be drawn here', change.elsewhere.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.was ? `moved from ${f.was}` : SIGN[f.status]}, ${this.size(f)}`, () => this.showCode({ diff: f.diff, path: f.path }))), false),
+      ...changes.without.flatMap((g) => list(g.title, g.files.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.is ? `${f.is}, ` : ''}${f.was ? `moved from ${f.was}` : SIGN[f.status]}, ${this.size(f)}`, () => this.showCode({ diff: f.diff, path: f.path }))), g.why !== 'plain', g.text)),
       ...list('No longer true in the project folder', change.stale.map((text) => el('p', { className: 'small', textContent: text }))));
     $('works').replaceChildren(
       el('header', {}, el('h2', { textContent: change.number ? `#${change.number} ${change.title}` : change.title }), el('button', { textContent: 'Leave', onclick: () => this.leave() })),

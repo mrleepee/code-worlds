@@ -6,7 +6,8 @@ What it is for, what works today and what comes next are in [VISION.md](VISION.m
     python3 extract.py projects/code_worlds
     python3 serve.py
 
-That builds the example, a small city drawn from this repository's own Python.
+That builds the example, a small city drawn from this repository's own Python and JavaScript. Reading JavaScript takes a parser, which
+[uv](https://docs.astral.sh/uv) fetches the first time.
 
 Open http://localhost:8767/ for the first city, or add `?city=<project>` for another.
 
@@ -53,9 +54,9 @@ Everything else adds to that. `extract.py` stops and lists what is wrong if a li
 |---|---|
 | `repo`, `root`, `tests` | The repository (absolute, `~` or relative to the project folder), and the package and tests inside it |
 | `package` | The name the code imports itself by. Defaults to the root folder's name. `""` if it imports from the root directly |
-| `language` | `python` (the default) or `rust` |
+| `language` | `python` (the default), `rust` or `javascript`, or a list: `["python", "javascript"]` |
 | `labels`, `split` | District names, and how to divide a big package by `words` in file names or by `folders` |
-| `districts` | Districts you choose yourself: `id`, `label` and `files`, each a path or a `folder/`. These are taken out before `split` |
+| `districts` | Districts you choose yourself: `id`, `label` and `files`, each a path, a `folder/` or a pattern such as `*.js` for the files in one folder. These are taken out before `split` |
 | `boroughs` | The main parts or technologies, each made of districts and landmarks. One for each package if left out. See below |
 | `sounds` | How a name is said when it isn't said as written: `{"nginx": "engine X"}`. Only the recorded voices use it |
 | `bands` | Districts and squares from south to north. Worked out from size in the first build if left out |
@@ -147,7 +148,7 @@ Press Pull requests and pick one. `compare.py` reads the code before and after i
 - **People** answer "What does this change for you?". Someone whose code stays the same can name whom they call, and whom that one calls, down to the change.
 - **Claude** gives a summary from what was measured. Read it and tell me more has Claude read the change itself, through your own Claude Code, and the page remembers the answer for that version.
 
-Next stop takes you round, starting where the most others rely on a change. The panel lists everything, with the changed lines a click away, and also the files that can't be drawn.
+Next stop takes you round, starting where the most others rely on a change. The panel lists everything, with the changed lines a click away, and also the files without a building, by why they have none: some aren't code, and some are code that the city can't read or was told to leave out.
 Nothing here writes to GitHub or to your repository's files and branches. The city goes back to normal when you leave.
 
 It needs GitHub's [gh](https://cli.github.com) command, signed in, and a city built since `compare.py` existed. Commits are fetched from `origin` if you don't have them yet. The code is only read, never run.
@@ -159,24 +160,35 @@ Without the page, or without GitHub:
 It prints a link. The result is in `data/<project>/changes/`, with a full copy of the newer version for Claude to look in, so don't publish that either.
 Files that your Claude Code settings keep private stay private there too, and so do the changes to them. The page can't open that copy.
 
-If a version of a Python file can't be parsed, the city says so and claims nothing about it.
+If a version of a Python or JavaScript file can't be parsed, the city says so and claims nothing about it.
 
-What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
+What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python and JavaScript, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
 A pull request is shown on today's plots and with today's project folder. Lines in that folder that it would make untrue are listed. Stories, levers and traffic are left out.
+
+## JavaScript
+
+`"language": "javascript"` reads `.js`, `.mjs`, `.cjs` and `.jsx` files. Put it in a list with another language to have both in one city, each file as a building of its own.
+Imports are followed through `import`, `export … from`, `require` and `import()`, as long as the path is written out and starts with a dot.
+A file that only passes names on, like most `index.js` files, gets no building, and its names are followed to where they are defined.
+Folders for tests, builds and other people's code are left out, but a test next to the code, such as `pay.test.js`, is a building, and counts as a test of what it imports.
+
+It uses [tree-sitter](https://tree-sitter.github.io), which builds a full syntax tree. `extract.py` and `compare.py` start themselves again through uv if it isn't installed.
+
+What it can't see: TypeScript, imports through an alias such as `@/shop`, and calls on an object when the code doesn't make it clear which class it is.
+When a class replaces a method of the class it extends, a call through `this` in the older class is still shown as going to the older method. A method replaced from outside the class isn't noticed either.
 
 ## Rust
 
 `"language": "rust"` reads a crate or a whole workspace, found through its `Cargo.toml` files. Each crate gets its own
-district. Set `root` to the workspace folder. The Rust parser is not part of Python, so run it like this:
-
-    uv run --no-project --with tree-sitter --with tree-sitter-rust python extract.py projects/<project>
+district. Set `root` to the workspace folder. The Rust parser is fetched through uv, as for JavaScript.
 
 A file that only declares modules gets no building. Names passed on through it are followed to where they are defined.
 
 ## Another language
 
-`read_python.py` and `read_rust.py` are the only parts that know a language, apart from the two recorders, which only know Python, and `compare.py`, which can tell a change of words in Python from a change of code. Write a `read(root, tests, package)` that returns the same dictionary,
-add it to `READERS` in `extract.py`, and set `language` in `city.json`. A module may also have a `name` for its sign.
+`read_python.py`, `read_rust.py` and `read_javascript.py` are the only parts that know a language, apart from the two recorders, which only know Python, and `compare.py`, which knows how Python is parsed. Write a `read(root, tests, package)` that returns the same dictionary, and a `SKIP` with the folders it leaves out.
+Add it to `READERS` and `SUFFIXES` in `extract.py`, and to `PARSERS` there if it needs one, give it a name in `NAMES` in `compare.py`, and set `language` in `city.json`.
+A reader can also have `meaning(text)`, `values(source)` and `unreadable(source)`, so that a pull request can tell a change of words from a change of code. `read_javascript.py` has all three. A module may also have a `name` for its sign.
 
 ## Private code
 
@@ -189,3 +201,4 @@ Project folders describe the code too, so git ignores everything in `projects/` 
     node --test
     python3 -m unittest compare_test places_test read_python_test record_paths_test record_test replay_test serve_test speak_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
+    uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

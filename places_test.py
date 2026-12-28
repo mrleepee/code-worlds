@@ -117,6 +117,10 @@ class Staying(unittest.TestCase):
         self.assertTrue(self.city.places.reordered)
         self.assertEqual([d["id"] for d in self.world["districts"][:4]], ["d", "c", "b", "a"])
 
+    def test_districts_can_be_chosen_by_a_pattern(self):
+        for name, key, fine in (("*.js", "a.js", True), ("*.js", "x/a.js", False), ("x/*.js", "x/a.js", True), ("x/", "x/y/a.js", True), ("a.js", "a.js", True)):
+            self.assertEqual(City.covers(name, key), fine, (name, key))
+
     def test_a_first_square(self):
         self.build()
         self.conf["landmarks"] = [{"id": "entrance", "kind": "entrance", "of": "x"}, {"id": "db", "kind": "database", "of": "x"}]
