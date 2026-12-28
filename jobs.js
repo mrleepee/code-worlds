@@ -171,7 +171,7 @@ export class Jobs {
     }
     const person = ([c, i]) => (i < 0 ? this.asPerson(c, 'calls me when it is loaded', null) : { ref: { kind: 'fn', id: c, fn: i }, name: nameOf(this.modules[c].fns[i]), at: c === id ? 'in this building' : this.short(c), why: opening(this.modules[c].fns[i].d, 90), code: null });
     if (q === WHO) {
-      const steps = this.steps(id, at), text = [f.via && `I am started from outside, by ${f.via}.`, callers.length ? `${count(callers.length, 'function calls', 'functions call')} me.` : !f.via && 'I know of nobody who calls me. It may be done in a way that can\'t be read from the code.', steps.length ? `I call on ${steps.length}.` : 'I call on nobody else here.'].filter(Boolean).join(' ');
+      const steps = this.steps(id, at), text = [f.via && `I am started from outside, by ${f.via}.`, callers.length ? `${count(callers.length, 'function calls', 'functions call')} me.` : !f.via && 'I found no call to me in the code, though there may be one that can\'t be read from it.', steps.length ? `I call on ${steps.length}.` : 'I call on nobody else here.'].filter(Boolean).join(' ');
       return { text, groups: [...this.group('They call on me', callers.map(person)), ...this.group('I call on them', steps.map((s) => person([s.id, s.fn])))] };
     }
     const reach = this.above(id, isType ? [at, ...methods.map(([, i]) => i)] : [at]), doors = this.doors([...new Set([f.via, ...reach.doors].filter(Boolean))]);
@@ -224,6 +224,13 @@ export class Jobs {
       const { on, by } = this.neighbours(p.borough), line = (e, other) => ({ ref: { kind: 'borough', id: other }, name: this.boroughs.get(other).name, at: this.lead(other)?.name ?? '', why: `${count(e.imports, 'import')}, such as ${this.short(e.best.id)} using ${this.short(e.best.to)}`, code: null });
       groups.push(...this.group('Boroughs that depend on us', on.filter((e) => this.lead(e.a)).map((e) => line(e, e.a))), ...this.group('Boroughs we depend on', by.filter((e) => this.lead(e.b)).map((e) => line(e, e.b))));
     }
-    return { text: groups.length ? 'These are the ones I deal with. Pick one and I\'ll take you there.' : 'Nobody has written that down.', groups };
+    if (groups.length) return { text: 'These are the ones I deal with. Pick one and I\'ll take you there.', groups };
+    // Nobody is named, so the code has to say it: whom someone at a building works beside, or what a lead has in their own borough.
+    if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever that building deals with.`, groups: [...this.group('In this building', [this.asPerson(p.module, opening(this.modules[p.module].doc || this.modules[p.module].job?.a, 110), null)]), ...this.askModule(p.module, WHO).groups] };
+    if (p.leads && mine.length) {
+      const { on, by } = this.neighbours(p.borough), busiest = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length);
+      return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough. ${mine.length > 1 ? 'Those that most others depend on come first.' : ''}`.trim(), groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'building depends', 'buildings depend')} on it` : 'no other building imports it', null))) };
+    }
+    return { text: 'Nobody. I work on my own here, as far as the city can see.', groups };
   }
 }

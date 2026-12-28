@@ -113,7 +113,7 @@ async function showDifference(at) {
   open('code'); $('code').querySelector('pre').scrollTop = 0; $('code').querySelector('pre').focus();
 }
 
-const voices = new Voices(home);
+const voices = new Voices(`data/${data.id}`);                         // a pull request's lines are recorded with those of its city
 let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
 function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null }) {

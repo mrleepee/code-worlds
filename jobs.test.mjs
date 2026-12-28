@@ -48,6 +48,15 @@ test('a lead answers for the borough and names the boroughs it is joined to', ()
   assert.deepEqual(names(jobs.ask({ kind: 'cast', id: 'lead desk' }, WHO), 'Boroughs we depend on'), ['Yard']);
   assert.deepEqual(jobs.questions({ kind: 'cast', id: 'post' }), [JOB, PLACE, WHO]);
 });
+test('nobody says it was never written down whom they work with', () => {
+  const data = structuredClone(world); data.modules['api.py'].out = []; data.modules['tasks.py'].in = [];
+  data.cast.push({ id: 'extra', name: 'Surveyor', of: 'tasks.py', borough: 'yard', module: 'tasks.py', leads: false, serves: [], talk: [], with: [] });
+  const all = new Jobs(data), lead = all.ask({ kind: 'cast', id: 'lead desk' }, WHO), beside = all.ask({ kind: 'cast', id: 'extra' }, WHO);
+  assert.equal(lead.text, 'No other borough imports anything of ours, and we import nothing of theirs. I work with the keepers in my own borough.');
+  assert.deepEqual(names(lead, 'In my borough'), ['api']);
+  assert.match(beside.text, /^I work at tasks/); assert.deepEqual(names(beside, 'In this building'), ['tasks']); assert.deepEqual(names(beside, 'I call on them'), ['store']);
+  assert.match(all.ask({ kind: 'crew', id: 'worker' }, WHO).text, /^Nobody\. I work on my own/);
+});
 test('everyone answers every question they offer, and every colleague they name can be met', () => {
   const refs = [...Object.entries(world.modules).flatMap(([id, m]) => [at(id), ...m.fns.map((_, i) => at(id, i))]), ...world.cast.map((c) => ({ kind: 'cast', id: c.id })), { kind: 'run', from: 'api.py', to: 'tasks.py' }, { kind: 'crew', id: 'worker' }, { kind: 'crew', id: 'visitor' }];
   for (const ref of refs) for (const q of jobs.questions(ref)) {
