@@ -1,5 +1,7 @@
 name: Time the voices (temporary)
 on:
+  pull_request:
+    paths: [bench/**, .github/workflows/bench.yml]
   push:
     branches: [claude/project-thread-ntr8zg]
     paths: [bench/**, .github/workflows/bench.yml]
