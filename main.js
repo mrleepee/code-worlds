@@ -19,6 +19,7 @@ import { choosePull, TINT, Works } from './works.js';
 import { openPlans, Planned } from './planning.js';
 import { Plan } from './plans.js';
 import { openTimeline, TimeBar } from './timebar.js';
+import { Together } from './together.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -167,7 +168,7 @@ const showClaude = (on) => { claude.away = !on; remember('claude', on ? 'here' :
 function askClaude(about = topic ?? { ref: around() }, last = null) {
   if (replay.on) return;
   did('ask');
-  for (const id of ['card', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
+  for (const id of ['card', 'map', 'help', 'levers', 'together']) if (!$(id).hidden) shut(id);
   showClaude(true); if (dist(claude.position, you.position) > 3.5 || !claude.root.visible) { claude.root.visible = true; if (!ride.on) claude.join(you, look.yaw, nav); }
   const { name } = subjectOf(about.ref, jobs), send = (q) => putToClaude(about, q);
   const input = el('input', { type: 'text', maxLength: 1000, placeholder: last ? 'Ask something else' : `Ask about ${name}`, ariaLabel: `Your question about ${name}`, autocomplete: 'off' });
@@ -462,7 +463,7 @@ let clock = 0, target = null;
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
@@ -508,12 +509,12 @@ const nearestModule = (max) => { let best = null, near = max; for (const m of mo
 // People are solid: you slide round them, and step back if one walks into you.
 const ROOM = 0.95;
 function standClear(p, dt) {
-  for (const list of [cast, keepers, hands, [courier]]) for (const c of list) {
+  for (const list of [cast, keepers, hands, [courier], together.solid]) for (const c of list) {
     if (!c.root.visible) continue;
     const x = p.x - c.position.x, z = p.z - c.position.z, d = Math.hypot(x, z);
     if (d >= ROOM || (c === courier && journey.state === 'walk' && c.path?.length)) continue;
     const by = (ROOM - d) * Math.min(1, dt * 14);
-    p.x += (d > 0.01 ? x / d : 0) * by; p.z += (d > 0.01 ? z / d : 1) * by;
+    p.x += (d > 0.01 ? x / d : 0) * by; p.z += (d > 0.01 ? z / d : c.way ?? 1) * by;
   }
 }
 /** Go where the guide went, step for step, slowing down as you catch up. */
@@ -743,7 +744,7 @@ function place(tag, at, y) {
 }
 let shownPrompt = '';
 function updateLabels() {
-  for (const c of [...cast, courier, claude, ...workers]) { const d = dist(c.position, you.position); if (c.root.visible && d < 34 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
+  for (const c of [...cast, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
@@ -800,21 +801,22 @@ function drawMap(hover) {
   for (const { x, z, map: { text, dy } } of shown) mg.fillText(text, mx(z), my(x) + dy);
   const dot = (p, c) => { mg.fillStyle = '#fff'; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 17, 0, 7); mg.fill(); mg.fillStyle = c; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 12, 0, 7); mg.fill(); };
   if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
+  mg.textAlign = 'left'; for (const { person: p } of together.guests.values()) if (p.root.visible) { dot(p.position, '#146f82'); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(p.tag.textContent, mx(p.position.z) + 24, my(p.position.x)); mg.fillStyle = '#146f82'; mg.fillText(p.tag.textContent, mx(p.position.z) + 24, my(p.position.x)); }
 }
 function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'card'].forEach((id) => { $(id).hidden = true; }); talkingTo = null; drawLevers(); open('levers'); $('levers').querySelector('li button').focus(); } else shut('levers'); }
 /** Load the page again: this city, a change in it, or its timeline at a commit ('' for the latest). */
 const goTo = ({ change = null, time = null } = {}) => { const to = new URLSearchParams(location.search); to.set('city', data.id); for (const [key, value] of [['change', change], ['time', time]]) if (value === null) to.delete(key); else to.set(key, value); location.search = to; };
 function toggleHistory() {
   if (!$('history').hidden) { shut('history'); return; }
-  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'pulls', 'plans']) if (!$(id).hidden) shut(id);
+  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'pulls', 'plans', 'together']) if (!$(id).hidden) shut(id);
   open('history'); openTimeline({ $, el, city: data.id, go: () => goTo({ time: '' }) });
 }
 /** The panel to ask for a change in. With an id, to alter that plan. */
 function showPlans(more = {}) {
-  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'spec']) if (!$(id).hidden) shut(id);
+  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'spec', 'together']) if (!$(id).hidden) shut(id);
   open('plans'); openPlans({ $, el, city: data.id, current: data.change?.id, ...more, go: (change) => { if (change === wantedChange) location.reload(); else goTo({ change }); } });
 }
-function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
+function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans', 'together']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
 function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
@@ -826,8 +828,14 @@ function atMap(e) {
 map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').textContent = h.name || 'Open ground'; };
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); did('find'); travel(open_); };
 
+// ---- others in the city ----
+const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
+const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, open: () => showTogether() }), invited = together.invited();
+function showTogether() { if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start']) if (!$(id).hidden) shut(id); together.show(); }
+
 // ---- start ----
-$('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
@@ -845,8 +853,6 @@ $('intro').textContent = data.change?.plan ? `This is the city with a plan in it
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
-const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
-const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
 const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
 function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); $('bLight').textContent = name === 'day' ? 'Dusk' : 'Day'; }
 function changeMood(name) {
@@ -919,7 +925,7 @@ function step(dt) {
   if (ride.on && (p.y > (inside?.h ?? 0) + 2 || !inside)) inside = null;                        // the roof shuts once you are out through it
   else if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
-  updateTraffic(dt); updateClaude(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
+  updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); updateWhere(); updateSteps();
@@ -933,7 +939,7 @@ if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, g
 Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { together, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 if (past) {
   nav.keep();                                                          // what is always there. The buildings come and go
   timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {
@@ -945,6 +951,7 @@ if (past) {
   } });
   await timebar.show(timebar.timeline.find(wantedTime), true);
 }
-$('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past;
+$('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past || invited;
 if (known && !past) works?.summary();
+if (invited) showTogether(); else together.resume();
 (known || past ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });

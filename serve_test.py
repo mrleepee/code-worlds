@@ -87,6 +87,13 @@ class Serving(unittest.TestCase):
         link.request(method, path, json.dumps(body), {k: v for k, v in sent.items() if v})
         return link.getresponse()
 
+    def test_a_meeting_is_a_server_of_its_own_and_there_is_one(self):
+        first, again = (json.loads(self.send(path="/together", body={}).read())["invitation"] for _ in range(2))
+        self.assertEqual(first, again)
+        self.assertRegex(first, r"^http://127\.0\.0\.1:\d+/[\w-]{24}$")
+        self.assertNotIn(f":{self.port}/", first)
+        self.assertEqual(self.send(path="/together", body={}, Origin="https://example.com").status, 403)
+
     def news(self, *args, **more):
         return [json.loads(line) for line in self.send(*args, **more).read().splitlines() if line.strip()]
 

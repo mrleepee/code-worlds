@@ -184,6 +184,30 @@ Where the two disagree the code wins, and the panel lists it under Doesn't agree
 Plans go through your own Claude Code, with only the tools that read files, as questions do. They are kept in `data/<project>/plans/`, with what you asked for and the specification. Opening an earlier one compares it with the code as it is then.
 What it can't see is what a pull request can't see either. Nobody knows yet who would call a new function, beyond the routes Claude names.
 
+## In the city together
+
+Several people can be in the same city at once. Each runs the city on their own computer, and sees the others walk or fly there with their Claudes beside them.
+
+To try it on one computer, press Together, give your name and press Start a meeting on this computer. Copy the invitation and open it in a second window. Keep both windows in view, because a browser stops drawing one that is covered.
+The list shows who is there, and Go to them takes you to someone. The map has everyone on it. A reload keeps you in the meeting.
+
+- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, and whether your Claude is looking something up.
+- **What stays with you:** your code, what you ask Claude and what it answers. Each Claude is its owner's, with their own sign-in, and answers only them.
+- **Who can join:** whoever has the invitation, until the meeting ends. It ends when the program that holds it stops.
+
+A meeting is a small server of its own, `together.py`. It passes on only the things listed above and writes nothing down. It has no way to reach `serve.py`, your files or your Claude Code, and `serve.py` still answers this computer alone.
+The button starts a meeting that only this computer can reach. For others, someone runs one where everybody can reach it:
+
+    python3 together.py --host 0.0.0.0 --at http://<name of that computer>:8768      on an office network or VPN
+    python3 together.py --at https://meet.example.com                                behind your own https address
+
+It prints the invitation. Without https, anyone who can listen in on the network can read the key and join, so use the first only on a network you trust.
+
+Everyone needs a city of the same name, built from the same project folder, which git doesn't share for you. The commits may differ. People are placed by the building they are nearest to, so they stand at the same one for everybody, and the list says who has another commit or is in a pull request.
+Someone near a building that your city doesn't have is only listed. Buildings go by a scrambled number instead of their name; someone who already knows a file's path could work out that number.
+
+What it can't do yet: talk, point, or go round a pull request or a plan as a group. Each person has their own runners, levers and doors. The panel isn't offered on phones.
+
 ## Moving through the history
 
 Press Timeline to go through the repository's history merge by merge. The bar at the bottom has a mark for each merge, as tall as the number of buildings it touched: green for built, amber for changed and red for taken down.
@@ -237,6 +261,6 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test
+    python3 -m unittest compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test together_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
     uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

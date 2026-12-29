@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="works.css">
 <link rel="stylesheet" href="timeline.css">
 <link rel="stylesheet" href="planning.css">
+<link rel="stylesheet" href="together.css">
 <style>
 :root{color-scheme:light;--blue:#0a377d;--ink:#33405a;--soft:#5a6780;--tint:#edf3fc;--coral:#ff2e5f;--coral-ink:#b8143f;--teal-ink:#146f82}
 *{box-sizing:border-box}
@@ -80,11 +81,11 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 #fade{position:fixed;inset:0;background:#eaf1fb;opacity:0;pointer-events:none;transition:opacity .22s;z-index:2}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#eaf1fb;color:var(--blue);font-weight:500;z-index:9;text-align:center;padding:24px}
 .pick{margin:0 0 8px}.pick button{min-width:112px;text-align:center}.pick button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{background:var(--blue);color:#fff}#slow{font-size:14.5px;color:var(--soft)}
-@media(min-width:821px) and (max-width:1430px){#left{top:74px}#works{max-height:calc(100vh - 190px)}}
-@media(min-width:1431px) and (max-width:1600px){body:has(#bLevers:not([hidden])) #left{top:74px}body:has(#bLevers:not([hidden])) #works{max-height:calc(100vh - 190px)}}
-@media(min-width:821px){#tools button{white-space:nowrap;flex:none}}
-@media(min-width:821px) and (max-width:1240px){#tools{gap:5px}#tools button{padding:7px 8px;font-size:15px}}
-@media(min-width:821px) and (max-width:930px){#tools{gap:3px}#tools button{padding:7px 5px;font-size:14px}}
+@media(min-width:821px) and (max-width:1580px){#left{top:74px}#works{max-height:calc(100vh - 190px)}}
+@media(min-width:1581px) and (max-width:1670px){body:has(#bLevers:not([hidden])) #left{top:74px}body:has(#bLevers:not([hidden])) #works{max-height:calc(100vh - 190px)}}
+@media(min-width:821px){#tools>button{white-space:nowrap;flex:none}}
+@media(min-width:821px) and (max-width:1240px){#tools{gap:5px}#tools>button{padding:7px 8px;font-size:15px}}
+@media(min-width:821px) and (max-width:945px){#tools{gap:3px}#tools>button{padding:7px 5px;font-size:14px}}
 @media(max-width:820px){#bLight{display:none}#left{top:74px}#card{top:auto;height:52vh}#where b{font-size:17px}#tools{left:18px;gap:6px}#tools button{padding:7px 9px}#find{flex:1;min-width:0}#start{background:#fffffff0}}
 #replay{left:18px;right:18px;bottom:16px;margin:0 auto;max-width:1180px;padding:14px 20px 12px;display:grid;gap:9px;z-index:1}
 #replay header{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;justify-content:space-between}#replay h2{font-size:21px}#replay header span{font-size:14.5px;color:var(--soft)}
@@ -122,7 +123,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bPlan">Plan</button><button id="bPulls">Pull requests</button><button id="bTime">Timeline</button><button id="bRide" aria-pressed="false">Fly</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
+  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bPlan">Plan</button><button id="bPulls">Pull requests</button><button id="bTime">Timeline</button><button id="bTogether" aria-pressed="false">Together</button><button id="bRide" aria-pressed="false">Fly</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
 </div>
 <section id="parcel" class="panel" aria-label="The parcel" hidden><header><h2>In the parcel</h2><button id="pAll">Show everything</button></header><p id="pSum"></p><div id="pGroups"></div></section>
 <section id="replay" class="panel" aria-label="Replay of a real run" hidden>
@@ -142,6 +143,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="pulls" class="panel" aria-label="Pull requests" hidden><header><h2>Walk through a pull request</h2><button data-close="pulls">Close</button></header><div aria-live="polite"></div></section>
 <section id="plans" class="panel" aria-label="Plans" hidden><header><h2>Plan a change</h2><button data-close="plans">Close</button></header><div aria-live="polite"></div></section>
 <section id="spec" class="panel" aria-label="Specification" hidden><header><h2>Specification</h2><button data-close="spec">Close</button></header><div></div></section>
+<section id="together" class="panel" aria-label="Together" hidden><header><h2>Together in the city</h2><button data-close="together">Close</button></header><div></div></section>
 <section id="history" class="panel" aria-label="Timeline" hidden><header><h2>The city, merge by merge</h2><button data-close="history">Close</button></header><div aria-live="polite"></div></section>
 <section id="time" class="panel" aria-label="Timeline" hidden>
   <header><h2 id="tTitle"></h2><span id="tCount"></span></header>
@@ -165,6 +167,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
     <dt><b>What does a pull request change?</b></dt><dd>Press Pull requests at the top and pick one</dd>
     <dt><b>What would it take to change it?</b></dt><dd>Press Plan at the top and say what you need. Claude draws the change in the city.</dd>
     <dt><b>How did it get like this?</b></dt><dd>Press Timeline at the top and play the merges, or stop at one and ask at the doors</dd>
+    <dt><b>Who else is here?</b></dt><dd>Press Together at the top to join others, or to start a meeting</dd>
     <dt><b>Anything else</b></dt><dd>Press <kbd>Q</kbd> to ask Claude, who reads the code to answer</dd>
   </dl></div>
   <div><h3>Picture</h3>

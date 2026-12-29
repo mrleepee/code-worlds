@@ -1,0 +1,105 @@
+import http.client
+import json
+import threading
+import unittest
+
+import together
+
+SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "claude": [2, 0, 2, 0], "thinking": True}
+CITY = "http://localhost:8767"
+
+
+class Passing(unittest.TestCase):
+    """What is passed on, and to whom."""
+
+    def setUp(self):
+        self.now = 0
+        self.meeting = together.Meeting(clock=lambda: self.now)
+
+    def test_two_people_hear_of_each_other_and_not_of_themselves(self):
+        a = self.meeting.exchange(None, SAID)
+        b = self.meeting.exchange(None, {**SAID, "name": "Sam"})
+        self.assertEqual(a["others"], [])
+        self.assertEqual([o["name"] for o in b["others"]], ["Priya"])
+        self.assertEqual([o["name"] for o in self.meeting.exchange(a["me"], SAID)["others"]], ["Sam"])
+
+    def test_nobody_is_told_the_secret_of_another(self):
+        a = self.meeting.exchange(None, SAID)
+        self.assertNotIn(a["me"], json.dumps(self.meeting.exchange(None, SAID)["others"]))
+        self.meeting.leave(a["id"])  # what the others do know is not enough to send someone away
+        self.assertIn(a["me"], self.meeting.people)
+
+    def test_only_what_is_on_the_list_is_passed_on(self):
+        self.meeting.exchange(None, {**SAID, "code": "def pay(): ...", "at": [1, 0, 2, 3]})
+        other = self.meeting.exchange(None, SAID)["others"][0]
+        self.assertEqual(set(other), {"id", *SAID})
+
+    def test_odd_messages_are_refused(self):
+        for bad in ({"by": "shop/pay.py"}, {"view": "plan-secret"}, {"commit": "def pay()"}, {"at": [1, 2, 3]}, {"at": [1, 2, 3, "code"]}, {"at": [float("nan"), 0, 0, 0]}, {"at": [True, 0, 0, 0]}, {"name": " "}, {"name": 3}, {"t": "now"}, {"claude": "code"}):
+            with self.subTest(bad), self.assertRaises((ValueError, TypeError)):
+                together.cleaned({**SAID, **bad})
+
+    def test_a_name_is_short_and_on_one_line(self):
+        self.assertEqual(together.name_of(" Pri\nya\u202e " + "x" * 90), "Pri ya " + "x" * 23)
+
+    def test_people_who_fall_silent_are_gone_and_hidden_windows_last_longer(self):
+        self.meeting.exchange(None, SAID)
+        self.meeting.exchange(None, {**SAID, "name": "Sam", "asleep": True})
+        self.now = together.GONE + 1
+        self.assertEqual([o["name"] for o in self.meeting.exchange(None, SAID)["others"]], ["Sam"])
+
+    def test_a_meeting_has_an_end_to_its_room(self):
+        for _ in range(together.MOST):
+            self.meeting.exchange(None, SAID)
+        with self.assertRaises(together.Full):
+            self.meeting.exchange(None, SAID)
+
+
+class Joining(unittest.TestCase):
+    """Who gets in, over the wire."""
+
+    def setUp(self):
+        self.server = together.hold(port=0)
+        self.key = self.server.RequestHandlerClass.meeting.key
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def send(self, method="POST", path="/meeting", body=None, **headers):
+        link = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
+        self.addCleanup(link.close)
+        sent = {"Origin": CITY, "Authorization": f"Bearer {self.key}", **headers}
+        link.request(method, path, body if isinstance(body, bytes) else json.dumps(body or {"me": None, "said": SAID}), {k: v for k, v in sent.items() if v})
+        return link.getresponse()
+
+    def test_the_invited_get_in(self):
+        said = self.send()
+        self.assertEqual((said.status, said.getheader("Access-Control-Allow-Origin")), (200, CITY))
+        self.assertEqual(json.loads(said.read())["id"], 1)
+
+    def test_others_do_not(self):
+        for headers in ({"Authorization": None}, {"Authorization": "Bearer guess"}, {"Authorization": "Bearer \xe9"}, {"Origin": None}, {"Origin": "https://example.com"}, {"Origin": "http://localhost.example.com"}):
+            with self.subTest(headers):
+                self.assertEqual(self.send(**headers).status, 403)
+        self.assertEqual(self.send("OPTIONS", Origin="https://example.com").status, 403)
+
+    def test_there_is_nothing_else_to_ask_for(self):
+        for path in ("/", "/serve.py", "/data/cities.json", "/meeting"):
+            with self.subTest(path):
+                self.assertEqual(self.send("GET", path).status, 501)
+        for path in ("/ask", "/plan", "/pulls"):
+            with self.subTest(path):
+                self.assertEqual(self.send(path=path).status, 400)
+
+    def test_nonsense_and_long_messages_are_refused_and_the_meeting_goes_on(self):
+        for body in (b"{", b"[]", b'{"said": 1}', b'{"said": {}}', b"[" * 1500, b" " * 5000):
+            with self.subTest(body[:10]):
+                self.assertEqual(self.send(body=body).status, 400)
+        self.assertEqual(self.send().status, 200)
+
+    def test_only_this_computer_can_reach_it_unless_told_otherwise(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+
+if __name__ == "__main__":
+    unittest.main()
