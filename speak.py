@@ -196,6 +196,8 @@ def write(sound, pitch, file: Path) -> None:
 def at_once(lines: int) -> int:
     """How many readers to start: one for each core, if there are 2 GB for each and enough lines to be worth the seconds it takes to start one."""
     cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    if sys.platform == "darwin":  # somebody's own computer, which needs the other half
+        cores //= 2
     room = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2e9 if hasattr(os, "sysconf") else 4
     return max(1, min(cores, round(room), lines // 20))
 
