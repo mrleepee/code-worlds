@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { briefing, subjectOf } from './asking.js';
 import { JOB, Jobs } from './jobs.js';
 import { blocks, Plan, spans, WOULD } from './plans.js';
+import { keyOf, script, voiceOf } from './voices.js';
 
 const fn = (n, a, b, more = {}) => ({ n, k: 'function', a, b, d: '', ...more });
 const module = (fns, more = {}) => ({ fns, district: 'd', lines: 20, doc: '', in: [], out: [], libs: [], ...more });
 const world = {
-  title: 'Shop', root: 'shop', landmarks: [], stories: [], boroughs: [{ id: 'b', name: 'Shop', of: '', about: '', districts: ['d'], uses: [] }], districts: [{ id: 'd', label: 'Shop', borough: 'b', modules: ['pay.py', 'order.py', 'old.py', 'tax.py', 'post.py', 'kept.py'] }],
+  title: 'Shop', root: 'shop', landmarks: [], stories: [], levers: [], boroughs: [{ id: 'b', name: 'Shop', of: '', about: '', districts: ['d'], uses: [] }], districts: [{ id: 'd', label: 'Shop', borough: 'b', modules: ['pay.py', 'order.py', 'old.py', 'tax.py', 'post.py', 'kept.py'] }],
   cast: [{ id: 'boss', name: 'Boss', of: 'Shop', borough: 'b', leads: true, serves: [], talk: [], with: [] }],
   modules: {
     'pay.py': module([fn('total', 3, 6), fn('round', 0, 0, { planned: true, d: 'Rounds it.' })], { in: ['order.py'] }), 'order.py': module([fn('order', 3, 4, { uses: [['pay.py', 0]] })], { out: ['pay.py'] }),
@@ -23,6 +24,11 @@ const world = {
 };
 const jobs = new Jobs(world), plan = new Plan(world, jobs), says = (ref) => plan.ask(ref).text;
 
+test('everyone in a plan is heard, those who are only planned too', () => {
+  const keys = new Set(script(jobs).map((l) => l.key)), refs = [{ kind: 'cast', id: 'boss' }, ...world.change.routes.map((r) => ({ kind: 'run', from: r.from, to: r.to })), ...Object.entries(world.modules).flatMap(([id, m]) => [{ kind: 'module', id }, ...m.fns.map((_, i) => ({ kind: 'fn', id, fn: i }))])];
+  for (const ref of refs) for (const q of plan.questions(ref, jobs.questions(ref))) assert.ok(keys.has(keyOf(voiceOf(ref, jobs), (q === WOULD ? plan.ask(ref) : jobs.ask(ref, q)).text)), `${JSON.stringify(ref)} ${q}`);
+  for (const r of world.change.routes) assert.ok(keys.has(keyOf(voiceOf({ kind: 'run' }, jobs), plan.askRoute(r.from, r.to).text)));
+});
 test('what is planned never sounds as if it were there', () => {
   assert.match(plan.standing, /version 2\. None of this is built/);
   assert.equal(says({ kind: 'module', id: 'tax.py' }), 'I am only planned. Nothing stands here yet. Knows the rates. pay would use me.');

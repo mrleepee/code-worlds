@@ -34,8 +34,8 @@ It needs Claude Code 2.1.248 or later. If several are installed, the first on yo
 
 People can speak. `uv run speak.py <city>` records them with [KittenTTS 2 Pico](https://huggingface.co/KittenML/kitten-tts-2-pico) on your own machine, into
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 30 MB) and what it needs to run (over 1 GB) the first time. Recorded are the stories, the levers,
-and every answer of everyone you can meet, in the city and in the pull requests you have opened. That can be thousands of lines, so the first time takes some minutes. What Claude says is only shown.
-What you hear first is recorded first. When you open a pull request, `serve.py` has everything recorded that people say there and not in the city itself, and someone whose line is just being made starts to speak when it is ready.
+and every answer of everyone you can meet, in the city and in the pull requests and plans you have opened. That can be thousands of lines, so the first time takes some minutes. What Claude says is only shown.
+What you hear first is recorded first. When you open a pull request or a plan, `serve.py` has everything recorded that people say there and not in the city itself, and someone whose line is just being made starts to speak when it is ready.
 Run it again after `extract.py`: it records what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, or the Mute button, turns the voices off.
 
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
@@ -182,7 +182,7 @@ Which files and functions to touch, and why, is Claude's idea. `plan.py` works o
 Where the two disagree the code wins, and the panel lists it under Doesn't agree with the code. A building that still uses something the plan takes away is listed there too. Have Claude settle this sends that list back.
 
 Plans go through your own Claude Code, with only the tools that read files, as questions do. They are kept in `data/<project>/plans/`, with what you asked for and the specification. Opening an earlier one compares it with the code as it is then.
-What it can't see is what a pull request can't see either. Nobody knows yet who would call a new function, beyond the routes Claude names. What people say about a plan has no recorded voice.
+What it can't see is what a pull request can't see either. Nobody knows yet who would call a new function, beyond the routes Claude names.
 
 ## Moving through the history
 

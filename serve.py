@@ -9,7 +9,7 @@ Pull requests are listed and read by compare.py, with the GitHub sign-in of the 
 The timeline is read by timeline.py from the repository on this machine, and a merge in it by compare.py. Neither asks GitHub.
 A plan for a change is made by the same Claude Code, still with only the tools that read files, and drawn by plan.py. Plans and the
 specifications made from them are kept in data/, never in the repository.
-If the city has recorded voices, speak.py then records what its people say in the pull request and not otherwise.
+If the city has recorded voices, speak.py then records what its people say in the pull request or the plan and not otherwise.
 """
 import argparse
 import contextlib
@@ -233,7 +233,7 @@ speaking = threading.Lock()  # one recording at a time
 
 
 def record(city: Path, change: str) -> None:
-    """Give the people of a pull request their voices, in a city that has been recorded before."""
+    """Give the people of a pull request or a plan their voices, in a city that has been recorded before."""
     if not (city / "voices" / "index.json").exists():
         return
     if lacking := [name for name in ("uv", "node", "ffmpeg") if not shutil.which(name)]:
@@ -353,7 +353,10 @@ class Page(http.server.SimpleHTTPRequestHandler):
             print(done.stderr, file=sys.stderr)
             return self.answer(503, {"text": (done.stderr.strip().splitlines() or ["compare.py stopped without saying why."])[-1]})
         self.answer(200, {"id": made})
-        threading.Thread(target=record, args=(self.data / asked["city"], made), daemon=True).start()
+        self.give_voices(asked["city"], made)
+
+    def give_voices(self, name: str, change: str) -> None:
+        threading.Thread(target=record, args=(self.data / name, change), daemon=True).start()
 
     # ---- plans ----
     def plans(self, name: str):
@@ -384,7 +387,10 @@ class Page(http.server.SimpleHTTPRequestHandler):
             return self.answer(503, {"text": OLD_CITY})
         if self.path == "/plans":
             problem = self.draw(known["project"], id_)  # against the code as it is now
-            return self.answer(503, {"text": problem}) if problem else self.answer(200, {"id": id_})
+            if problem:
+                return self.answer(503, {"text": problem})
+            self.answer(200, {"id": id_})
+            return self.give_voices(name, id_)
         wish = asked["ask"].strip() if self.path == "/plan" else ""
         if self.path == "/plan" and not 0 < len(wish) <= 8000:
             raise ValueError
@@ -468,6 +474,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
             else:
                 (self.data / name / "plans" / f"{id_}.json").unlink()
             return self.tell({"kind": "error", "text": problem})
+        self.give_voices(name, id_)
         self.tell({"kind": "done", "id": id_, "text": ""})
 
     def write_spec(self, name: str, repo: Path, kept: dict):
