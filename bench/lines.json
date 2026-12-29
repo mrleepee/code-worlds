@@ -1,0 +1,1774 @@
+[
+[
+"am_michael",
+"14 of our 23 buildings are part of this. 2 more rely on something that changes."
+],
+[
+"af_bella",
+"Nothing here. none of our buildings change, and none rely on one that does, as far as the code shows."
+],
+[
+"bf_isabella",
+"16 of our 35 buildings are part of this. 3 more rely on something that changes."
+],
+[
+"am_michael",
+"7 functions change in here: changes in 90 days, City dot init, City dot covers, City dot place boroughs and 3 more. 3 are new: languages, language of and fetch parsers. Outside my functions, READERS is set to something else. compare and extract test will start using me. 2 more keep their code but rely on something that changes."
+],
+[
+"am_puck",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"bf_isabella",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"am_michael",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"bf_emma",
+"I am new. Nothing stood here before. Read two versions of a codebase and write the city that shows what is different between them. I start using extract and places. compare javascript test, compare test, serve and serve test will use me."
+],
+[
+"bm_george",
+"I am new. Nothing stood here before. python m unittest compare javascript test (README dot M D says how to start it with the parser): changes a shop with a page in Java Script, and looks at what is said to be different. I start using compare and compare test. No other building uses me."
+],
+[
+"am_fenrir",
+"I am new. Nothing stood here before. python3 m unittest compare test: makes a small shop, changes it, and looks at what is said to be different. I start using compare and read python. compare javascript test will use me."
+],
+[
+"af_bella",
+"7 functions change in here: changes in 90 days, City dot init, City dot covers, City dot place boroughs and 3 more. 3 are new: languages, language of and fetch parsers. Outside my functions, READERS is set to something else. compare and extract test will start using me. 2 more keep their code but rely on something that changes."
+],
+[
+"bf_isabella",
+"I am new. Nothing stood here before. python3 m unittest extract test: how a program that needs a parser is started again. I start using extract. No other building uses me."
+],
+[
+"am_michael",
+"1 is new: Staying dot test districts can be chosen by a pattern. 11 more keep their code but rely on something that changes."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. Read Java Script: its files, what is in them, who imports whom and who calls on whom. read javascript test will use me."
+],
+[
+"bf_emma",
+"I am new. Nothing stood here before. python m unittest read javascript test (README dot M D says how to start it with the parser): reads tiny programs and checks who imports whom and who calls on whom. I start using read javascript. No other building uses me."
+],
+[
+"am_puck",
+"Outside my functions, SKIP is set to something else. compare test will start using me. 1 more keeps its code but relies on something that changes."
+],
+[
+"af_heart",
+"My own code stays the same, but Reading dot read calls read, which uses SKIP, and that changes. 19 more functions in here are affected too."
+],
+[
+"bf_isabella",
+"Outside my functions, SKIP is set to something else. 3 more keep their code but rely on something that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but Reading dot read calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes. 21 more functions in here are affected too."
+],
+[
+"am_michael",
+"I am new. Nothing stood here before. Run a Python program once for every combination of a few inputs, and note the way each call took through the code. record paths test will use me."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. python3 m unittest record paths test: a tiny program, run with every combination of its inputs. I start using record paths. No other building uses me."
+],
+[
+"af_bella",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"am_fenrir",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"bf_emma",
+"7 functions change in here: kept private, command, Page, Page dot do get and 3 more. 6 are new: below, for copy, Page dot hidden, Page dot city and 2 more. The lines outside my functions change too. I start using compare. 1 more keeps its code but relies on something that changes."
+],
+[
+"am_fenrir",
+"7 are new: Serving dot pull, Serving dot test a question about a pull request is answered from its code, Serving dot test rules reach the copy however they are written, Serving dot test the copy is not served and 3 more. The lines outside my functions change too. I start using compare. 3 more keep their code but rely on something that changes."
+],
+[
+"bm_fable",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"am_fenrir",
+"2 functions change in here: subject Of and briefing."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call subject Of, which changes."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. What a pull request changes, and what the people in the city can say about it. compare dot pie worked it out from the two versions of the code. Nothing here draws anything; works dot J S does that. I start using jobs. changes dot test, main and works will use me."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. I start using changes and jobs. No other building uses me."
+],
+[
+"bm_george",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. The countryside of the What if view: a field with a hedge round it, gates across its paths, cottages where they end, trees, flowers and sheep. paths will use me."
+],
+[
+"af_bella",
+"I am new. Nothing stood here before. How the carpet flies: speed, turning, keeping above the roofs, and finding somewhere to land. It draws nothing, so it can be tested on its own. flight dot test and ride will use me."
+],
+[
+"bm_fable",
+"I am new. Nothing stood here before. I start using flight and nav. No other building uses me."
+],
+[
+"am_michael",
+"2 functions change in here: count and ended. changes, changes dot test and works will start using me. 6 more keep their code but rely on something that changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Jobs dot ask, which calls Jobs dot ask Module, which calls count, which changes."
+],
+[
+"af_heart",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"am_michael",
+"Nothing that I can find. jobs, which I use, changes, but not in any part that I can be sure I call."
+],
+[
+"am_puck",
+"I am new. Nothing stood here before. The logic of one function as a map of roads: where it forks, where it goes round, where it ends, and which way a real call went. record paths dot pie reads the steps from the source and records the calls. logic dot test and paths will use me."
+],
+[
+"am_fenrir",
+"I am new. Nothing stood here before. I start using logic. No other building uses me."
+],
+[
+"bf_emma",
+"24 functions change in here: show Code, draw Group, converse, ask Claude and 20 more. 10 are new: show Difference, fly To, hop Off, toggle Ride and 6 more. Outside my functions, progress and replay are set to something else. I start using changes, paths, ride and works. 19 more keep their code but rely on something that changes."
+],
+[
+"af_bella",
+"I am new. Nothing stood here before. Shows the logic of one function as paths through a field north of the city: every if, else, loop, try and return in it, laid where the code has it. I start using country, logic and trip. main will use me."
+],
+[
+"bf_emma",
+"Nothing. My code stays the same, and so does everything I call, as far as the code shows."
+],
+[
+"bf_isabella",
+"I am new. Nothing stood here before. The flying carpet, whoever stands on it, and Claude on jets beside it. flight dot J S decides where it goes. I start using flight. main will use me."
+],
+[
+"af_bella",
+"I am new. Nothing stood here before. Going along a recorded path: on, stop, back to the last gate and on to the next. It only keeps the distance; paths dot J S puts it on the map. paths and trip dot test will use me."
+],
+[
+"bf_emma",
+"I am new. Nothing stood here before. I start using trip. No other building uses me."
+],
+[
+"bm_fable",
+"Nothing that I can find. jobs, which I use, changes, but not in any part that I can be sure I call."
+],
+[
+"am_michael",
+"My own code stays the same, but I call Jobs dot ask, which calls Jobs dot ask Module, which calls count, which changes."
+],
+[
+"af_heart",
+"I am new. Nothing stood here before. The building work of a pull request: what is new, changed and removed, drawn over the city, and the panels that go with it. I start using changes, jobs and world. main will use me."
+],
+[
+"bf_isabella",
+"1 function changes in here: build World. 1 is new: proposed. works will start using me."
+],
+[
+"bm_george",
+"This route is new. compare starts using extract. There Difference dot init calls language of, Difference dot module calls language of, build calls City and 2 more."
+],
+[
+"bf_emma",
+"This route is new. compare starts using extract. There Difference dot init calls language of, Difference dot module calls language of, build calls City and 2 more."
+],
+[
+"bm_george",
+"This route is new. compare starts using places. There write calls Places dot saved and Places."
+],
+[
+"bf_emma",
+"This route is new. compare starts using places. There write calls Places dot saved and Places."
+],
+[
+"bm_george",
+"This route is new. compare javascript test starts using compare. There Comparing Java Script dot compared calls build."
+],
+[
+"bf_emma",
+"This route is new. compare javascript test starts using compare. There Comparing Java Script dot compared calls build."
+],
+[
+"bm_george",
+"This route is new. compare javascript test starts using compare test. There Comparing Java Script dot set Up calls Shop dot set Up and Shop dot commit, Comparing Java Script dot compared calls Shop dot commit, Comparing Java Script dot test a const that gets a second part calls Shop dot commit and 2 more."
+],
+[
+"bf_emma",
+"This route is new. compare javascript test starts using compare test. There Comparing Java Script dot set Up calls Shop dot set Up and Shop dot commit, Comparing Java Script dot compared calls Shop dot commit, Comparing Java Script dot test a const that gets a second part calls Shop dot commit and 2 more."
+],
+[
+"bm_george",
+"This route is new. compare test starts using compare. There Comparing dot compared calls build, Comparing dot test links are not copied calls copy out, Comparing dot test paths that would leave the folder calls safe and 4 more."
+],
+[
+"bf_emma",
+"This route is new. compare test starts using compare. There Comparing dot compared calls build, Comparing dot test links are not copied calls copy out, Comparing dot test paths that would leave the folder calls safe and 4 more."
+],
+[
+"bm_george",
+"This route is new. compare test starts using read python. There Comparing dot test a copy is not read as part of a city calls read."
+],
+[
+"bf_emma",
+"This route is new. compare test starts using read python. There Comparing dot test a copy is not read as part of a city calls read."
+],
+[
+"bm_george",
+"This route is new. extract test starts using extract. There Fetching dot started calls fetch parsers."
+],
+[
+"bf_emma",
+"This route is new. extract test starts using extract. There Fetching dot started calls fetch parsers."
+],
+[
+"bm_george",
+"This route still joins places test to extract, but something on the way is different. New on the way: Staying dot test districts can be chosen by a pattern calls City and City dot covers. City, City dot build and City dot covers do their work differently."
+],
+[
+"bf_emma",
+"This route still joins places test to extract, but something on the way is different. New on the way: Staying dot test districts can be chosen by a pattern calls City and City dot covers. City, City dot build and City dot covers do their work differently."
+],
+[
+"bm_george",
+"This route is new. read javascript test starts using read javascript. There Reading dot read calls read, Contents dot test what git ignores is left out calls read, Meaning dot test words and layout calls meaning and 1 more."
+],
+[
+"bf_emma",
+"This route is new. read javascript test starts using read javascript. There Reading dot read calls read, Contents dot test what git ignores is left out calls read, Meaning dot test words and layout calls meaning and 1 more."
+],
+[
+"bm_george",
+"This route is new. record paths test starts using record paths. There Recording dot record calls record, Recording dot test errors say which line they came through calls record, Recording dot test words for the second of two calls Module, Module dot logic and describe and 2 more."
+],
+[
+"bf_emma",
+"This route is new. record paths test starts using record paths. There Recording dot record calls record, Recording dot test errors say which line they came through calls record, Recording dot test words for the second of two calls Module, Module dot logic and describe and 2 more."
+],
+[
+"bm_george",
+"This route is new. serve starts using compare. There Page dot pulls calls pulls and Trouble."
+],
+[
+"bf_emma",
+"This route is new. serve starts using compare. There Page dot pulls calls pulls and Trouble."
+],
+[
+"bm_george",
+"This route is new. serve test starts using compare. There Serving dot test the list of pull requests calls Trouble."
+],
+[
+"bf_emma",
+"This route is new. serve test starts using compare. There Serving dot test the list of pull requests calls Trouble."
+],
+[
+"bm_george",
+"This route still joins serve test to serve, but something on the way is different. New on the way: Serving dot test rules reach the copy however they are written calls for copy. Page and kept private do their work differently."
+],
+[
+"bf_emma",
+"This route still joins serve test to serve, but something on the way is different. New on the way: Serving dot test rules reach the copy however they are written calls for copy. Page and kept private do their work differently."
+],
+[
+"bm_george",
+"This route still joins asking dot test to asking, but something on the way is different. briefing and subject Of do their work differently."
+],
+[
+"bf_emma",
+"This route still joins asking dot test to asking, but something on the way is different. briefing and subject Of do their work differently."
+],
+[
+"bm_george",
+"This route is new. changes starts using jobs. There sort calls count, Changes dot name calls name Of, Changes dot said calls opening and 9 more."
+],
+[
+"bf_emma",
+"This route is new. changes starts using jobs. There sort calls count, Changes dot name calls name Of, Changes dot said calls opening and 9 more."
+],
+[
+"bm_george",
+"This route is new. changes dot test starts using changes. There its first lines call Changes, Changes dot status, Changes dot stops and 5 more and says calls Changes dot ask."
+],
+[
+"bf_emma",
+"This route is new. changes dot test starts using changes. There its first lines call Changes, Changes dot status, Changes dot stops and 5 more and says calls Changes dot ask."
+],
+[
+"bm_george",
+"This route is new. changes dot test starts using jobs. There its first lines call Jobs."
+],
+[
+"bf_emma",
+"This route is new. changes dot test starts using jobs. There its first lines call Jobs."
+],
+[
+"bm_george",
+"This route is new. flight dot test starts using flight. There its first lines call Flight, Flight dot start, Flight dot step and 2 more and aloft calls Flight, Flight dot start and Flight dot step."
+],
+[
+"bf_emma",
+"This route is new. flight dot test starts using flight. There its first lines call Flight, Flight dot start, Flight dot step and 2 more and aloft calls Flight, Flight dot start and Flight dot step."
+],
+[
+"bm_george",
+"This route is new. flight dot test starts using nav. There its first lines call Nav, Nav dot add and Nav dot cell."
+],
+[
+"bf_emma",
+"This route is new. flight dot test starts using nav. There its first lines call Nav, Nav dot add and Nav dot cell."
+],
+[
+"bm_george",
+"This route is new. logic dot test starts using logic. There its first lines call Logic, Runs, Runs dot matters and 4 more and go calls Logic and Logic dot walk."
+],
+[
+"bf_emma",
+"This route is new. logic dot test starts using logic. There its first lines call Logic, Runs, Runs dot matters and 4 more and go calls Logic and Logic dot walk."
+],
+[
+"bm_george",
+"This route still joins main to asking, but something on the way is different. Asked in a different way: put To Claude calls subject Of, ask and briefing. briefing and subject Of do their work differently."
+],
+[
+"bf_emma",
+"This route still joins main to asking, but something on the way is different. Asked in a different way: put To Claude calls subject Of, ask and briefing. briefing and subject Of do their work differently."
+],
+[
+"bm_george",
+"This route is new. main starts using changes. There its first lines call Changes and show Difference calls rows Of."
+],
+[
+"bf_emma",
+"This route is new. main starts using changes. There its first lines call Changes and show Difference calls rows Of."
+],
+[
+"bm_george",
+"This route still joins main to jobs, but something on the way is different. Asked in a different way: its first lines call Jobs, converse calls Jobs dot who, Jobs dot ask and Jobs dot questions and update Crowd calls Jobs dot front."
+],
+[
+"bf_emma",
+"This route still joins main to jobs, but something on the way is different. Asked in a different way: its first lines call Jobs, converse calls Jobs dot who, Jobs dot ask and Jobs dot questions and update Crowd calls Jobs dot front."
+],
+[
+"bm_george",
+"This route still joins main to light, but something on the way is different. Asked in a different way: its first lines call Light dot render and move Camera calls Light dot near."
+],
+[
+"bf_emma",
+"This route still joins main to light, but something on the way is different. Asked in a different way: its first lines call Light dot render and move Camera calls Light dot near."
+],
+[
+"bm_george",
+"This route is new. main starts using paths. There its first lines call Paths dot load and Paths."
+],
+[
+"bf_emma",
+"This route is new. main starts using paths. There its first lines call Paths dot load and Paths."
+],
+[
+"bm_george",
+"This route still joins main to replay dot J S, but something on the way is different. New on the way: clear The Way calls Replay dot leave and toggle Pulls calls Replay dot leave. Asked in a different way: its first lines call Replay dot leave."
+],
+[
+"bf_emma",
+"This route still joins main to replay dot J S, but something on the way is different. New on the way: clear The Way calls Replay dot leave and toggle Pulls calls Replay dot leave. Asked in a different way: its first lines call Replay dot leave."
+],
+[
+"bm_george",
+"This route is new. main starts using ride. There its first lines call Ride and Ride dot on, ask Claude calls Ride dot on, travel calls Ride dot on and 14 more."
+],
+[
+"bf_emma",
+"This route is new. main starts using ride. There its first lines call Ride and Ride dot on, ask Claude calls Ride dot on, travel calls Ride dot on and 14 more."
+],
+[
+"bm_george",
+"This route still joins main to steps, but something on the way is different. New on the way: enter calls Progress dot keep. Asked in a different way: its first lines call Progress, first Steps, Progress dot close and 2 more, did calls Progress dot did and Progress dot keep and update Steps calls Progress dot now."
+],
+[
+"bf_emma",
+"This route still joins main to steps, but something on the way is different. New on the way: enter calls Progress dot keep. Asked in a different way: its first lines call Progress, first Steps, Progress dot close and 2 more, did calls Progress dot did and Progress dot keep and update Steps calls Progress dot now."
+],
+[
+"bm_george",
+"This route still joins main to voices, but something on the way is different. Asked in a different way: its first lines call Voices dot load."
+],
+[
+"bf_emma",
+"This route still joins main to voices, but something on the way is different. Asked in a different way: its first lines call Voices dot load."
+],
+[
+"bm_george",
+"This route is new. main starts using works. There its first lines call Works dot summary and Works, converse calls Works dot next, put To Claude calls Works dot kept and 1 more."
+],
+[
+"bf_emma",
+"This route is new. main starts using works. There its first lines call Works dot summary and Works, converse calls Works dot next, put To Claude calls Works dot kept and 1 more."
+],
+[
+"bm_george",
+"This route still joins main to world, but something on the way is different. Asked in a different way: show Links calls connections. build World does its work differently."
+],
+[
+"bf_emma",
+"This route still joins main to world, but something on the way is different. Asked in a different way: show Links calls connections. build World does its work differently."
+],
+[
+"bm_george",
+"This route is new. paths starts using country. There Paths dot draw calls meadow, many and scenery."
+],
+[
+"bf_emma",
+"This route is new. paths starts using country. There Paths dot draw calls meadow, many and scenery."
+],
+[
+"bm_george",
+"This route is new. paths starts using logic. There Paths dot constructor calls Runs and Runs dot first, Paths dot logic calls Runs dot logic, Paths dot chosen Text calls Runs dot label and 2 more."
+],
+[
+"bf_emma",
+"This route is new. paths starts using logic. There Paths dot constructor calls Runs and Runs dot first, Paths dot logic calls Runs dot logic, Paths dot chosen Text calls Runs dot label and 2 more."
+],
+[
+"bm_george",
+"This route is new. paths starts using trip. There Paths dot draw calls Trip."
+],
+[
+"bf_emma",
+"This route is new. paths starts using trip. There Paths dot draw calls Trip."
+],
+[
+"bm_george",
+"This route is new. ride starts using flight. There Ride dot constructor calls Flight."
+],
+[
+"bf_emma",
+"This route is new. ride starts using flight. There Ride dot constructor calls Flight."
+],
+[
+"bm_george",
+"This route is new. trip dot test starts using trip. There its first lines call Trip, Trip dot next, Trip dot behind and 1 more and trip calls Trip."
+],
+[
+"bf_emma",
+"This route is new. trip dot test starts using trip. There its first lines call Trip, Trip dot next, Trip dot behind and 1 more and trip calls Trip."
+],
+[
+"bm_george",
+"This route is new. works starts using changes. It takes CHANGE, KINDS and SUMMARY."
+],
+[
+"bf_emma",
+"This route is new. works starts using changes. It takes CHANGE, KINDS and SUMMARY."
+],
+[
+"bm_george",
+"This route is new. works starts using jobs. There Works dot draw Panel calls count."
+],
+[
+"bf_emma",
+"This route is new. works starts using jobs. There Works dot draw Panel calls count."
+],
+[
+"bm_george",
+"This route is new. works starts using world. There Works dot draw Buildings calls label and Works dot draw Routes calls label."
+],
+[
+"bf_emma",
+"This route is new. works starts using world. There Works dot draw Buildings calls label and Works dot draw Routes calls label."
+],
+[
+"bm_george",
+"This route still joins world to nav, but something on the way is different. Asked in a different way: build World calls Nav dot add."
+],
+[
+"bf_emma",
+"This route still joins world to nav, but something on the way is different. Asked in a different way: build World calls Nav dot add."
+],
+[
+"bm_fable",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"af_bella",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"am_fenrir",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"am_puck",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"af_heart",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"bf_isabella",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"bm_george",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"am_michael",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"bf_emma",
+"Nothing. My code stays the same, and so does everyone I call, as far as the code shows."
+],
+[
+"am_puck",
+"I am new. Something the person can be told in one sentence."
+],
+[
+"af_heart",
+"I am new. Write the city that shows what is different between two commits, and return where it is."
+],
+[
+"am_puck",
+"I am new. The open pull requests, then the latest that were merged."
+],
+[
+"bm_fable",
+"I am new."
+],
+[
+"bf_emma",
+"I am new. Write a version's files to a folder. Links are left out, because they could point anywhere on this computer."
+],
+[
+"af_heart",
+"I am new. Whether a path from the repository stays inside the folder it is written to, and out of the way of what is kept there."
+],
+[
+"am_michael",
+"I am new."
+],
+[
+"am_fenrir",
+"I am new."
+],
+[
+"af_heart",
+"I am new. A pull request, the commit it starts from and the commit it ends at."
+],
+[
+"am_puck",
+"I am new."
+],
+[
+"am_michael",
+"I am new. For each module, its unchanged functions that reach a change, with how many calls away it is, whom they call to get there, and what changes at the end."
+],
+[
+"af_heart",
+"I am new."
+],
+[
+"am_fenrir",
+"I am new. Put the change itself in the copy of the code, where Claude can read it."
+],
+[
+"af_heart",
+"I am new. Functions that stay the same but called something that is taken away, with nothing of that name left for them to reach."
+],
+[
+"bf_emma",
+"I am new. Every file that is different, with how many lines were put in and taken out. was is the old name of one that moved."
+],
+[
+"bf_isabella",
+"I am new. The names a module sets outside its functions, and what to."
+],
+[
+"bf_isabella",
+"I am new. The calls from one module to another, as (caller, callee) by name, each with the lines of the caller that name the callee."
+],
+[
+"am_michael",
+"I am new. The owner and name of the repository on Git Hub, from where its origin is."
+],
+[
+"bf_emma",
+"I am new."
+],
+[
+"bm_fable",
+"I am new. What a file without a building is, and why it has none. name is its path from the city's root, or none if it is outside. changes dot J S has the words."
+],
+[
+"am_puck",
+"I am new. The code without its layout, and for Python and Java Script without its comments and descriptions, so that a change of words is not taken for a change of behaviour."
+],
+[
+"af_heart",
+"I am new. The changes to one file as rows of sign, old line, new line, text. A row with the sign stands for lines left out."
+],
+[
+"bm_fable",
+"I am new. Whether a file is there but can't be parsed. Files in Rust are drawn all the same."
+],
+[
+"bm_fable",
+"I am new. Functions that stay the same but use a name that is set to something else now, in their own module or taken from another."
+],
+[
+"af_bella",
+"I am new. What a changed function can say about it: what it was given and gave back before, and which calls it starts and stops making."
+],
+[
+"bf_emma",
+"I am new. The functions of a module by name, and by which one it is when a name is used twice."
+],
+[
+"am_puck",
+"I am new. 'same', 'words' if only comments, descriptions or layout are different, or 'changed'."
+],
+[
+"af_heart",
+"I am new. What became of every module, function and route. before and after are what a reader returns; moved gives the old name of a module by its new one. unread are the modules of which only one version could be read."
+],
+[
+"bf_emma",
+"I am new. The code of a function. For a class, or for the module itself (None), what is left without the functions in it."
+],
+[
+"am_puck",
+"I am new. A diff with each line's number in the new file in front, or in the old one if the file is gone: Claude names lines by what it reads."
+],
+[
+"bf_emma",
+"I am new. What the page says about a pull request."
+],
+[
+"bm_fable",
+"I am new. The functions that changed in more than words. Making a new one of a class is running its init, so the class counts when that changes."
+],
+[
+"bf_emma",
+"I am new. A function that a language's reader offers for comparing: meaning, values or unreadable. none if it has none of its own."
+],
+[
+"af_bella",
+"I am new."
+],
+[
+"bm_george",
+"I am new."
+],
+[
+"bf_isabella",
+"I am new."
+],
+[
+"am_fenrir",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"bm_george",
+"I am new. Start this program again through uv if the city needs a parser that isn't installed. uv keeps it apart from everything else, and downloads it only once."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call City dot init, which changes."
+],
+[
+"bf_isabella",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"af_heart",
+"My code changes. I am now given version too. I start calling languages."
+],
+[
+"bf_emma",
+"My code changes. I start calling fetch parsers."
+],
+[
+"af_heart",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"bf_emma",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"am_michael",
+"My own code stays the same, but I call City dot covers, which changes."
+],
+[
+"bf_isabella",
+"My code changes. I am now given commit too."
+],
+[
+"af_bella",
+"I am new. The languages a city is read from. city dot jason gives one, or a list."
+],
+[
+"af_heart",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"am_puck",
+"My own code stays the same, but I call City, which changes."
+],
+[
+"am_puck",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Staying dot build, which calls City, which changes."
+],
+[
+"bf_isabella",
+"I am new. Every module under root, keyed by its path from there. Java Script finds its files by path, so package is not needed."
+],
+[
+"bf_isabella",
+"I am new. The names a file sets outside its functions, and what to."
+],
+[
+"am_puck",
+"I am new. The code without its comments and layout. A method is no code by itself, so it is put in a class."
+],
+[
+"bf_emma",
+"I am new. What a name stands for where node is."
+],
+[
+"bf_emma",
+"I am new. Give every node its parent and the innermost scope it is in. A scope is (its names, the scope around it, its node)."
+],
+[
+"af_heart",
+"I am new. module dot exports equals... and exports dot name equals..., the older way."
+],
+[
+"af_bella",
+"I am new. An entry for a function or class. whole is all of it, with export in front, and code is the function itself. part is its own piece of a const, which can hold several."
+],
+[
+"am_fenrir",
+"I am new. The functions and classes this code calls on, in the order it first does, as file, position."
+],
+[
+"af_heart",
+"I am new. What this dot name holds in the objects of a class, if everything it is set to there is the same. False if it isn't set."
+],
+[
+"bf_emma",
+"I am new. Something that is given a name at the top of the file. It has an entry if it is a function or a class."
+],
+[
+"am_michael",
+"I am new. The names picked out of require('...') or await import('...') where it is written, or none for all of it."
+],
+[
+"am_michael",
+"I am new. The files with a building that this one imports, and the names it takes from each."
+],
+[
+"bf_isabella",
+"I am new. What a file exports under a name."
+],
+[
+"am_fenrir",
+"I am new. What the file says about itself at the top."
+],
+[
+"bf_isabella",
+"I am new. The path in require('...') or import('...')."
+],
+[
+"am_fenrir",
+"I am new. The file and the name in it that an exported name stands for, however many files it is passed through. Third comes how it is given, if that isn't by a name of the file's own."
+],
+[
+"bm_fable",
+"I am new. The first paragraph of a comment, without its marks."
+],
+[
+"bf_isabella",
+"I am new. The one thing that all these values are, not counting null or nothing at all. none if they are not the same."
+],
+[
+"am_fenrir",
+"I am new. The comments right above something, with no empty line between."
+],
+[
+"bm_george",
+"I am new. The name something has in the object it is picked out of. none if it is deeper inside."
+],
+[
+"am_michael",
+"I am new. The files with a building that you get by asking for all of one: itself, or what it passes on."
+],
+[
+"bf_isabella",
+"I am new. Whether a value is a function that is written there, perhaps inside React's memo or forward Ref."
+],
+[
+"bm_fable",
+"I am new. The class that a class extends, if it is one of ours."
+],
+[
+"af_bella",
+"I am new. What is given to others by setting this, the older way: exports dot name, or module dot exports for all of it."
+],
+[
+"am_michael",
+"I am new. What is in a string that is written out in full."
+],
+[
+"am_puck",
+"I am new. What a name is set to after it is made."
+],
+[
+"bm_george",
+"I am new. The files together: where names come from, and who calls on whom. What can't be known for certain is left out."
+],
+[
+"af_heart",
+"I am new. One file: what it declares, imports and passes on. Nothing in here looks at other files."
+],
+[
+"af_bella",
+"I am new. The nodes of the names that a parameter or the left side of a declaration makes."
+],
+[
+"am_michael",
+"I am new. What git is told to ignore in a folder: files and whole folders that are only on this computer."
+],
+[
+"bm_fable",
+"I am new. The class whose object this is at some place, and whether it is the class itself."
+],
+[
+"am_fenrir",
+"I am new. Packages from outside, but not what comes with Node."
+],
+[
+"bf_emma",
+"I am new. Every node under this one, in the order they are written, without going into those that into turns down."
+],
+[
+"am_fenrir",
+"I am new. The thing for a function or class that has an entry of its own."
+],
+[
+"bf_isabella",
+"I am new. The scope that a name belongs to at some place, and none if this file doesn't say."
+],
+[
+"af_heart",
+"I am new. Something that is declared twice could be either."
+],
+[
+"af_bella",
+"I am new. One name that is given to others. If it is set more than once, nobody can tell which they get."
+],
+[
+"am_fenrir",
+"I am new. A value without the function that memo or forward Ref is wrapped round it."
+],
+[
+"af_heart",
+"I am new. Where a byte is, counted in characters."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I use SKIP, which changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"am_michael",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call read, which uses SKIP, and that changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Importing dot passed, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call Importing dot passed, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call Importing dot passed, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"am_puck",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which uses SKIP, and that changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I use SKIP, which changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call Using dot out, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"am_michael",
+"My own code stays the same, but I call Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call Using dot out, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"am_puck",
+"My own code stays the same, but I call Calling dot calls, which calls Reading dot read, which calls read, which calls Workspace, which calls Workspace dot init, which uses SKIP, and that changes."
+],
+[
+"am_fenrir",
+"I am new. Every combination of the inputs, and the decisions any of them reached."
+],
+[
+"am_michael",
+"I am new. Put what a person wrote beside the code it is about. It has to be there, and only once, or with 2 at the end for the second one."
+],
+[
+"am_fenrir",
+"I am new. One source file: its functions, and a number for each decision that is the same in every run."
+],
+[
+"bm_george",
+"I am new. Where in the program it ended: the innermost line of its own code."
+],
+[
+"bm_george",
+"I am new. A line that is nothing but a if b else c: a fork with one line on each side."
+],
+[
+"am_fenrir",
+"I am new. Say so when an error leaves these lines for a finally or the end of a with. It goes on as it would have."
+],
+[
+"bf_isabella",
+"I am new. Makes every decision and every function of a Module say that it was reached. Line numbers stay as they are."
+],
+[
+"bm_george",
+"I am new. The made-up files, with each choice's changes on top. earlier leaves out what changed since the earlier run."
+],
+[
+"bf_emma",
+"I am new. Everything in a function that runs as part of it."
+],
+[
+"am_fenrir",
+"I am new. Every value called this, anywhere in these steps."
+],
+[
+"af_heart",
+"I am new. Everything in these steps that stands for a line of code."
+],
+[
+"bf_emma",
+"I am new. The line of the running function that the error came through."
+],
+[
+"bm_george",
+"My code changes. I am now given copy too. I start calling for copy."
+],
+[
+"af_heart",
+"I am new. The same rule for a copy of the repository, and for the changes kept in it, which have the paths of the files they are about."
+],
+[
+"am_michael",
+"My code changes. My own lines change. Ask my methods about theirs."
+],
+[
+"am_puck",
+"My code changes. I am now given rules of too."
+],
+[
+"am_puck",
+"My code changes. I start calling Page dot city and Page dot read pull."
+],
+[
+"bf_isabella",
+"I am new. The pull requests there are to choose from."
+],
+[
+"af_bella",
+"My code changes. I start calling Page dot hidden and Page dot pulls."
+],
+[
+"bm_fable",
+"I am new. Build the city of a pull request. It is read afresh each time, because it may have changed."
+],
+[
+"am_michael",
+"My own code stays the same, but I call Page, which changes."
+],
+[
+"am_fenrir",
+"My code changes. I start calling Page dot hidden."
+],
+[
+"bf_emma",
+"My code changes. I am now given rules of too."
+],
+[
+"af_heart",
+"I am new. What is left of a rule's path for the files in a folder. Both are in parts. A rule for a folder above it covers everything in it."
+],
+[
+"bf_isabella",
+"I am new. Where a city's code and project folder are. Only cities that have been built can be named."
+],
+[
+"af_bella",
+"I am new. The copy of a pull request's code is for Claude. A page in it would run as part of the city if it were served."
+],
+[
+"am_michael",
+"My own code stays the same, but I call kept private, which changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call kept private, which changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Page, which changes."
+],
+[
+"af_heart",
+"I am new. A pull request that was read before, with a copy of its code."
+],
+[
+"bm_fable",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"af_bella",
+"I am new. The rows of a difference that belong to one function: its new lines, and what was taken out of its old ones. All of them without a function."
+],
+[
+"am_fenrir",
+"I am new. What can be asked here. A building that is taken down, or a route, has nothing else to say about the new version."
+],
+[
+"af_bella",
+"I am new. The buildings to visit: those the most others rely on first, not counting tests, then those that change the most, and tests last."
+],
+[
+"bf_emma",
+"I am new. The files that have no building, put together by why. Code comes first, because that is what is missing."
+],
+[
+"bm_george",
+"I am new. 'new', 'gone', 'changed' or 'words'; 'near' for a building that stays the same but relies on something that doesn't; or null."
+],
+[
+"am_michael",
+"I am new. How a function that stays the same comes to rely on a change: whom it calls, and whom that one calls, down to the change."
+],
+[
+"am_puck",
+"I am new. In a few words, how a function changes, as far as the code tells."
+],
+[
+"bf_emma",
+"I am new. The first thing its author wrote that reads as a sentence."
+],
+[
+"am_michael",
+"I am new. What kinds of files these are, such as '2 documents' and '1 in Go'."
+],
+[
+"bm_george",
+"I am new. Said by those who use a building of which one version can't be read."
+],
+[
+"bf_emma",
+"I am new. The changed lines of a building, or of one function in it."
+],
+[
+"am_michael",
+"I am new. Where runners go: along the routes that are new or changed."
+],
+[
+"am_michael",
+"I am new. Those elsewhere that rely on a change in this building."
+],
+[
+"am_puck",
+"I am new. Everything that only makes it a pleasant place. lines are the paths and keep the spots to leave free, so nothing grows on them."
+],
+[
+"bm_fable",
+"I am new. Mown stripes, with the odd darker tuft."
+],
+[
+"am_fenrir",
+"I am new. The same thing in many places: x, z, turn, size."
+],
+[
+"am_fenrir",
+"I am new. A field gate, 3.4 m wide. Open, it stands swung back along the path."
+],
+[
+"bm_george",
+"I am new. The same numbers every time, so a field looks as it did on the last visit."
+],
+[
+"af_heart",
+"I am new. steer is the way the rider looks. forward runs from 1 to 1, up from 1 to 1. Returns true on touching the ground."
+],
+[
+"bm_fable",
+"I am new. The nearest open ground to a point that has nothing hanging over it. nav knows where one can stand."
+],
+[
+"bm_fable",
+"I am new. The height of the tallest thing within reach of a point."
+],
+[
+"am_puck",
+"I am new. Fly to a point by itself, and land there or wait above it."
+],
+[
+"af_heart",
+"I am new. tall lists what stands in the way, as x0, z0, x1, z1, height. bounds is how far out you may fly."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call Jobs dot ask Module, which calls count, which changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call count, which changes."
+],
+[
+"bm_george",
+"My own code stays the same, but I call count, which changes."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call count, which changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call Jobs dot reason, which calls count, which changes."
+],
+[
+"am_fenrir",
+"I am new. Every combination of the inputs, and what each does in each function."
+],
+[
+"bf_emma",
+"I am new. Whether the code still says what it said when the runs were recorded."
+],
+[
+"af_bella",
+"I am new. The different calls of a function in one run, in order, with how often each way was gone."
+],
+[
+"am_puck",
+"I am new. The runs that pass here, kind being 'roads' or 'nodes'. The nearest to key comes first."
+],
+[
+"am_puck",
+"I am new. Follow a recorded call: every road in the order it was taken, and what was passed."
+],
+[
+"am_fenrir",
+"I am new. Whether this input makes any difference inside a function."
+],
+[
+"am_fenrir",
+"I am new. Steps as they were read, made into a block. When only one road goes on, what follows is built along that road, so the map spreads like the choices do."
+],
+[
+"bm_fable",
+"I am new. about is one of the maps that record paths dot pie wrote."
+],
+[
+"am_michael",
+"I am new. The roads that leave a decision. Every one is there, also the one the code leaves unsaid."
+],
+[
+"am_puck",
+"I am new. Does this lead out of the loop around it with a break? Loops further in have breaks of their own."
+],
+[
+"af_bella",
+"I am new. How far right the second set has to go to clear the first."
+],
+[
+"am_michael",
+"I am new. side says which way there is room for a label: 1 left, 1 right."
+],
+[
+"af_heart",
+"My code changes. I start calling Ride dot draw and Ride dot on."
+],
+[
+"bf_emma",
+"My code changes. I start calling Ride dot on."
+],
+[
+"am_fenrir",
+"My code changes. I start calling Works dot next."
+],
+[
+"am_puck",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"af_bella",
+"My code changes. I start calling Ride dot on."
+],
+[
+"am_puck",
+"My own code stays the same, but I call show Code, which changes."
+],
+[
+"bf_emma",
+"My code changes. I start calling Ride dot on and Ride dot rush."
+],
+[
+"af_bella",
+"My code changes. I start calling Ride dot on and enter."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call converse, which changes."
+],
+[
+"am_puck",
+"My own code stays the same, but I use replay, which changes."
+],
+[
+"am_michael",
+"My code changes. I start calling Works dot kept and remember."
+],
+[
+"af_bella",
+"My own code stays the same, but I call travel, which changes."
+],
+[
+"am_puck",
+"My code changes. I start calling Ride dot speed."
+],
+[
+"bf_isabella",
+"My code changes. I start calling hop Off."
+],
+[
+"am_fenrir",
+"My own code stays the same, but I call shut, which calls clear Links, which changes."
+],
+[
+"bf_isabella",
+"My code changes. I start calling Ride dot on and steer Ride."
+],
+[
+"bf_emma",
+"My code changes. I start calling hop Off."
+],
+[
+"af_bella",
+"I am new. On from anywhere. Off at the door of the building below, or on the nearest open ground."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call show Code, which changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call draw Group, which changes."
+],
+[
+"bf_emma",
+"I am new. What a pull request changes in a file, or in one function of it."
+],
+[
+"bf_emma",
+"My code changes. I start calling Ride dot on, fly To and hop Off."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call show Code, which changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I use replay, which changes."
+],
+[
+"af_heart",
+"My code changes. I start calling show Difference."
+],
+[
+"bm_george",
+"My code changes. I am given the same things and call the same people, so what is different is inside. The changed lines show it."
+],
+[
+"am_puck",
+"My own code stays the same, but I call draw Traffic, which uses replay, and that changes."
+],
+[
+"af_heart",
+"My own code stays the same, but I call draw Traffic, which uses replay, and that changes."
+],
+[
+"af_bella",
+"My own code stays the same, but I call shut, which calls clear Links, which changes."
+],
+[
+"bf_isabella",
+"My own code stays the same, but I call draw Map, which changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call shut, which calls clear Links, which changes."
+],
+[
+"bf_isabella",
+"My code changes. I start calling Ride dot on."
+],
+[
+"bm_george",
+"I am new. Come out of a ride, a replay or a walk with a guide. A guide who is talking waits for you; one on the way goes home."
+],
+[
+"bm_george",
+"My code changes. I start calling Ride dot rush."
+],
+[
+"af_bella",
+"My code changes. I start calling Ride dot escort and Ride dot on."
+],
+[
+"af_heart",
+"My own code stays the same, but I call converse, which changes."
+],
+[
+"am_michael",
+"My own code stays the same, but I call clear Links, which changes."
+],
+[
+"bf_emma",
+"My code changes. I stop calling remember."
+],
+[
+"am_michael",
+"My own code stays the same, but I call move Camera, which changes."
+],
+[
+"bf_emma",
+"My own code stays the same, but I call converse, which changes."
+],
+[
+"bm_fable",
+"My own code stays the same, but I call converse, which changes."
+],
+[
+"bm_george",
+"I am new. Null if nothing has been recorded for this city."
+],
+[
+"af_heart",
+"I am new. Before the city moves on."
+],
+[
+"bf_emma",
+"I am new. Who goes along here, and which input would."
+],
+[
+"am_michael",
+"I am new. From above, dragging moves the map, the wheel zooms, and a click opens what is under it. On foot the mouse works as it does in the city."
+],
+[
+"bf_emma",
+"I am new. play, stop, next, back or start. hold leaves it standing."
+],
+[
+"am_puck",
+"I am new. After another input was chosen: wait at the gate where the way turns off."
+],
+[
+"af_heart",
+"I am new. What is within reach, for the E key."
+],
+[
+"am_fenrir",
+"I am new. After the city's own camera has been placed. From above, the whole function is in view until you zoom in."
+],
+[
+"bm_george",
+"I am new. Which gate this is, what it asks, what the answer was, and where in the code."
+],
+[
+"am_michael",
+"I am new. Compare the steps with the code this city was built from."
+],
+[
+"bf_emma",
+"I am new. The first decision where this input goes another way than the one before it."
+],
+[
+"am_fenrir",
+"I am new. Leads you along the path while you are on foot. Returns whether it did."
+],
+[
+"bf_emma",
+"I am new. Labels over the map. Where there is no room for all of them, what matters most stays, and the rest comes back as you zoom in."
+],
+[
+"bf_isabella",
+"I am new. What happened, in a sentence or two."
+],
+[
+"bm_fable",
+"I am new. The keys of the controls. Returns whether it was one of them."
+],
+[
+"bm_fable",
+"I am new. On foot, the walk stops for your own steps, a click on the ground, and being taken somewhere else."
+],
+[
+"am_puck",
+"I am new. A strip on the ground along these points, with its texture running the way it goes."
+],
+[
+"bm_george",
+"I am new. The same road with its corners rounded."
+],
+[
+"am_puck",
+"I am new. Lines of code on a plate, as large as they fit."
+],
+[
+"am_fenrir",
+"I am new. Where on the ground the trip has got to."
+],
+[
+"af_bella",
+"I am new. A gate's sign in full, or only its first word where there is little room."
+],
+[
+"am_puck",
+"I am new. Draw it. Call this after the people have been posed for the frame."
+],
+[
+"af_bella",
+"I am new. Claude keeps level with you on the right, swinging wide in a turn, and faces you to talk."
+],
+[
+"af_heart",
+"I am new. Move the carpet with its rider. Returns true on landing."
+],
+[
+"bm_george",
+"I am new. Off at once: you are going somewhere else, or have landed."
+],
+[
+"bf_isabella",
+"I am new. From 0 to 1, for widening the view."
+],
+[
+"am_fenrir",
+"I am new. Standing side-on like a surfer, knees bent, arms out. The clip has just posed the bones; this turns them from there."
+],
+[
+"bf_emma",
+"I am new. A woven pattern in the city's colours."
+],
+[
+"bf_emma",
+"I am new. Give the bones back as the clip left them. The clip only writes those that move, so a turn left in place would add up."
+],
+[
+"af_bella",
+"I am new. The last gate passed, whichever way it is going. On the way back from the end it is a gate or the start, never the end."
+],
+[
+"af_heart",
+"I am new. To the gate behind, or to the one just passed when on the way from it. Pressed again on the way, it is there at once."
+],
+[
+"am_michael",
+"I am new. Metres a second, more on a road that was gone before. Returns whether a gate or an end was reached."
+],
+[
+"af_bella",
+"I am new. legs have a length and say whether that road was gone before. gates are the legs that start at a gate, in order."
+],
+[
+"bf_emma",
+"I am new. 0 is the start, then the gates, and after them the end."
+],
+[
+"af_heart",
+"I am new. After turning round on the way, the gate behind is an earlier one."
+],
+[
+"bm_george",
+"I am new. The leg this is on. At a gate it is the one that leads away from it."
+],
+[
+"bf_emma",
+"I am new. What was measured, and what Claude said about it if it has read this version before."
+],
+[
+"bm_george",
+"I am new. The list of pull requests to choose from. The page is loaded again in the city of the one that is picked."
+],
+[
+"am_michael",
+"I am new. The edges of a building as a frame around it. broken leaves gaps."
+],
+[
+"af_bella",
+"I am new. A coloured kerb round a building's plot."
+],
+[
+"am_fenrir",
+"I am new. The view from over the buildings in question, until you walk."
+],
+[
+"af_bella",
+"I am new. A box between two corners."
+],
+[
+"bm_fable",
+"My code changes. I start calling proposed."
+],
+[
+"bm_george",
+"I am new. In the city of a pull request, what stays the same is nearly white, so that what changes stands out."
+],
+[
+"bm_fable",
+"3 buildings call on me, and I call on 1. Those I deal with most come first."
+],
+[
+"bm_fable",
+"changes dot test, main and works would break first, because they import me. 1 test file would tell you."
+],
+[
+"am_michael",
+"Prints every line of a city that gets a voice, for speak dot pie: node lines dot mjs data city world dot jason."
+],
+[
+"am_michael",
+"There are no functions here, only 6 lines that run when the file is loaded."
+],
+[
+"bm_fable",
+"Others mostly come here for Voices dot say, script and voice Of. Voices dot say: Start a line. False if there is no recording of it. Reading down its code, it calls stop, key Of and play. 10 functions work in here. Go in and ask them."
+],
+[
+"bm_fable",
+"3 buildings call on me, and I call on 2. Those I deal with most come first."
+],
+[
+"am_michael",
+"No other building calls on me, and I call on 3. Those I deal with most come first."
+],
+[
+"bf_emma",
+"My work is done by 26 methods: constructor, short, district, ward, lead, who and 20 more. It is 208 lines of code."
+],
+[
+"bm_fable",
+"43 functions need me, directly or through others, in 5 other buildings."
+],
+[
+"af_heart",
+"35 functions need me, directly or through others, in 5 other buildings."
+],
+[
+"bf_emma",
+"1 function calls me. I call on 18."
+],
+[
+"bf_emma",
+"I take ref and q. Reading down the code, I call person, count, listed, short, group and 7 more. It is 24 lines of code."
+],
+[
+"bf_emma",
+"1 function calls me. I call on 12."
+],
+[
+"am_fenrir",
+"29 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"af_bella",
+"29 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"bm_george",
+"29 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"bm_fable",
+"28 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"am_puck",
+"29 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"bf_isabella",
+"29 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"am_puck",
+"31 functions need me, directly or through others, in 3 other buildings."
+],
+[
+"am_fenrir",
+"Every line to record: all that was written by hand, what each keeper answers, and what the people at the benches do."
+],
+[
+"am_fenrir",
+"I take jobs. Reading down the code, I call key Of and voice Of. It is 11 lines of code."
+],
+[
+"bf_isabella",
+"The voice of someone you talk to. A visitor can be a man or a woman, so there it depends on who is standing there."
+]
+]
