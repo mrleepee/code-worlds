@@ -185,8 +185,11 @@ def write(sound, pitch, file: Path) -> None:
     loud = sound[np.abs(sound) > 0.01]
     sound = sound * min(0.09 / (np.sqrt((loud ** 2).mean()) if len(loud) else 1), 0.95 / max(1e-6, np.abs(sound).max()))   # the same loudness for every voice
     making = file.with_name(f"{file.name}.{os.getpid()}")
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(round(RATE * pitch)), "-ac", "1", "-i", "-", "-ar", str(RATE), "-c:a", "aac", "-b:a", "36k", "-f", "ipod", making], input=sound.astype("<f4").tobytes(), check=True)
-    making.replace(file)
+    try:
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(round(RATE * pitch)), "-ac", "1", "-i", "-", "-ar", str(RATE), "-c:a", "aac", "-b:a", "36k", "-f", "ipod", making], input=sound.astype("<f4").tobytes(), check=True)
+        making.replace(file)
+    finally:
+        making.unlink(missing_ok=True)
 
 
 @contextlib.contextmanager
@@ -267,6 +270,7 @@ def main():
     todo = [line for line in lines if line["key"] not in good]
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
 
+    failed = []
     if todo:
         warnings.filterwarnings("ignore")
         model = Reader()
@@ -275,28 +279,40 @@ def main():
         def record(line):
             if done.get(line["key"]) == said[line["key"]]:
                 return line, None  # by another run
-            sound, track = model.read(said[line["key"]][0], line["voice"])
-            if sound is None:
-                print("nothing to say:", line["text"][:80], flush=True)
+            try:
+                sound, track = model.read(said[line["key"]][0], line["voice"])
+                if sound is None:
+                    print("nothing to say:", line["text"][:80], flush=True)
+                    return line, None
+                pitch = VOICES[line["voice"]][1]
+                write(sound, pitch, out / f"{line['key']}.m4a")
+                return line, retimed(track, pitch)
+            except OSError:  # no ffmpeg or no room, which goes for every line
+                raise
+            except Exception as error:  # noqa: BLE001 - one odd line mustn't cost the others their voices
+                failed.append(line)
+                print(f"could not record ({type(error).__name__}):", line["text"][:80], file=sys.stderr, flush=True)
                 return line, None
-            pitch = VOICES[line["voice"]][1]
-            write(sound, pitch, out / f"{line['key']}.m4a")
-            return line, retimed(track, pitch)
 
         with ThreadPoolExecutor(4) as pool:
-            for n, (line, track) in enumerate(pool.map(record, todo), 1):
-                if track:
-                    new[line["key"]] = packed(track)
-                    spoken += len(track) / 40
-                if time.time() - saved > 5:  # somebody may be waiting to hear it
-                    done = add(out, new, said)
-                    new, saved = {}, time.time()
-                if n % 100 == 0:
-                    print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
-        add(out, new, said)
+            try:
+                for n, (line, track) in enumerate(pool.map(record, todo), 1):
+                    if track:
+                        new[line["key"]] = packed(track)
+                        spoken += len(track) / 40
+                    if time.time() - saved > 5:  # somebody may be waiting to hear it
+                        done = add(out, new, said)
+                        new, saved = {}, time.time()
+                    if n % 100 == 0:
+                        print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
+            finally:  # what is ready is listed, whatever stopped the run
+                pool.shutdown(cancel_futures=True)
+                add(out, new, said)
     index, _ = kept(out)
     size = sum(f.stat().st_size for f in out.glob("*.m4a"))
     print(f"{len(index)} recordings, {size / 1e6:.0f} MB in {out}")
+    if failed:
+        sys.exit(f"{len(failed)} of {len(todo)} lines could not be recorded. The next run tries them again.")
 
 
 if __name__ == "__main__":
