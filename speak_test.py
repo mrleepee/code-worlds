@@ -1,9 +1,13 @@
+import contextlib
+import io
 import json
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import speak
 from speak import PACE, VOICES, add, aloud, cut, keep, kept, mouth, only_there, packed, retimed, sift
 
 
@@ -52,6 +56,38 @@ class Cut(unittest.TestCase):
         looks = (Path(__file__).parent / "looks.js").read_text()
         self.assertEqual(set(re.findall(r"'([ab][fm]_\w+)'", looks)), set(VOICES))
         self.assertLessEqual({pitch for _, pitch in VOICES.values()}, set(PACE))
+
+
+class Run(unittest.TestCase):
+    def run_with(self, trouble):
+        """A run over 30 lines of which the seventh goes wrong. Gives what stopped it and the keys on the list."""
+        lines = [{"key": f"k{n}", "voice": "bf_emma", "text": f"line {n}"} for n in range(30)]
+
+        class Reader:
+            def read(self, text, voice):
+                if text == "line 7":
+                    raise trouble
+                return "sound", "--mmaa-"
+
+        with tempfile.TemporaryDirectory() as home:
+            city = Path(home) / "data" / "town"
+            city.mkdir(parents=True)
+            (city / "world.json").write_text("{}")
+            with mock.patch.multiple(speak, HERE=Path(home), Reader=Reader, spoken_in=lambda *_: lines, write=lambda sound, pitch, file: file.write_text(sound)), mock.patch("sys.argv", ["speak.py", "town"]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(BaseException) as stopped:
+                speak.main()
+            return stopped.exception, set(kept(city / "voices")[0])
+
+    def test_one_line_that_fails_does_not_cost_the_others_their_voices(self):
+        stopped, listed = self.run_with(AssertionError())
+        self.assertIsInstance(stopped, SystemExit)
+        self.assertIn("1 of 30", str(stopped.code))
+        self.assertEqual(listed, {f"k{n}" for n in range(30)} - {"k7"})
+
+    def test_a_full_disk_stops_the_run_but_what_is_ready_is_listed(self):
+        stopped, listed = self.run_with(OSError("no room"))
+        self.assertIsInstance(stopped, OSError)
+        self.assertEqual(listed, {f"k{n}" for n in range(7)})
 
 
 class Kept(unittest.TestCase):
