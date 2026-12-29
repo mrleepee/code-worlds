@@ -1,8 +1,8 @@
 # /// script
 # requires-python = "==3.12.*"
-# dependencies = ["kokoro==0.9.4", "torch==2.12.0", "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"]
+# dependencies = ["kittenml==0.9.9", "torch==2.12.0", "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"]
 # ///
-"""Record a city's voices with Kokoro, on this machine.
+"""Record a city's voices with KittenTTS 2 Pico, on this machine.
 
     uv run speak.py <city>          needs ffmpeg and node
     uv run speak.py <city> pr-18    only what people say in this pull request and not in the city itself. serve.py does this when one is opened
@@ -18,12 +18,15 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE, RATE = Path(__file__).parent, 24000
-WAY = 2  # how recordings are made now. One made another way is made again. Before 2, lines ended in a murmur
+FRAME, PAUSE = RATE // 40, 6  # samples in a fortieth of a second, and how many of those are between two parts of a long line
+WAY = 3  # how recordings are made now. One made another way is made again. 1 and 2 were Kokoro
 
 # ---- from written to spoken ----
 CAPITALS = set("ai api apis aws cli cpu css csv db dfp dns doi dois ec2 fs gpu html http https id ids io ip issn jwks jwt kb llm ml orm os pdf pmc pmid qa sdk sql ssl tcp tls tsv ui uri uris url urls usd utc uuid xcc xdbc xml".split())
@@ -112,12 +115,69 @@ def packed(track):
     return re.sub(r"(.)\1*", lambda m: m[1] + (str(len(m[0])) if len(m[0]) > 1 else ""), track)
 
 
-def reader(device):
-    """Kokoro as it comes. A Mac's graphics chip is slow with every new length of sound, but making lines up to a round length with silence
-    is no way round that: Kokoro murmurs in a long silence, and some of it is heard at the end of the line."""
-    from kokoro import KModel
+# ---- the voices ----
+# Kitten has four English voices, and the city has more people than that. So some speak with one of them made lower (under 1) or higher. That
+# changes the pace as well, which PACE puts right. The names on the left are those of looks.js, and are part of the name of a recording.
+VOICES = {
+    "bf_emma": ("Eleanor", 1), "bf_isabella": ("Eleanor", 1.06), "af_heart": ("Edith", 1), "af_bella": ("Edith", 1.12), "bf_lily": ("Edith", 0.95),
+    "bm_george": ("Otis", 1), "bm_fable": ("Otis", 1.06), "am_fenrir": ("Otis", 0.95),
+    "am_michael": ("Frank", 1), "am_puck": ("Frank", 1.12), "bm_daniel": ("Frank", 1.06), "bm_lewis": ("Frank", 0.95),
+}
+PACE = {0.95: 1.1, 1: 1, 1.06: 0.89, 1.12: 0.84}
 
-    return KModel(repo_id="hexgrad/Kokoro-82M").to(device).eval()
+
+def cut(known, frames, first):
+    """The mouth of one part of a line and the frame it starts at: up to just after its last sound, and without the pause before it unless it is the first."""
+    start = 0 if first else frames[0]
+    return mouth(known, [*frames[:len(known) + 1], 0])[start:].rstrip("-") + "-", start
+
+
+def retimed(track, pitch):
+    """A voice that is made higher is done sooner, and so is its mouth."""
+    return "".join(track[min(len(track) - 1, int(i * pitch))] for i in range(round(len(track) / pitch)))
+
+
+class Reader:
+    """Kitten, asked in parts, because its own generate() doesn't tell how long each sound lasts."""
+
+    def __init__(self):
+        from kittenml.kittentts2_tiny.model import KittenTTS2Tiny
+        self.model, self.turn = KittenTTS2Tiny("KittenML/kitten-tts-2-pico", threads=2), threading.Lock()
+        self.read("Ready.", "bf_emma")  # fetches and loads what is needed, before several lines are read at once
+
+    def read(self, text, voice):
+        """The sound of a line at its own pitch, and its mouth."""
+        import numpy as np
+        name, pitch = VOICES[voice]
+        with self.turn:
+            language, key = self.model.resolve_voice(name, "en")
+            chunks, styles = self.model.phonemize(text, language), self.model._pack(language, key)
+        parts, track = [], ""
+        for chunk in chunks:
+            tokens, known = self.model._tokens(chunk), [p for p in chunk if p in self.model.vocab or p in "()"]
+            sound, frames = self.model._run(language, tokens, styles[min(len(tokens) - 1, len(styles) - 1)][None], PACE[pitch])
+            frames = [int(n) for n in frames]
+            assert len(frames) == len(known) + 3 and abs(len(sound) - sum(frames) * FRAME) < 2 * FRAME, text
+            shapes, start = cut(known, frames, not parts)
+            sound = np.array(sound[start * FRAME:(start + len(shapes)) * FRAME], dtype="<f4")
+            fade = min(RATE // 100, len(sound))
+            sound[len(sound) - fade:] *= np.linspace(1, 0, fade)
+            if parts:
+                parts.append(np.zeros(PAUSE * FRAME, dtype="<f4"))
+                track += "-" * PAUSE
+            parts.append(sound)
+            track += shapes
+        return np.concatenate(parts) if track.strip("-") else None, track
+
+
+def write(sound, pitch, file: Path) -> None:
+    """One recording. It is written beside its place and then moved there, because somebody may be listening."""
+    import numpy as np
+    loud = sound[np.abs(sound) > 0.01]
+    sound = sound * min(0.09 / (np.sqrt((loud ** 2).mean()) if len(loud) else 1), 0.95 / max(1e-6, np.abs(sound).max()))   # the same loudness for every voice
+    making = file.with_name(f"{file.name}.{os.getpid()}")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(round(RATE * pitch)), "-ac", "1", "-i", "-", "-ar", str(RATE), "-c:a", "aac", "-b:a", "36k", "-f", "ipod", making], input=sound.astype("<f4").tobytes(), check=True)
+    making.replace(file)
 
 
 @contextlib.contextmanager
@@ -199,39 +259,31 @@ def main():
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
 
     if todo:
-        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
-        import numpy as np
-        import torch
-        from kokoro import KPipeline
         warnings.filterwarnings("ignore")
-        device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
-        model = reader(device)
-        readers = {accent: KPipeline(lang_code=accent, repo_id="hexgrad/Kokoro-82M", model=model) for accent in {line["voice"][0] for line in todo}}
+        model = Reader()
         began, spoken, new, saved, done = time.time(), 0.0, {}, time.time(), {}
-        for n, line in enumerate(todo, 1):
+
+        def record(line):
             if done.get(line["key"]) == said[line["key"]]:
-                continue  # by another run
-            parts, track = [], ""
-            for r in readers[line["voice"][0]](said[line["key"]][0], voice=line["voice"]):
-                known = [p for p in r.phonemes if p in model.vocab]
-                parts.append(r.audio.cpu().numpy())
-                track += mouth(known, r.pred_dur.tolist())
-            if not parts:
+                return line, None  # by another run
+            sound, track = model.read(said[line["key"]][0], line["voice"])
+            if sound is None:
                 print("nothing to say:", line["text"][:80], flush=True)
-                continue
-            sound = np.concatenate(parts)
-            loud = sound[np.abs(sound) > 0.01]
-            sound = sound * min(0.09 / (np.sqrt((loud ** 2).mean()) if len(loud) else 1), 0.95 / max(1e-6, np.abs(sound).max()))   # the same loudness for every voice
-            assert abs(len(sound) / 600 - len(track)) < 2, line["key"]
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "aac", "-b:a", "36k", "-f", "ipod", out / f"{line['key']}.m4a.{os.getpid()}"], input=sound.astype("<f4").tobytes(), check=True)
-            (out / f"{line['key']}.m4a.{os.getpid()}").replace(out / f"{line['key']}.m4a")
-            new[line["key"]] = packed(track)
-            if time.time() - saved > 5:  # somebody may be waiting to hear it
-                done = add(out, new, said)
-                new, saved = {}, time.time()
-            spoken += len(sound) / RATE
-            if n % 100 == 0:
-                print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
+                return line, None
+            pitch = VOICES[line["voice"]][1]
+            write(sound, pitch, out / f"{line['key']}.m4a")
+            return line, retimed(track, pitch)
+
+        with ThreadPoolExecutor(4) as pool:
+            for n, (line, track) in enumerate(pool.map(record, todo), 1):
+                if track:
+                    new[line["key"]] = packed(track)
+                    spoken += len(track) / 40
+                if time.time() - saved > 5:  # somebody may be waiting to hear it
+                    done = add(out, new, said)
+                    new, saved = {}, time.time()
+                if n % 100 == 0:
+                    print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
         add(out, new, said)
     index, _ = kept(out)
     size = sum(f.stat().st_size for f in out.glob("*.m4a"))

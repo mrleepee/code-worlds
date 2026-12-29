@@ -12,7 +12,7 @@ export const ROLES = {
   archive: { voice: 'bf_lily', parts: ['robe__kit'], glasses: true, coat: '#0a377d', trousers: '#0a377d', skin: '#e3b594', hair: ['bun'], tint: '#a19d99', iris: '#4a3526', body: { female: 1, asian: 0.6, old: 0.8 } },
   foreman: { voice: 'am_michael', parts: ['foreman__kit'], coat: '#2f5fae', trousers: '#26324a', skin: '#ab7552', hair: ['short'], tint: '#1c1512', iris: '#3b2416', body: { asian: 0.35, african: 0.35, square: 0.4, fat: 0.25 }, hat: UNDER_HAT, stubble: 0.8 },
 };
-export const VOICES = [['bm_george', 'am_michael', 'bm_fable', 'am_fenrir', 'am_puck'], ['bf_emma', 'af_heart', 'bf_isabella', 'af_bella']];   // Kokoro's better ones: men, women
+export const VOICES = [['bm_george', 'am_michael', 'bm_fable', 'am_fenrir', 'am_puck'], ['bf_emma', 'af_heart', 'bf_isabella', 'af_bella']];   // men, women. speak.py says how each of them sounds
 const LANDS = [                                                     // skin, hair and eyes that go with each mix
   { mix: {}, skin: ['#ecc2a8', '#dfb094', '#d3a083'], tint: ['#3a2618', '#7a5230', '#a87c48', '#8a3f1f', '#1f1713'], iris: ['#4f7590', '#5d7f4e', '#5b3a22'] },
   { mix: { african: 0.95 }, skin: ['#8f5f42', '#74492f', '#5a3724'], tint: ['#120e0d', '#1d1512'], iris: ['#2c1910', '#3a2114'] },

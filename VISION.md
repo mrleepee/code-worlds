@@ -42,7 +42,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 **Buildings that stay put.** Plots are remembered in `places.json`, so a longer file no longer rearranges the city. A new row can still push what is north of it, in one piece.
 
-**People.** Everyone can say what they are responsible for, how it works, whom they work with and what breaks without them. The answers are put together from the code. Kokoro can record voices for the main lines.
+**People.** Everyone can say what they are responsible for, how it works, whom they work with and what breaks without them. The answers are put together from the code. KittenTTS can record voices for the main lines.
 
 **Claude.** Claude walks beside you and takes typed questions about the person, building or district in front of you, using your own Claude Code with only the tools that read files. Claude appears as Clawd where the model file is in your copy, and has a lantern for a head everywhere else. The model is not part of this repository.
 
