@@ -1,6 +1,7 @@
 """python3 -m unittest timeline_test: gives a small shop a history, and looks at what the timeline says was built, changed and taken down."""
 
 import json
+import unittest
 from unittest import mock
 
 import compare
