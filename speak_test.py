@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from speak import add, aloud, keep, kept, mouth, only_there, packed
+from speak import add, aloud, keep, kept, mouth, only_there, packed, sift
 
 
 class Aloud(unittest.TestCase):
@@ -49,6 +49,20 @@ class Kept(unittest.TestCase):
         with tempfile.TemporaryDirectory() as room:
             keep(Path(room), {"a": "-2"}, {"a": "One.", "lost": "Stopped before it was listed."})
             self.assertEqual(add(Path(room), {}, {}), {"a": "One."})
+
+    def test_a_recording_made_an_older_way_is_made_again_and_used_until_then(self):
+        index, said = {"old": "a", "older": "a", "new": "a", "gone": "a"}, {"old": ["One.", 2], "older": ["Two.", 2], "new": ["Three.", 2], "never": ["Four.", 2]}
+        before = {"old": ["One.", 1], "older": "Two.", "new": ["Three.", 2], "gone": ["Five.", 2]}
+        kept_on, good = sift(index, before, said, False)
+        self.assertEqual((set(kept_on), good), ({"old", "older", "new"}, {"new"}))
+        self.assertEqual(set(sift(index, before, said, True)[0]), set(index))
+
+    def test_another_run_has_not_done_a_line_that_is_only_there_the_old_way(self):
+        with tempfile.TemporaryDirectory() as room:
+            keep(Path(room), {"a": "-2", "b": "-2"}, {"a": "One.", "b": ["Two.", 2]})
+            done = add(Path(room), {}, {})
+            self.assertNotEqual(done["a"], ["One.", 2])
+            self.assertEqual(done["b"], ["Two.", 2])
 
     def test_a_pull_request_has_all_its_own_lines_recorded_and_none_of_the_citys(self):
         there = [{"key": "change", "turn": 0}, {"key": "longer now", "turn": 3}, {"key": "same", "turn": 3}]

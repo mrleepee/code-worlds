@@ -9,7 +9,7 @@
 
 Reads data/<city>/world.json, and those of the pull requests opened in it, and writes data/<city>/voices: one recording a
 line, and index.json with the shape of the mouth for every fortieth of a second. said.json holds what was read out, for checking. Lines that are already recorded are
-kept, and those nobody says any more are removed.
+kept, and those nobody says any more are removed. One that was made an older way stays in use until its new recording is ready.
 What you hear first is recorded first, and two of these can run at once.
 """
 import contextlib
@@ -23,6 +23,7 @@ import warnings
 from pathlib import Path
 
 HERE, RATE = Path(__file__).parent, 24000
+WAY = 2  # how recordings are made now. One made another way is made again. Before 2, lines ended in a murmur
 
 # ---- from written to spoken ----
 CAPITALS = set("ai api apis aws cli cpu css csv db dfp dns doi dois ec2 fs gpu html http https id ids io ip issn jwks jwt kb llm ml orm os pdf pmc pmid qa sdk sql ssl tcp tls tsv ui uri uris url urls usd utc uuid xcc xdbc xml".split())
@@ -133,7 +134,7 @@ def alone(out: Path):
 
 
 def kept(out: Path) -> tuple[dict, dict]:
-    """The recordings there are: the shapes of the mouth, and what was read out."""
+    """The recordings there are: the shapes of the mouth, and what was read out with the way it was made."""
     return tuple(json.loads((out / name).read_text()) if (out / name).exists() else {} for name in ("index.json", "said.json"))
 
 
@@ -164,6 +165,11 @@ def only_there(lines: list[dict], city: list[dict]) -> list[dict]:
     return [line for line in lines if line["key"] not in known]
 
 
+def sift(index: dict, before: dict, said: dict, change: bool) -> tuple[dict, set]:
+    """What stays on the list, and which of the lines on it need no new recording. A pull request's run leaves the rest of the city alone."""
+    return {k: v for k, v in index.items() if change or k in said}, {k for k in index if k in said and before.get(k) == said[k]}
+
+
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
@@ -178,18 +184,18 @@ def main():
     if change:
         lines = only_there(lines, spoken_in(world))
     sounds = json.loads(world.read_text()).get("sounds", {})
-    said = {line["key"]: aloud(line["text"], sounds) for line in lines}
+    said = {line["key"]: [aloud(line["text"], sounds), WAY] for line in lines}
     out = home / "voices"
     out.mkdir(exist_ok=True)
     with alone(out):
         index, before = kept(out)
-        index = {k: v for k, v in index.items() if (out / f"{k}.m4a").exists() and (said[k] == before.get(k) if k in said else change)}
+        index, good = sift({k: v for k, v in index.items() if (out / f"{k}.m4a").exists()}, before, said, bool(change))
         if not change:
-            keep(out, index, {k: before[k] for k in index})
+            keep(out, index, {k: before[k] for k in index if k in before})
             for old in out.glob("*.m4a"):
                 if old.stem not in index and time.time() - old.stat().st_mtime > 60:  # a newer one may be about to be listed by another run
                     old.unlink()
-    todo = [line for line in lines if line["key"] not in index]
+    todo = [line for line in lines if line["key"] not in good]
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
 
     if todo:
@@ -206,7 +212,7 @@ def main():
             if done.get(line["key"]) == said[line["key"]]:
                 continue  # by another run
             parts, track = [], ""
-            for r in readers[line["voice"][0]](said[line["key"]], voice=line["voice"]):
+            for r in readers[line["voice"][0]](said[line["key"]][0], voice=line["voice"]):
                 known = [p for p in r.phonemes if p in model.vocab]
                 parts.append(r.audio.cpu().numpy())
                 track += mouth(known, r.pred_dur.tolist())
