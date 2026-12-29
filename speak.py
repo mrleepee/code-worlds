@@ -26,8 +26,10 @@ import json
 import multiprocessing
 import os
 import re
+import signal
 import subprocess
 import sys
+import threading
 import time
 import warnings
 from concurrent.futures import FIRST_COMPLETED, BrokenExecutor, ProcessPoolExecutor, wait
@@ -202,9 +204,16 @@ def at_once(lines: int) -> int:
     return max(1, min(cores, round(room), lines // 20))
 
 
+def leave_too():
+    """A reader ends when the run is gone, however that ended. It would keep its memory otherwise."""
+    multiprocessing.parent_process().join()
+    os._exit(1)
+
+
 def start():
     """In each process of its own, once."""
     global reader
+    threading.Thread(target=leave_too, daemon=True).start()
     if hasattr(os, "nice"):
         os.nice(10)  # somebody may be walking through the city meanwhile
     warnings.filterwarnings("ignore")
@@ -274,6 +283,7 @@ def sift(index: dict, before: dict, said: dict, change: bool) -> tuple[dict, set
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("Stopped."))  # so that what is ready still gets listed
     home = HERE / "data" / sys.argv[1]
     world = home / "world.json"
     if not world.exists():
@@ -293,8 +303,8 @@ def main():
         index, good = sift({k: v for k, v in index.items() if (out / f"{k}.m4a").exists()}, before, said, bool(change))
         if not change:
             keep(out, index, {k: before[k] for k in index if k in before})
-            for old in out.glob("*.m4a"):
-                if old.stem not in index and time.time() - old.stat().st_mtime > 60:  # a newer one may be about to be listed by another run
+            for old in [*out.glob("*.m4a"), *out.glob("*.m4a.*")]:  # the second are left when a reader is killed
+                if (old.suffix != ".m4a" or old.stem not in index) and time.time() - old.stat().st_mtime > 60:  # a newer one may be about to be listed by another run
                     old.unlink()
     todo = [line for line in lines if line["key"] not in good]
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
