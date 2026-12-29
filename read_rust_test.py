@@ -5,9 +5,15 @@ uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittes
 import contextlib
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
+
+import compare
+import timeline
+from compare_test import Shop
+from extract import City
 
 PARSER = all(importlib.util.find_spec(name) for name in ("tree_sitter", "tree_sitter_rust"))
 if PARSER:
@@ -177,6 +183,30 @@ class Calling(Reading):
 
     def test_what_is_not_certain_is_left_out(self):
         self.assertEqual(self.calls("fn go(s: impl Fn(), x: Unknown) { s(); x.save() }\n"), [])
+
+
+@unittest.skipUnless(PARSER, "needs tree-sitter and tree-sitter-rust: see the top of read_rust_test.py")
+class Before(Shop):
+    def setUp(self):
+        super().setUp()
+        (self.folder / "city.json").write_text(json.dumps({"title": "Shop", "repo": str(self.repo), "root": ".", "language": "rust"}))
+
+    def test_the_timeline_starts_before_there_was_a_crate(self):
+        self.commit({"Cargo.toml": "not finished ["})
+        self.commit({"Cargo.toml": CARGO, "src/lib.rs": "pub fn one() -> u8 { 1 }\n"})
+        self.commit({"README.md": "Moved away.\n"})
+        self.commit({"Cargo.toml": CARGO, "src/lib.rs": "pub fn one() -> u8 { 1 }\n"})
+        _, world = timeline.make(self.folder, 100, self.room / "data")
+        self.assertEqual([s["buildings"] for s in world["timeline"]["steps"]], [0, 0, 1, 0, 1])
+
+    def test_a_pull_request_can_bring_the_first_crate(self):
+        head = self.commit({"Cargo.toml": CARGO, "src/lib.rs": "pub fn one() -> u8 { 1 }\n"})
+        out = compare.build(self.folder, {"id": "x", "title": "X", "state": "open", "body": ""}, self.first, head, self.room / "data")
+        self.assertEqual({m["status"] for m in json.loads((out / "world.json").read_text())["change"]["modules"].values()}, {"new"})
+
+    def test_a_city_without_a_crate_still_says_so(self):
+        with self.assertRaisesRegex(SystemExit, "no crate"):
+            City(self.folder)
 
 
 if __name__ == "__main__":

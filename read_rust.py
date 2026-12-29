@@ -241,7 +241,11 @@ class Workspace:
         self.root, self.files, self.at, self.crates, self.test_files = root, {}, {}, {}, []
         manifests = [p for p in sorted(root.rglob("Cargo.toml")) if not SKIP & set(p.relative_to(root).parts)]
         for manifest in manifests:
-            about = tomllib.loads(manifest.read_text())
+            try:
+                about = tomllib.loads(manifest.read_text(encoding="utf-8"))
+            except ValueError as problem:  # an older version can have one that was left half done
+                print(f"{manifest.relative_to(root).as_posix()}: left out, because it can't be read: {problem}")
+                continue
             source = manifest.parent / "src"
             if "package" not in about or not source.is_dir():
                 continue

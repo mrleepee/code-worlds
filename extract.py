@@ -113,7 +113,11 @@ class City:
         tests = self.repo / self.conf["tests"] if "tests" in self.conf else None
         self.languages, self.modules = languages(self.conf), {}
         for language in self.languages:
-            self.modules.update(importlib.import_module(READERS[language]).read(self.root, tests, self.conf.get("package", (self.home / self.conf["root"]).name)))
+            try:
+                self.modules.update(importlib.import_module(READERS[language]).read(self.root, tests, self.conf.get("package", (self.home / self.conf["root"]).name)))
+            except SystemExit:  # there is nothing to read. An older version may be from before there was any code.
+                if not version:
+                    raise
         stems = Counter(key.rpartition(".")[0] for key in self.modules)
         for key, module in self.modules.items():  # replay.py and replay.js can't both be called replay
             if stems[key.rpartition(".")[0]] > 1:
