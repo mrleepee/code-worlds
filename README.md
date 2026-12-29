@@ -176,14 +176,14 @@ Drag along it, use Previous and Next (`,` and `.`), or press Play (P) and watch 
 - **People** at the doors tell what has happened to their building up to then: when it was built, which merges changed it, and how much it has grown. Pick one of those merges to go to it.
 - **Walk through it** opens the city of that merge alone, as for a pull request, where you can go inside, ask everyone what it changes for them, and have Claude read it. Back to the timeline brings you back to the same merge.
 
-`timeline.py` reads it from the repository on your computer, so GitHub isn't asked, and merges you haven't pulled aren't there. A commit made on the branch itself counts as a step too. It takes a second or two for each merge the first time, and after that only new merges are read. The page shows the latest 100.
+`timeline.py` reads it from the repository on your computer, so GitHub isn't asked, and merges you haven't pulled aren't there. A commit made on the branch itself counts as a step too. The first time, it takes a second or two for each merge of a small repository, and about five for one with 1,200 Python files. After that only new merges are read. The page shows the latest 100.
 For more or fewer:
 
     python3 timeline.py projects/code_worlds --most 20
 
 The page goes back to the latest 100 when you press Timeline, so open the link that the command prints. The result is in `data/<project>/timeline/`, with the changed lines of every merge, so don't publish it.
 
-What it can't see: a building stands on today's plot in every step, and older versions are read with today's project folder. A file that was renamed is a building taken down and another one built. In the timeline the buildings are empty inside, and nothing there has a recorded voice.
+What it can't see: today's buildings stand on today's plots in every step. One that was taken down gets a free plot in its district, or if there is none, a place in a borough called Taken down at the north end. Older versions are read with today's project folder. A file that was renamed is a building taken down and another one built. In the timeline the buildings are empty inside, and nothing there has a recorded voice.
 Claude only has today's code there, and says so. The marks are evenly spaced, whatever time lay between two merges. A copy of the repository without its full history shows only the part it has.
 
 ## JavaScript

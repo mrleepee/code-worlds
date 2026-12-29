@@ -69,8 +69,11 @@ class Places:
         self.starts[name] = at
         return at
 
-    def assign(self, name: str, lines: dict) -> None:
-        """Give every module of a district a plot. lines holds the length of each module."""
+    def assign(self, name: str, lines: dict, grow: bool = True) -> list:
+        """Give every module of a district a plot. lines holds the length of each module.
+
+        Without grow no row is added, so nothing further north can move. Returns the modules there was no room for."""
+        without = []
         limit = ROW if name in self.rows else ROW - SPARE
         rows = self.rows.setdefault(name, [])
         housed = {p[0] for row in rows for p in row["plots"]}
@@ -85,7 +88,11 @@ class Places:
                     row["plots"].append([key, width])
                     break
             else:
-                rows.append({"depth": depth, "plots": [[key, width]]})
+                if grow:
+                    rows.append({"depth": depth, "plots": [[key, width]]})
+                else:
+                    without.append(key)
+        return without
 
     def build(self, name: str, lines: dict, sign: int, top: float) -> tuple[dict, float]:
         """Where each building of a district stands, and where the district ends. sign is -1 west of the avenue and 1 east of it."""

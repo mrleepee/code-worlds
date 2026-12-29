@@ -27,6 +27,7 @@ from extract import HERE, READERS, City, fetch_parsers
 from places import footprint, height
 
 MOST = 100
+NORTH = "taken down"  # the borough for what no longer has room among today's buildings
 TOGETHER = 4  # merges that one process reads in a row
 DOC = 600  # letters of a description that are kept
 
@@ -110,10 +111,36 @@ def lives(steps: list[dict]) -> dict[str, list]:
     return {key: life for key, life in out.items() if life}
 
 
+def make_room(city: City, today: set) -> None:
+    """Find ground for the buildings that are gone, without moving any of today's: a free plot in their district, or else a borough at the north end."""
+    standing_now, members = {city.modules[key]["district"] for key in today}, {}
+    for key, m in city.modules.items():
+        members.setdefault(m["district"], {})[key] = m["lines"]
+    moved = {}
+    for name, lines in members.items():
+        without = city.places.assign(name, lines, grow=False) if name in standing_now else list(lines)
+        if without:
+            moved[f"{NORTH}/{name}"] = sum(lines[key] for key in without)
+            for key in without:
+                city.modules[key]["district"] = f"{NORTH}/{name}"
+    if not moved:
+        return
+    sides = {"west": [], "east": []}
+    for name in sorted(moved, key=lambda n: (-moved[n], n)):
+        min(sides.values(), key=lambda side: sum(moved[n] for n in side)).append(name)
+    city.places.bands = [*city.places.bands, sides]
+    labels = {name: f"{city.label_of(name.removeprefix(NORTH + '/'))}, taken down" for name in moved}
+    city.conf = {**city.conf, "labels": {**city.conf.get("labels", {}), **labels}}
+    if "boroughs" in city.conf:
+        city.conf["boroughs"] = [*city.conf["boroughs"], {"id": NORTH, "name": NORTH.capitalize(), "districts": list(moved)}]
+
+
 def world_of(folder: Path, steps: list[dict], versions: Versions) -> dict:
-    """The city with every building that ever stood in these steps, on today's plots. The page shows those of one step at a time."""
+    """The city with every building that ever stood in these steps, and today's where they stand today. The page shows those of one step at a time."""
     city = versions[steps[-1]["change"]["commit"]]
     city.stories, city.levers = [], []
+    city.build()  # settles where today's buildings stand, before the others come
+    today = set(city.modules)
     found, latest, used, using = lives(steps), {}, {}, {}
     for one in steps:
         for side in ("was", "now"):
@@ -127,6 +154,7 @@ def world_of(folder: Path, steps: list[dict], versions: Versions) -> dict:
         # Drawn at its largest. The page makes it smaller for the steps in which it was.
         city.modules[key] = {**own, **m, "lines": max(life["lines"] for life in found[key]), "source": own.get("source", ""), "fns": [], "uses": [], "took": {}, "churn": 0, "tests": 0,
                              "out": sorted(using[key] & latest.keys()), "in": sorted(used.get(key, set()) & latest.keys())}
+    make_room(city, today)
     world = city.build()
     for key, life in found.items():
         spot = world["modules"][key]

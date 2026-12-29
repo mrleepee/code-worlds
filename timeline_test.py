@@ -61,6 +61,29 @@ class History(Shop):
             now = found["lives"][key][-1]
             self.assertEqual([now[k] for k in ("w", "d", "h", "lines")], [module[k] for k in ("w", "d", "h", "lines")], key)
 
+    def test_buildings_that_are_gone_do_not_move_those_of_today(self):
+        from extract import City
+
+        code = "def one():\n    return 1\n" * 30
+        today = {f"shop/{d}/m{i}.py": code for d in ("aa", "bb", "cc", "dd") for i in range(6)}
+        more = {f"shop/{d}/old{i}.py": code for d in ("aa", "bb") for i in range(30)}
+        for boroughs in ({}, {"boroughs": [{"id": "all", "name": "All", "districts": ["aa", "bb", "cc", "dd"]}]}):
+            (self.folder / "city.json").write_text(json.dumps({"title": "Shop", "repo": str(self.repo), "root": "shop", **boroughs}))
+            self.commit({**today, **more, "shop/ee/gone.py": code})
+            self.commit(today)
+            city = City(self.folder)
+            city.build()
+            _, world, _ = self.read()
+            for key, module in city.modules.items():
+                self.assertEqual([world["modules"][key][k] for k in "xzd"], [module[k] for k in "xzd"], key)
+            spots = [(m["x"], m["z"]) for m in world["modules"].values()]
+            self.assertEqual(len(spots), len(set(spots)))
+            self.assertEqual(world["modules"]["ee/gone.py"]["district"], "taken down/ee")
+            self.assertEqual(world["boroughs"][-1]["name"], "Taken down")
+            ground = {d["id"]: d for d in world["districts"]}
+            self.assertEqual(ground["taken down/ee"]["label"], "Ee, taken down")
+            self.assertLess(max(d["z0"] for name, d in ground.items() if name.startswith("taken")), min(d["z1"] for name, d in ground.items() if not name.startswith("taken")))
+
     def test_a_building_that_can_no_longer_be_read_goes_with_its_file(self):
         for files in ({**self.last, "shop/kept.py": "def alone(:\n", "shop/desk.py": "def back(:\n"}, {k: v for k, v in self.last.items() if k != "shop/kept.py"}):
             self.commit(files)
