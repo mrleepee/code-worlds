@@ -1,5 +1,5 @@
 // Prints every line of a city that gets a voice, for speak.py, those you hear first at the top:
-//   node lines.mjs data/<city>/world.json [the same of its pull requests]
+//   node lines.mjs data/<city>/world.json [the same of its pull requests and plans]
 import { readFileSync } from 'node:fs';
 import { Jobs } from './jobs.js';
 import { script } from './voices.js';

@@ -106,7 +106,7 @@ The foundation is there: `compare.py` compares any two commits, and the city sho
 
 A plan is a proposal, not a fact about the code, so the city keeps the two apart. Planned buildings are see-through, and everyone says what is so today and what is only planned. Which files to touch is Claude's judgement. Whether they are there, and who relies on them, is read from the code, and the city says where the plan and the code disagree.
 
-**What is missing:** a plan has no place in the timeline yet, you can't put two versions of a plan side by side, and what people say about a plan has no recorded voice. Plans and specifications are kept with the city on your own computer, not in the repository.
+**What is missing:** a plan has no place in the timeline yet, and you can't put two versions of a plan side by side. Plans and specifications are kept with the city on your own computer, not in the repository.
 
 **Still to settle:** if Claude is to build a change, where that happens and who checks it.
 

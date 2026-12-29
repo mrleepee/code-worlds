@@ -1,7 +1,8 @@
 // The recorded voices: which line belongs to whom, and playing it. speak.py makes the recordings from script().
-import { CHANGE, Changes } from './changes.js';
+import { Changes } from './changes.js';
 import { JOB, nameOf } from './jobs.js';
 import { ROLES, VOICES, workerLook } from './looks.js';
+import { Plan } from './plans.js';
 
 export const NARRATOR = 'bf_emma', EACH = 40, AGAIN = 3000, PATIENCE = 20;                       // reads what a lever did; mouth shapes a second
 /** The name of a recording. It changes with the words, so an old recording is never played over new text. */
@@ -19,11 +20,11 @@ export function voiceOf(ref, jobs, look = null) {
   if (ref.kind === 'guide' || (ref.kind === 'crew' && ref.id === 'worker')) return ROLES.courier.voice;
   return VOICES[look?.body.female ?? 0][0];
 }
-/** Every line to record: all that was written by hand, and every answer of everyone you can meet. In a pull request that includes what it changes for them.
- * `turn` is lower for what you hear sooner: 0 and 1 for what a pull request changes, 2 for how someone else begins, 3 for the rest. */
+/** Every line to record: all that was written by hand, and every answer of everyone you can meet. In a pull request or a plan that includes what it changes for them.
+ * `turn` is lower for what you hear sooner: 0 and 1 for what a pull request or a plan changes, 2 for how someone else begins, 3 for the rest. */
 export function script(jobs) {
-  const { world } = jobs, changes = world.change ? new Changes(world, jobs) : null, lines = new Map(), add = (voice, text, turn = 2) => { const key = keyOf(voice, text), had = lines.get(key); if (text && !(had?.turn <= turn)) lines.set(key, { voice, text, turn }); };
-  const ask = (ref, voice = voiceOf(ref, jobs)) => { for (const q of changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref)) { if (q === CHANGE) add(voice, changes.ask(ref).text, ref.kind === 'module' || ref.kind === 'cast' ? 0 : 1); else add(voice, jobs.ask(ref, q).text, q === JOB && !changes ? 2 : 3); } };
+  const { world } = jobs, changes = world.change ? new (world.change.plan ? Plan : Changes)(world, jobs) : null, lines = new Map(), add = (voice, text, turn = 2) => { const key = keyOf(voice, text), had = lines.get(key); if (text && !(had?.turn <= turn)) lines.set(key, { voice, text, turn }); };
+  const ask = (ref, voice = voiceOf(ref, jobs)) => { for (const q of changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref)) { if (q === changes?.begins(ref)) add(voice, changes.ask(ref).text, ref.kind === 'module' || ref.kind === 'cast' ? 0 : 1); else add(voice, jobs.ask(ref, q).text, q === JOB && !changes ? 2 : 3); } };
   const either = (ref) => { for (const female of [0, 1]) ask(ref, voiceOf(ref, jobs, { body: { female } })); };
   for (const s of world.stories) { for (const stop of s.stops) add(ROLES.courier.voice, stop.say); ask({ kind: 'guide', id: s.id }); }
   for (const l of world.levers) { for (const text of [l.stopped, l.started, ...l.facts.map((f) => f.a)]) add(NARRATOR, text); if (world.stories.length) add(ROLES.courier.voice, l.stopped); }

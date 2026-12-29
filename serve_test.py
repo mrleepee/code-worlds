@@ -291,6 +291,20 @@ class Serving(unittest.TestCase):
         self.assertEqual([(p["id"], p["title"], p["version"], p["spec"]) for p in listed], [(id_, "Tax", 2, True)])
         self.assertEqual(list(self.repo.rglob("*.*")), [])  # nothing is written to the repository
 
+    def test_a_plan_is_recorded_when_it_is_made_altered_or_opened(self):
+        with mock.patch("serve.record") as recorded:
+            id_ = self.planning(ask="Add tax")[-1]["id"]
+            self.planning(ask="Round it", id=id_)
+            with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)):
+                self.send(path="/plans", body={"city": "shop", "id": id_}).read()
+            until = time.monotonic() + 5
+            while recorded.call_count < 3 and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertEqual(recorded.call_args_list, [mock.call(self.room / "data/shop", id_)] * 3)
+            self.trouble = "No room."
+            self.planning(ask="Another")
+            self.assertEqual(recorded.call_count, 3)
+
     def test_a_conversation_that_is_gone_is_no_hindrance(self):
         id_ = self.planning(ask="Add tax")[-1]["id"]
         self.assertEqual(self.planning(ask="You forgot", id=id_)[-1], {"kind": "done", "id": id_, "text": ""})
