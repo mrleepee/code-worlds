@@ -22,6 +22,10 @@ def footprint(lines: int) -> tuple[float, float]:
     return round(side, 2), round(side * 0.86, 2)
 
 
+def height(lines: int) -> float:
+    return round(min(17.0, 3.9 + lines / 290), 2)
+
+
 def plot(lines: int) -> tuple[float, float]:
     """The ground a new module gets: enough for about twice its length."""
     return footprint(2 * lines + 150)
@@ -93,7 +97,7 @@ class Places:
                     w, d = footprint(lines[key])
                     w, d = min(w, width), min(d, row["depth"])
                     out[key] = {"x": round(sign * (AVENUE / 2 + 3 + x + width / 2), 2), "z": round(front - d / 2, 2), "w": w, "d": d,
-                                "h": round(min(17.0, 3.9 + lines[key] / 290), 2)}
+                                "h": height(lines[key])}
                 x += width + GAP
             cursor = front - row["depth"]
         return out, round(cursor - 3, 2)

@@ -65,7 +65,7 @@ export class Changes {
   // ---- Claude's own summary, from what was measured ----
   get standing() {
     const { state, on, draft } = this.change;
-    return state === 'merged' ? `Merged on ${day(on)}` : state === 'open' ? `A proposal, not merged${draft ? ', still a draft' : ''}` : state === 'closed' ? 'Closed without being merged' : 'A comparison of two versions';
+    return state === 'merged' ? `Merged on ${day(on)}` : state === 'open' ? `A proposal, not merged${draft ? ', still a draft' : ''}` : state === 'closed' ? 'Closed without being merged' : state === 'committed' ? `Committed on ${day(on)}` : 'A comparison of two versions';
   }
   /** The first thing its author wrote that reads as a sentence. */
   get said() {
@@ -89,6 +89,8 @@ export class Changes {
   }
 
   // ---- what people say ----
+  /** What someone is asked first. */
+  begins(ref) { return ref.kind === 'guide' ? null : CHANGE; }
   ask(ref) { return { q: CHANGE, groups: [], code: null, ...this.answer(ref) }; }
   answer(ref) {
     if (ref.kind === 'module') return this.askModule(ref.id);

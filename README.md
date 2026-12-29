@@ -157,6 +157,7 @@ Without the page, or without GitHub:
 
     python3 compare.py projects/code_worlds 18
     python3 compare.py projects/code_worlds main my-branch
+    python3 compare.py projects/code_worlds 603a7b0          what one merge did
 
 It prints a link. The result is in `data/<project>/changes/`, with a full copy of the newer version for Claude to look in, so don't publish that either.
 Files that your Claude Code settings keep private stay private there too, and so do the changes to them. The page can't open that copy.
@@ -165,6 +166,25 @@ If a version of a Python or JavaScript file can't be parsed, the city says so an
 
 What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python and JavaScript, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
 A pull request is shown on today's plots and with today's project folder. Lines in that folder that it would make untrue are listed. Stories, levers and traffic are left out.
+
+## Moving through the history
+
+Press Timeline to go through the repository's history merge by merge. The bar at the bottom has a mark for each merge, as tall as the number of buildings it touched: green for built, amber for changed and red for taken down.
+Drag along it, use Previous and Next (`,` and `.`), or press Play (P) and watch the city grow. Buildings rise when they are built, get larger or smaller with their code, stand in red for the merge that takes them down, and are then gone.
+
+- **What a merge did** is in the panel on the left, with the changed lines a click away. The colours, frames and routes are those of a pull request.
+- **People** at the doors tell what has happened to their building up to then: when it was built, which merges changed it, and how much it has grown. Pick one of those merges to go to it.
+- **Walk through it** opens the city of that merge alone, as for a pull request, where you can go inside, ask everyone what it changes for them, and have Claude read it. Back to the timeline brings you back to the same merge.
+
+`timeline.py` reads it from the repository on your computer, so GitHub isn't asked, and merges you haven't pulled aren't there. A commit made on the branch itself counts as a step too. It takes a second or two for each merge the first time, and after that only new merges are read. The page shows the latest 100.
+For more or fewer:
+
+    python3 timeline.py projects/code_worlds --most 20
+
+The page goes back to the latest 100 when you press Timeline, so open the link that the command prints. The result is in `data/<project>/timeline/`, with the changed lines of every merge, so don't publish it.
+
+What it can't see: a building stands on today's plot in every step, and older versions are read with today's project folder. A file that was renamed is a building taken down and another one built. In the timeline the buildings are empty inside, and nothing there has a recorded voice.
+Claude only has today's code there, and says so. The marks are evenly spaced, whatever time lay between two merges. A copy of the repository without its full history shows only the part it has.
 
 ## JavaScript
 

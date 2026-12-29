@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono&display=swap">
 <link rel="stylesheet" href="works.css">
+<link rel="stylesheet" href="timeline.css">
 <style>
 :root{color-scheme:light;--blue:#0a377d;--ink:#33405a;--soft:#5a6780;--tint:#edf3fc;--coral:#ff2e5f;--coral-ink:#b8143f;--teal-ink:#146f82}
 *{box-sizing:border-box}
@@ -116,7 +117,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="traffic" class="panel" aria-label="Traffic" hidden><h2></h2><p></p><dl></dl><div class="row"></div></section></div>
 <div id="tools" hidden>
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
-  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bPulls">Pull requests</button><button id="bRide" aria-pressed="false">Fly</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
+  <button id="bAsk">Ask Claude</button><button id="bLevers">Levers</button><button id="bPulls">Pull requests</button><button id="bTime">Timeline</button><button id="bRide" aria-pressed="false">Fly</button><button id="bMap">Map</button><button id="bLight">Dusk</button><button id="bSound" hidden>Mute</button><button id="bHelp">Help</button>
 </div>
 <section id="parcel" class="panel" aria-label="The parcel" hidden><header><h2>In the parcel</h2><button id="pAll">Show everything</button></header><p id="pSum"></p><div id="pGroups"></div></section>
 <section id="replay" class="panel" aria-label="Replay of a real run" hidden>
@@ -134,6 +135,14 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
   <p>Each lever stands beside the service it stops. <span id="invented">The traffic here is invented and one second counts as a minute, but what goes wrong follows the code.</span></p>
   <ul></ul><div class="row"></div></section>
 <section id="pulls" class="panel" aria-label="Pull requests" hidden><header><h2>Walk through a pull request</h2><button data-close="pulls">Close</button></header><div aria-live="polite"></div></section>
+<section id="history" class="panel" aria-label="Timeline" hidden><header><h2>The city, merge by merge</h2><button data-close="history">Close</button></header><div aria-live="polite"></div></section>
+<section id="time" class="panel" aria-label="Timeline" hidden>
+  <header><h2 id="tTitle"></h2><span id="tCount"></span></header>
+  <p id="tSay" role="status"></p>
+  <div class="marks"><div id="tMarks" aria-hidden="true"></div><input id="tTime" type="range" min="0" step="1" value="0" aria-label="Merge"></div>
+  <p class="ends"><span id="tFirst"></span><span id="tLast"></span></p>
+  <div class="row"><button id="tBack">Previous</button><button id="tPlay" class="go">Play</button><button id="tNext">Next</button><button id="tAll">Whole city</button></div>
+</section>
 <section id="map" class="panel" hidden><header><h2>Pick a place to go</h2><button data-close="map">Close</button></header><canvas width="2320" height="1320"></canvas><p id="mapname" style="min-height:26px;margin-top:8px"></p></section>
 <section id="code" class="panel" hidden><header><b></b><div class="row"><button id="copy">Copy path</button><button data-close="code">Close</button></div></header><pre tabindex="0"></pre></section>
 <section id="help" class="panel" aria-label="Help" hidden>
@@ -147,6 +156,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
     <dt><b>Where is that function?</b></dt><dd>Press <kbd>/</kbd> and type its name. You are taken there and shown the code.</dd>
     <dt><b>Where is everything?</b></dt><dd>Press <kbd>M</kbd> for the map, and click a place to go there</dd>
     <dt><b>What does a pull request change?</b></dt><dd>Press Pull requests at the top and pick one</dd>
+    <dt><b>How did it get like this?</b></dt><dd>Press Timeline at the top and play the merges, or stop at one and ask at the doors</dd>
     <dt><b>Anything else</b></dt><dd>Press <kbd>Q</kbd> to ask Claude, who reads the code to answer</dd>
   </dl></div>
   <div><h3>Picture</h3>

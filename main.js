@@ -16,6 +16,7 @@ import { firstSteps, pieces, Progress } from './steps.js';
 import { Paths } from './paths.js';
 import { CHANGE, Changes, SUMMARY, rowsOf } from './changes.js';
 import { choosePull, TINT, Works } from './works.js';
+import { openTimeline, TimeBar } from './timebar.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -23,16 +24,16 @@ const num = (n) => n.toLocaleString('en-GB');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const loader = new GLTFLoader();
-const wantedChange = new URLSearchParams(location.search).get('change');
+const wantedChange = new URLSearchParams(location.search).get('change'), wantedTime = new URLSearchParams(location.search).get('time'), past = wantedTime !== null && !wantedChange;
 let cities, home, data, kit, cast3d, colliders, clawd;
 try {
   cities = await fetch('data/cities.json').then((r) => { if (!r.ok) throw new Error('None has been read yet. Run extract.py with a project folder.'); return r.json(); });
   const wanted = new URLSearchParams(location.search).get('city') ?? cities[0].id;
   if (!cities.some((c) => c.id === wanted)) throw new Error(`There is no city called ${wanted}. Try ${cities.map((c) => c.id).join(' or ')}.`);
   if (wantedChange && !/^\w[\w.-]*$/.test(wantedChange)) throw new Error('There is no such change.');
-  home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : ''}`;
+  home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : past ? '/timeline' : ''}`;
   [data, colliders, kit, cast3d, clawd] = await Promise.all([
-    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? 'compare.py' : 'extract.py'} again.`); return r.json(); }),
+    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? 'compare.py' : past ? 'timeline.py' : 'extract.py'} again.`); return r.json(); }),
     fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
@@ -55,7 +56,9 @@ const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
 const markOf = new Map(data.landmarks.map((l) => [l.id, l])), first = (kind) => data.landmarks.find((l) => l.kind === kind);
 const people = new People(cast3d); people.camera = camera;
-const jobs = new Jobs(data), changes = data.change ? new Changes(data, jobs) : null, colourOf = (m) => jobs.ward(m.id).color;
+let changes = null;                                                   // what a pull request changes, or the merge that the timeline is at
+const jobs = new Jobs(data); if (data.change) changes = new Changes(data, jobs);
+const colourOf = (m) => jobs.ward(m.id).color;
 
 // ---- people ----
 const you = people.make(ROLES.you, scene);
@@ -137,12 +140,12 @@ function drawGroup({ title, people: known, more, all }) {
 }
 /** Anyone can be asked what they are responsible for and who they work with. The answers come from jobs.js. */
 let cameFrom = null;
-function converse(ref, person = null, q = changes && ref.kind !== 'guide' ? CHANGE : JOB) {
-  const { who, of } = jobs.who(ref), a = q === CHANGE ? changes.ask(ref) : jobs.ask(ref, q), all = changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
+function converse(ref, person = null, q = changes?.begins(ref) ?? JOB) {
+  const { who, of } = jobs.who(ref), a = q === changes?.begins(ref) ? changes.ask(ref) : jobs.ask(ref, q), all = changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
   asked = ref; if (person) did('talk');
   const about = { ref, person, said: { q: a.q, text: a.text } };
   talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
-    changes && ref.kind === 'module' && works.at >= 0 && changes.stops[works.at] === ref.id && works.at < changes.stops.length - 1 && ['Next stop', () => works.next(), true],
+    changes && works && ref.kind === 'module' && works.at >= 0 && changes.stops[works.at] === ref.id && works.at < changes.stops.length - 1 && ['Next stop', () => works.next(), true],
     ...all.filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
     a.code && [a.code.diff ? 'Show me the change' : 'Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
     ref.kind === 'guide' && ['Back to the story', tellStop, true], back && [`Back to ${jobs.who(back).who}`, () => meet(back)], ['Goodbye', () => shut('talk')]] });
@@ -192,6 +195,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const castOf = (id) => cast.find((c) => c.info.id === id);
 /** Go to someone and start talking. */
 function meet(to) {
+  if (to.kind === 'step') { timebar.to(to.at); return; }
   const ref = to.kind === 'borough' ? { kind: 'cast', id: jobs.lead(to.id).id } : to, from = asked;
   shut('talk'); cameFrom = from && !same(from, ref) && ['module', 'fn', 'cast'].includes(from.kind) ? { from, to: ref } : null;
   if (ref.kind === 'cast') { const c = castOf(ref.id); travel(nav.centre(nav.open(c.position.x, c.position.z + 2)), () => askCast(c)); return; }
@@ -207,13 +211,14 @@ function askCast(person) {
   if (off) tellLever(off); else converse({ kind: 'cast', id: person.info.id }, person);
 }
 
-let links = null, linked = null, works = null;
+let links = null, linked = null, works = null, timebar = null;
 function clearLinks() { if (works) works.group.visible = true; if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
 function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
 function showModule(m) {
   if (linked && linked !== m) clearLinks();
   const go = (id) => el('button', { textContent: id.slice(0, id.lastIndexOf('.')), onclick: () => { travel(byId.get(id)); showModule(byId.get(id)); } });
+  const facts = timebar ? [['Lines', m.lines], ['Functions and classes', m.count]] : [['Lines', m.lines], ['Functions', m.fns.filter((f) => f.k !== 'class').length], ['Changes in 90 days', m.churn], ['Test files using it', m.tests]];
   const group = (title, ids, cls) => el('div', {}, el('h3', {}, title, ' ', el('i', { textContent: ids.length })), ids.length ? el('div', { className: `list ${cls}` }, ...ids.map(go)) : el('p', { textContent: 'Nothing in this package', style: 'font-size:15px' }));
   const bLinks = el('button', { id: 'bLinks', textContent: linked === m ? 'Hide connections' : 'Show connections', onclick: () => showLinks(m) });
   $('card').replaceChildren(
@@ -221,10 +226,10 @@ function showModule(m) {
     el('div', { style: 'padding-right:76px' }, el('h2', { textContent: m.name }), el('div', { className: 'path', textContent: m.id }), el('div', { className: 'ward' }, el('i', { style: `background:${colourOf(m)}` }), `${jobs.ward(m.id).name}, ${districtOf.get(m.district).label}`)),
     ...(changes?.status(m.id) ? [el('p', { className: 'altered', style: `border-color:${TINT[changes.status(m.id)]}`, textContent: changes.ask({ kind: 'module', id: m.id }).text })] : []),
     el('p', { textContent: m.doc || m.job?.a || 'This module has no description of itself yet.' }),
-    el('dl', {}, ...[['Lines', m.lines], ['Functions', m.fns.filter((f) => f.k !== 'class').length], ['Changes in 90 days', m.churn], ['Test files using it', m.tests]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: num(v) })))),
-    el('div', { className: 'row' }, el('button', { textContent: 'Meet the keeper', onclick: () => { shut('card'); asked = null; meet({ kind: 'module', id: m.id }); } }), bLinks, el('button', { textContent: 'Show me the way', onclick: () => { trailTo(m.door); shut('card'); } }), el('button', { textContent: 'Read the file', onclick: () => showCode({ module: m.id, a: 1, b: m.lines }) })),
+    el('dl', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: num(v) })))),
+    el('div', { className: 'row' }, el('button', { textContent: 'Meet the keeper', onclick: () => { shut('card'); asked = null; meet({ kind: 'module', id: m.id }); } }), bLinks, el('button', { textContent: 'Show me the way', onclick: () => { trailTo(m.door); shut('card'); } }), ...(timebar ? [] : [el('button', { textContent: 'Read the file', onclick: () => showCode({ module: m.id, a: 1, b: m.lines }) })])),
     group('Used by', m.in, 'used'), group('Uses', m.out, 'uses'),
-    el('div', {}, el('h3', {}, 'Inside'), el('div', { className: 'list' }, ...m.fns.map((f) => el('button', { textContent: f.k === 'class' ? `${f.w ?? 'class'} ${f.n}` : f.o ? `${f.o}.${f.n}` : f.n, title: f.d, onclick: () => showCode({ module: m.id, a: f.a, b: f.b }) })))));
+    ...(timebar ? [] : [el('div', {}, el('h3', {}, 'Inside'), el('div', { className: 'list' }, ...m.fns.map((f) => el('button', { textContent: f.k === 'class' ? `${f.w ?? 'class'} ${f.n}` : f.o ? `${f.o}.${f.n}` : f.n, title: f.d, onclick: () => showCode({ module: m.id, a: f.a, b: f.b }) }))))]));
   $('card').scrollTop = 0; open('card');
 }
 
@@ -441,12 +446,12 @@ let clock = 0, target = null;
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['code', 'map', 'help', 'levers', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['code', 'map', 'help', 'levers', 'history', 'pulls', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
   if (typing() || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return;
-  if (!e.repeat && $('code').hidden && paths?.key(e.code)) return;
+  if (!e.repeat && $('code').hidden && (paths?.key(e.code) || timebar?.key(e.code))) return;
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
@@ -626,10 +631,10 @@ function moveCamera(dt) {
   look.rise = glide(rise, look.over ? 1 : 0, 0.8, dt);
   if (look.over) look.from = look.over;
   if (look.rise > 0.002 && look.from) {
-    const m = look.from, ends = [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], mid = ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
-    const wide = Math.min(170, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
+    const m = look.from, ends = [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], frame = timebar && !m.id ? timebar.frame(ends, camera) : null, mid = frame?.mid ?? ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
+    const wide = frame?.wide ?? Math.min(170, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
     const focus = new THREE.Vector3(mid[0], 0, mid[1]).addScaledVector(right, $('card').hidden ? 0 : wide * 0.24);
-    if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); }      // its panel is on the left, and what is said is below
+    if (frame) focus.addScaledVector(right, -wide * frame.left).add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * frame.down)); else if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); }      // its panel is on the left, and what is said is below
     camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
@@ -704,7 +709,7 @@ function findTarget() {
   const add = (d, reach, text, run, at) => { if (d < reach) options.push({ score: d / reach, text, run, at }); };
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
-  for (const c of cast) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
+  for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
   if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
@@ -736,7 +741,7 @@ function updateWhere() {
   const { x, z } = you.position; let a, b; const ward = inside ? jobs.ward(inside.id) : world.wardAt(x, z), sides = [-12, 12].map((s) => world.wardAt(s, z));
   if (inside) { a = inside.name; b = `${districtOf.get(inside.district).label}, ${ward.name}. ${num(inside.lines)} lines${inside.benches.length < inside.fns.length ? `, ${inside.benches.length} of ${inside.fns.length} functions and types on show` : ''}`; } else if (z > -22) [a, b] = PLACE_NAMES[quay]; else if (gate && z > -31) [a, b] = PLACE_NAMES[gate]; else {
     const d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1), s = data.plazas.find((q) => z < q.z0 && z > q.z1);
-    if (d) { a = ward?.name ?? d.label; b = `${ward?.of ? `${capital(ward.of)}. ` : ""}${d.label}, ${d.modules.length} ${d.modules.length === 1 ? 'building' : 'buildings'}`; } else if (s) [a, b] = PLACE_NAMES[`square ${s.id}`]; else { a = 'The avenue'; b = sides[0] && sides[1] && sides[0] !== sides[1] ? `${sides[0].name} to the west, ${sides[1].name} to the east` : (sides[0] ?? sides[1])?.name ?? ''; }
+    if (d) { a = ward?.name ?? d.label; const n = d.modules.filter((id) => !byId.get(id).absent).length; b = `${ward?.of ? `${capital(ward.of)}. ` : ""}${d.label}, ${n} ${n === 1 ? 'building' : 'buildings'}`; } else if (s) [a, b] = PLACE_NAMES[`square ${s.id}`]; else { a = 'The avenue'; b = sides[0] && sides[1] && sides[0] !== sides[1] ? `${sides[0].name} to the west, ${sides[1].name} to the east` : (sides[0] ?? sides[1])?.name ?? ''; }
   }
   if (a + b !== shownWhere) { shownWhere = a + b; $('where').querySelector('b').textContent = a; $('where').querySelector('span').textContent = b; $('where').style.borderLeft = ward ? `8px solid ${ward.color}` : ''; }
 }
@@ -747,7 +752,7 @@ const index = modules.flatMap((m) => [{ text: m.name, sub: districtOf.get(m.dist
 function search() {
   const q = input.value.trim().toLowerCase().replaceAll(' ', '_');
   const found = q.length < 2 ? [] : index.filter((i) => i.text.toLowerCase().includes(q)).sort((a, b) => a.rank - b.rank || a.text.length - b.text.length).slice(0, 8);
-  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: () => { $('hits').hidden = true; input.value = ''; input.blur(); did('find'); travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.sub }))));
+  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: async () => { $('hits').hidden = true; input.value = ''; input.blur(); did('find'); if (h.m.absent) await timebar.to(timebar.timeline.nearest(h.m.id, timebar.at)); if (h.m.absent) return; travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.m.absent ? `${h.sub}, not standing now` : h.sub }))));
   $('hits').hidden = !found.length;
 }
 input.oninput = search;
@@ -781,8 +786,14 @@ function drawMap(hover) {
   if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
 }
 function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'card'].forEach((id) => { $(id).hidden = true; }); talkingTo = null; drawLevers(); open('levers'); $('levers').querySelector('li button').focus(); } else shut('levers'); }
-const goTo = (change) => { const to = new URLSearchParams(location.search); to.set('city', data.id); if (change) to.set('change', change); else to.delete('change'); location.search = to; };
-function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: goTo }); }
+/** Load the page again: this city, a change in it, or its timeline at a commit ('' for the latest). */
+const goTo = ({ change = null, time = null } = {}) => { const to = new URLSearchParams(location.search); to.set('city', data.id); for (const [key, value] of [['change', change], ['time', time]]) if (value === null) to.delete(key); else to.set(key, value); location.search = to; };
+function toggleHistory() {
+  if (!$('history').hidden) { shut('history'); return; }
+  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'pulls']) if (!$(id).hidden) shut(id);
+  open('history'); openTimeline({ $, el, city: data.id, go: () => goTo({ time: '' }) });
+}
+function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
 function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
@@ -795,11 +806,12 @@ map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').text
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); did('find'); travel(open_); };
 
 // ---- start ----
-$('bPulls').onclick = togglePulls; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bPulls').onclick = togglePulls; $('bTime').onclick = toggleHistory; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
 for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
+for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Watch the city grow, merge by merge', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; toggleHistory(); } }));
 if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
 document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
@@ -895,11 +907,22 @@ function step(dt) {
     light.follow(0, -50);
   }
 }
-if (changes) works = new Works({ $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), leave: () => goTo(null) });
+if (changes) works = new Works({ $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), back: wantedTime !== null ? 'Back to the timeline' : 'Leave', leave: () => goTo({ time: wantedTime }) });
 Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { changes, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
-$('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known;
-if (known) works?.summary();
-(known ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });
+window.city = { get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+if (past) {
+  nav.keep();                                                          // what is always there. The buildings come and go
+  timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {
+    changes = bar.changes; works = bar.works; clearLinks(); trailTo(null); inside = null; crowdAt = -9; for (const k of keepers) { k.module = null; k.root.visible = false; } for (const r of runners) { r.path = r.trip = null; r.root.visible = false; }
+    for (const c of cast) if (c.info.module) c.root.visible = !byId.get(c.info.module).absent;
+    if (!ride.on) { const p = nav.centre(nav.open(you.position.x, you.position.z)); if (nav.blocked[nav.cell(you.position.x, you.position.z)]) you.position.set(p.x, 0, p.z); you.path = null; }
+    data.moment = `${bar.changes.change.title}. ${bar.changes.summary()}`;
+    const { commit } = bar.timeline.steps[bar.at], to = new URLSearchParams(location.search); to.set('time', commit); history.replaceState(null, '', `?${to}`);   // a reload, or coming back, finds the same merge
+  } });
+  await timebar.show(timebar.timeline.find(wantedTime), true);
+}
+$('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past;
+if (known && !past) works?.summary();
+(known || past ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });
