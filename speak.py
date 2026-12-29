@@ -23,14 +23,14 @@ What you hear first is recorded first, and two of these can run at once.
 """
 import contextlib
 import json
+import multiprocessing
 import os
 import re
 import subprocess
 import sys
-import threading
 import time
 import warnings
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, BrokenExecutor, ProcessPoolExecutor, wait
 from pathlib import Path
 
 HERE, RATE = Path(__file__).parent, 24000
@@ -150,17 +150,17 @@ class Reader:
     """Kitten, asked in parts, because its own generate() doesn't tell how long each sound lasts."""
 
     def __init__(self):
+        import torch
         from kittenml.kittentts2_tiny.model import KittenTTS2Tiny
-        self.model, self.turn = KittenTTS2Tiny("KittenML/kitten-tts-2-pico", threads=2), threading.Lock()
-        self.read("Ready.", "bf_emma")  # fetches and loads what is needed, before several lines are read at once
+        torch.set_num_threads(1)  # one reader for each core is much faster than one reader on all of them
+        self.model = KittenTTS2Tiny("KittenML/kitten-tts-2-pico", threads=1)
 
     def read(self, text, voice):
         """The sound of a line at its own pitch, and its mouth."""
         import numpy as np
         name, pitch = VOICES[voice]
-        with self.turn:
-            language, key = self.model.resolve_voice(name, "en")
-            chunks, styles = self.model.phonemize(text, language), self.model._pack(language, key)
+        language, key = self.model.resolve_voice(name, "en")
+        chunks, styles = self.model.phonemize(text, language), self.model._pack(language, key)
         parts, track = [], ""
         for chunk in chunks:
             tokens, known = self.model._tokens(chunk), [p for p in chunk if p in self.model.vocab or p in "()"]
@@ -190,6 +190,33 @@ def write(sound, pitch, file: Path) -> None:
         making.replace(file)
     finally:
         making.unlink(missing_ok=True)
+
+
+# ---- several lines at once ----
+def at_once(lines: int) -> int:
+    """How many readers to start: one for each core, if there are 2 GB for each and enough lines to be worth the seconds it takes to start one."""
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    room = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2e9 if hasattr(os, "sysconf") else 4
+    return max(1, min(cores, round(room), lines // 20))
+
+
+def start():
+    """In each process of its own, once."""
+    global reader
+    if hasattr(os, "nice"):
+        os.nice(10)  # somebody may be walking through the city meanwhile
+    warnings.filterwarnings("ignore")
+    reader = Reader()
+
+
+def record(text: str, voice: str, file: Path) -> str:
+    """Makes one recording and gives its mouth, or nothing if there is nothing to say."""
+    sound, track = reader.read(text, voice)
+    if sound is None:
+        return ""
+    pitch = VOICES[voice][1]
+    write(sound, pitch, file)
+    return retimed(track, pitch)
 
 
 @contextlib.contextmanager
@@ -270,43 +297,52 @@ def main():
     todo = [line for line in lines if line["key"] not in good]
     print(f"{len(lines)} lines, {len(todo)} to record", flush=True)
 
-    failed = []
+    failed, in_a_row = [], 0
     if todo:
-        warnings.filterwarnings("ignore")
-        model = Reader()
         began, spoken, new, saved, done = time.time(), 0.0, {}, time.time(), {}
+        readers, left, busy, n = at_once(len(todo)), iter(todo), {}, 0
 
-        def record(line):
-            if done.get(line["key"]) == said[line["key"]]:
-                return line, None  # by another run
+        def finish(one):
+            nonlocal spoken, in_a_row
+            line = busy.pop(one)
             try:
-                sound, track = model.read(said[line["key"]][0], line["voice"])
-                if sound is None:
-                    print("nothing to say:", line["text"][:80], flush=True)
-                    return line, None
-                pitch = VOICES[line["voice"]][1]
-                write(sound, pitch, out / f"{line['key']}.m4a")
-                return line, retimed(track, pitch)
-            except OSError:  # no ffmpeg or no room, which goes for every line
+                track = one.result()
+            except (OSError, BrokenExecutor):  # no ffmpeg, no room or no reader, which goes for every line
                 raise
             except Exception as error:  # noqa: BLE001 - one odd line mustn't cost the others their voices
                 failed.append(line)
+                in_a_row += 1
                 print(f"could not record ({type(error).__name__}):", line["text"][:80], file=sys.stderr, flush=True)
-                return line, None
+                return
+            in_a_row = 0
+            if track:
+                new[line["key"]] = packed(track)
+                spoken += len(track) / 40
+            else:
+                print("nothing to say:", line["text"][:80], flush=True)
 
-        with ThreadPoolExecutor(4) as pool:
+        with ProcessPoolExecutor(readers, mp_context=multiprocessing.get_context("spawn"), initializer=start) as pool:
             try:
-                for n, (line, track) in enumerate(pool.map(record, todo), 1):
-                    if track:
-                        new[line["key"]] = packed(track)
-                        spoken += len(track) / 40
+                while True:
+                    while len(busy) < 2 * readers and (line := next(left, None)):
+                        if done.get(line["key"]) != said[line["key"]]:  # not by another run
+                            busy[pool.submit(record, said[line["key"]][0], line["voice"], out / f"{line['key']}.m4a")] = line
+                    if not busy:
+                        break
+                    for one in wait(busy, return_when=FIRST_COMPLETED).done:
+                        finish(one)
+                        n += 1
+                        if n % 100 == 0:
+                            print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
+                    if in_a_row >= 20:
+                        sys.exit("Stopped: 20 lines in a row could not be recorded.")
                     if time.time() - saved > 5:  # somebody may be waiting to hear it
                         done = add(out, new, said)
                         new, saved = {}, time.time()
-                    if n % 100 == 0:
-                        print(f"{n} of {len(todo)}, {spoken / 60:.0f} minutes of speech in {(time.time() - began) / 60:.1f}", flush=True)
             finally:  # what is ready is listed, whatever stopped the run
                 pool.shutdown(cancel_futures=True)
+                for one in [one for one in busy if one.done() and not one.cancelled() and not one.exception()]:
+                    finish(one)
                 add(out, new, said)
     index, _ = kept(out)
     size = sum(f.stat().st_size for f in out.glob("*.m4a"))
