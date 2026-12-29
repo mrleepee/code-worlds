@@ -1,4 +1,4 @@
-"""Serve the cities on this machine, and let people in them put questions to Claude and look at pull requests.
+"""Serve the cities on this machine, and let people in them put questions to Claude, look at pull requests and plan changes.
 
     python3 serve.py
 
@@ -7,9 +7,12 @@ this program sees that sign-in. Claude Code runs in the city's repository and is
 The page works without Claude Code too. Then the companion says what is missing.
 Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
 The timeline is read by timeline.py from the repository on this machine, and a merge in it by compare.py. Neither asks GitHub.
+A plan for a change is made by the same Claude Code, still with only the tools that read files, and drawn by plan.py. Plans and the
+specifications made from them are kept in data/, never in the repository.
 If the city has recorded voices, speak.py then records what its people say in the pull request and not otherwise.
 """
 import argparse
+import contextlib
 import fnmatch
 import http.server
 import json
@@ -22,9 +25,11 @@ import sys
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 
 import compare
+import plan as plans
 
 HIDDEN = compare.HIDDEN
 
@@ -34,12 +39,27 @@ SECRETS = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*"
 OLDEST = (2, 1, 248)  # the first Claude Code with --restricted
 KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 LONGEST = 300  # seconds for one answer
+PLANNING = 900  # seconds for a plan or a specification
 MANNER = """You are the companion who walks beside someone through a 3D city drawn from the codebase in the working directory.
 Each building is a module, each borough a part of the system, and the people are its functions and services.
 You are asked when what the people there can say is not enough, so look in the code before you answer. Never guess: say so if the code does not settle it.
 Your words appear in a small speech panel. Answer the question first, in plain sentences, usually under 120 words. Use no Markdown, headings, tables or code blocks.
 Name the places your answer rests on as path/from/the/repository.py:12, at most four of them.
 You can only read files. If asked to change something, say what you would change and where."""
+PLANNER = """You are planning a change to the codebase in the working directory, for someone who will then walk round your plan in a 3D city drawn from that code.
+Each source file is a building there, and each file that imports or calls another has a route to it. You only read files; nobody is building anything yet.
+Read the code before you plan: the files that would change, who calls them, and how the code already does something similar. Follow its patterns, and plan the smallest change that does what was asked.
+Name files and functions exactly as they are in the code, or as they will be if they are new. Never list one that you have not looked at or are not proposing.
+List every file that has to change, callers, tests and documents included, and every route that starts, stops or is asked in a different way.
+Each "why" is read out at the door of that building, so write plain sentences without Markdown that say what will be different there. Say what the code will do, not how good it will be.
+Put a question in "questions" only if the answer is for the person to decide and would alter the plan, and plan with the most likely answer.
+If what was asked needs no change, or can't be planned from this code, leave the files empty and say why in the summary."""
+WRITER = """You write the specification for a change to the codebase in the working directory. A developer or a coding agent who has seen neither the plan nor the conversation will build it from your text alone.
+You can only read files. Look at the code again wherever the text needs it, so that every file and function you name is there today or is marked as new.
+Write Markdown and nothing else, starting with a # title. Use these sections, and leave out one that would be empty: Goal, What changes (file by file, with the functions, what goes in and out, and what happens when something goes wrong),
+What must stay the same, Who is affected, Order of work, How to check it (tests to write or alter, and what to look at by hand), Not included, Open questions.
+Say which existing code to follow, as `path/from/the/repository.py:12`. Put every file and function name between backticks. Where the plan rests on an assumption, say so.
+Describe behaviour, not finished code. Be complete and brief: no praise, no filler, nothing said twice."""
 PROBLEMS = {
     "authentication_failed": "Claude Code isn't signed in on this computer. Run `claude` in a terminal, sign in, then ask me again.",
     "oauth_org_not_allowed": "Your organisation doesn't allow this account to use Claude Code. Ask whoever looks after your Claude accounts.",
@@ -137,13 +157,13 @@ def surroundings(claude: str) -> dict[str, str]:
     return own if signed_in else dict(os.environ)
 
 
-def command(claude: str, repo: Path, session: str | None, model: str | None, rules_of: Path | None = None) -> list[str]:
+def command(claude: str, repo: Path, session: str | None, model: str | None, rules_of: Path | None = None, manner: str = MANNER, schema: dict | None = None) -> list[str]:
     settings = {"permissions": {"deny": kept_private(rules_of, copy=repo) if rules_of else kept_private(repo)}}
     # --restricted leaves out the repository's own hooks and settings, and keeps file reading inside the repository.
-    return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", "40",
-            "--settings", json.dumps(settings), "--append-system-prompt", MANNER,
+    return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", "40" if manner == MANNER else "100",
+            "--settings", json.dumps(settings), "--append-system-prompt", manner,
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            *(["--model", model] if model else []), *(["--resume", session] if session else [])]
+            *(["--json-schema", json.dumps(schema)] if schema else []), *(["--model", model] if model else []), *(["--resume", session] if session else [])]
 
 
 def told(event: dict, repo: Path) -> dict | None:
@@ -168,13 +188,15 @@ def told(event: dict, repo: Path) -> dict | None:
                 if part["name"] == "Read":
                     path = Path(asked.get("file_path", ""))
                     return {"kind": "looking", "text": f"Reading {path.relative_to(repo) if path.is_relative_to(repo) else path.name}"}
+                if part["name"] == "StructuredOutput":
+                    return {"kind": "looking", "text": "Drawing up the plan"}
                 return {"kind": "looking", "text": f"Searching for {asked.get('pattern', 'files')}"}
         return None
     if kind == "result":
         if event.get("is_error") or event.get("subtype") != "success":
             tired = event.get("subtype") == "error_max_turns"
             return {"kind": "error", "text": "I looked in a lot of places and didn't reach an answer. Try a narrower question." if tired else "", "detail": str(event.get("result", ""))[:300]}
-        return {"kind": "done", "text": event.get("result", ""), "session": event["session_id"]}
+        return {"kind": "done", "text": event.get("result") or "", "session": event["session_id"], **({"plan": event["structured_output"]} if "structured_output" in event else {})}
     return None
 
 
@@ -256,6 +278,8 @@ class Page(http.server.SimpleHTTPRequestHandler):
         where = urllib.parse.urlsplit(self.path)
         if where.path == "/pulls":
             return self.pulls(urllib.parse.parse_qs(where.query).get("city", [""])[0])
+        if where.path == "/plans":
+            return self.plans(urllib.parse.parse_qs(where.query).get("city", [""])[0])
         if where.path == "/timeline":
             reading = self.readings.get(urllib.parse.parse_qs(where.query).get("city", [""])[0])
             return self.answer(200, reading.news() if reading else {"state": "none"})
@@ -330,6 +354,134 @@ class Page(http.server.SimpleHTTPRequestHandler):
         self.answer(200, {"id": made})
         threading.Thread(target=record, args=(self.data / asked["city"], made), daemon=True).start()
 
+    # ---- plans ----
+    def plans(self, name: str):
+        """The plans that were made in a city, latest first."""
+        try:
+            self.city(name)
+        except (OSError, ValueError):
+            return self.send_error(400)
+        found = []
+        for file in (self.data / name / "plans").glob("plan-*.json"):
+            try:
+                kept = json.loads(file.read_text(encoding="utf-8"))
+                found.append({"id": kept["id"], "title": kept["plan"]["title"], "on": kept["asks"][-1]["on"], "version": kept["version"], "spec": "spec" in kept})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        self.answer(200, {"plans": sorted(found, key=lambda p: p["on"], reverse=True)})
+
+    def about_plan(self, asked: dict):
+        """Open a plan again (/plans), make or alter one (/plan), or write its specification (/spec)."""
+        name, known, id_, kept = asked["city"], self.city(asked["city"]), asked.get("id"), None
+        if id_ is not None:
+            if not isinstance(id_, str) or not re.fullmatch(r"plan-[0-9a-z-]+", id_):
+                raise ValueError
+            kept = json.loads((self.data / name / "plans" / f"{id_}.json").read_text(encoding="utf-8"))
+        elif self.path != "/plan":
+            raise ValueError
+        if "project" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        if self.path == "/plans":
+            problem = self.draw(known["project"], id_)  # against the code as it is now
+            return self.answer(503, {"text": problem}) if problem else self.answer(200, {"id": id_})
+        wish = asked["ask"].strip() if self.path == "/plan" else ""
+        if self.path == "/plan" and not 0 < len(wish) <= 8000:
+            raise ValueError
+        if not self.claude:
+            return self.answer(503, {"text": self.missing})
+        repo = Path(known["path"])
+        if not repo.is_dir():
+            return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            if self.path == "/plan":
+                self.make_plan(name, known, repo, wish, kept)
+            else:
+                self.write_spec(name, repo, kept)
+
+    def keep(self, name: str, kept: dict) -> None:
+        folder = self.data / name / "plans"
+        folder.mkdir(parents=True, exist_ok=True)
+        making = folder / f".{kept['id']}.{threading.get_ident()}"
+        making.write_text(json.dumps(kept, indent=1), encoding="utf-8")
+        making.replace(folder / f"{kept['id']}.json")
+
+    def draw(self, project: str, id_: str) -> str:
+        """Have plan.py draw a plan. Returns what went wrong, or nothing."""
+        try:
+            with self.making:
+                done = subprocess.run([sys.executable, str(HERE / "plan.py"), project, id_], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=LONGEST)
+        except subprocess.TimeoutExpired:
+            return "Drawing the plan took too long, so I stopped."
+        if done.returncode:
+            print(done.stderr, file=sys.stderr)
+            return (done.stderr.strip().splitlines() or ["plan.py stopped without saying why."])[-1]
+        return ""
+
+    def checked(self, name: str, id_: str) -> str:
+        """What drawing a plan found out about it from the code."""
+        try:
+            return plans.measured(json.loads((self.data / name / "changes" / id_ / "world.json").read_text(encoding="utf-8"))["change"])
+        except (OSError, ValueError, KeyError):
+            return "- Nothing to report."
+
+    def consult(self, repo: Path, prompt: str, session: str | None, **more) -> dict | None:
+        """Tell the page how Claude is getting on, and return its last word, or None if it failed. An old conversation that is gone is no hindrance."""
+        for resumed in ([session, None] if session else [None]):
+            started = False
+            with contextlib.closing(self.listen(repo, prompt, resumed, longest=PLANNING, first=resumed == session, **more)) as said:
+                for news in said:
+                    if news["kind"] == "error" and resumed and not started:
+                        break
+                    started = started or news["kind"] in ("looking", "text")
+                    if news["kind"] == "done":
+                        return news
+                    self.tell(news)
+                else:
+                    return None
+        return None
+
+    def make_plan(self, name: str, known: dict, repo: Path, wish: str, kept: dict | None):
+        conf = json.loads((Path(known["project"]) / "city.json").read_text(encoding="utf-8"))
+        spoken = conf.get("language", "python")
+        where = f"The city is drawn from the {' and '.join([spoken] if isinstance(spoken, str) else spoken)} files in {'the working directory' if conf['root'] in ('', '.') else conf['root']}. Give every path from the working directory."
+        if kept:
+            prompt = (f"This is your plan for a change, as JSON:\n{json.dumps(kept['plan'])}\n\nIt came from these wishes, in order:\n" + "\n".join(f"- {a['ask']}" for a in kept["asks"])
+                      + f"\n\nWhen it was compared with the code, this was found:\n{self.checked(name, kept['id'])}\n\n{where}\nThe person now says:\n{wish}\n\nGive the whole plan again with that taken in. Leave the rest as it was unless it has to change too.")
+        else:
+            prompt = f"{where}\nThe change that is wanted:\n{wish}"
+        said = self.consult(repo, prompt, kept and kept.get("session"), manner=PLANNER, schema=plans.SCHEMA)
+        if not said:
+            return
+        made = said.get("plan")
+        if not made:
+            return self.tell({"kind": "error", "text": "Claude answered, but not with a plan. Try again, or say it in another way."})
+        if not made["files"] and not made["routes"]:
+            return self.tell({"kind": "done", "text": made["summary"]})
+        now = datetime.now().astimezone()
+        id_, version = kept["id"] if kept else f"plan-{now:%Y%m%d-%H%M%S}-{os.urandom(2).hex()}", kept["version"] + 1 if kept else 1
+        self.keep(name, {**(kept or {}), "id": id_, "version": version, "session": said["session"], "asks": [*(kept["asks"] if kept else []), {"ask": wish, "on": now.isoformat(timespec="seconds")}], "plan": made})
+        self.tell({"kind": "looking", "text": "Drawing it in the city"})
+        if problem := self.draw(known["project"], id_):
+            if kept:
+                self.keep(name, kept)  # as it was, so that it can still be opened
+            else:
+                (self.data / name / "plans" / f"{id_}.json").unlink()
+            return self.tell({"kind": "error", "text": problem})
+        self.tell({"kind": "done", "id": id_, "text": ""})
+
+    def write_spec(self, name: str, repo: Path, kept: dict):
+        prompt = (f"Write the specification for this plan, given as JSON:\n{json.dumps(kept['plan'])}\n\nIt came from these wishes, in order:\n" + "\n".join(f"- {a['ask']}" for a in kept["asks"])
+                  + f"\n\nWhen it was compared with the code, this was found. Take it into account:\n{self.checked(name, kept['id'])}")
+        said = self.consult(repo, prompt, kept.get("session"), manner=WRITER)
+        if not said:
+            return
+        begins = re.search(r"^# ", said["text"], re.M)  # sometimes a sentence comes before it
+        text = said["text"][begins.start():] if begins else said["text"]
+        spec = {"version": kept["version"], "text": text.strip(), "strangers": plans.strangers(text, repo, kept["plan"]), "on": datetime.now().astimezone().isoformat(timespec="seconds")}
+        latest = json.loads((self.data / name / "plans" / f"{kept['id']}.json").read_text(encoding="utf-8"))  # it may have been altered meanwhile
+        self.keep(name, {**latest, "spec": spec})
+        self.tell({"kind": "done", "text": spec["text"], "spec": spec})
+
     def do_HEAD(self):
         return super().do_HEAD() if self.ours() and not self.hidden() else self.send_error(403)
 
@@ -346,7 +498,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         # A page elsewhere can't send this type without asking first, and it is never told yes.
         if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
             return self.send_error(403)
-        if self.path not in ("/ask", "/pulls", "/timeline"):
+        if self.path not in ("/ask", "/pulls", "/timeline", "/plan", "/plans", "/spec"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", 0))
@@ -357,6 +509,8 @@ class Page(http.server.SimpleHTTPRequestHandler):
                 return self.read_pull(asked)
             if self.path == "/timeline":
                 return self.read_time(asked)
+            if self.path in ("/plan", "/plans", "/spec"):
+                return self.about_plan(asked)
             city, change = asked["city"], asked.get("change")
             question, about, session = asked["question"].strip(), asked["about"], asked.get("session")
             if not question or not isinstance(about, str) or not (session is None or re.fullmatch(r"[0-9a-f-]{36}", session)):
@@ -375,11 +529,19 @@ class Page(http.server.SimpleHTTPRequestHandler):
         repo = Path(known["path"])
         if not repo.is_dir():
             return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
-        self.ask(repo, f"{about}\n\nThe question: {question}", session, Path(known["of"]) if change is not None else None)
+        self.ask(repo, f"{about}\n\nThe question: {question}", session, Path(known["of"]) if "of" in known else None)  # a pull request is a copy, with the rules of the repository
 
     def ask(self, repo: Path, prompt: str, session: str | None, rules_of: Path | None = None):
+        with contextlib.closing(self.listen(repo, prompt, session, rules_of)) as said, contextlib.suppress(BrokenPipeError, ConnectionResetError):  # they may walk away
+            for news in said:
+                self.tell(news)
+
+    def listen(self, repo: Path, prompt: str, session: str | None, rules_of: Path | None = None, longest: int = LONGEST, first: bool = True, **more):
+        """Put something to Claude Code and give back what it says, up to and including {"kind": "done"} or "error". It is stopped if nobody listens any more.
+
+        If it can't be started, the page is told so here and nothing is given back."""
         try:
-            run = subprocess.Popen(command(self.claude, repo, session, self.model, rules_of), cwd=repo, env=surroundings(self.claude), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+            run = subprocess.Popen(command(self.claude, repo, session, self.model, rules_of, **more), cwd=repo, env=surroundings(self.claude), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
         except ValueError as problem:
             return self.answer(503, {"text": str(problem)})
         except OSError as problem:
@@ -393,11 +555,12 @@ class Page(http.server.SimpleHTTPRequestHandler):
             lines.put(None)
 
         threading.Thread(target=read, daemon=True).start()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        until, ended = time.monotonic() + LONGEST, False
+        if first:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        until, ended = time.monotonic() + longest, False
         try:
             try:
                 run.stdin.write(prompt)
@@ -406,7 +569,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
                 pass  # it stopped at once, and its output says why
             while not ended:
                 if time.monotonic() > until:
-                    self.tell({"kind": "error", "text": "That took me too long, so I stopped. Try a narrower question."})
+                    yield {"kind": "error", "text": "That took me too long, so I stopped. Try something narrower."}
                     break
                 try:
                     line = lines.get(timeout=1)
@@ -415,7 +578,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
                     self.wfile.flush()
                     continue
                 if line is None:
-                    self.tell({"kind": "error", "text": "Claude Code stopped before it answered. Check that it is up to date by running `claude update`."})
+                    yield {"kind": "error", "text": "Claude Code stopped before it answered. Check that it is up to date by running `claude update`."}
                     break
                 try:
                     news = told(json.loads(line), repo)
@@ -423,9 +586,9 @@ class Page(http.server.SimpleHTTPRequestHandler):
                     continue
                 if news:
                     ended = news["kind"] in ("done", "error")
-                    if ended and not news["text"]:
+                    if ended and not news["text"] and "plan" not in news:
                         news["text"] = f"Claude Code couldn't answer. It said: {news['detail']}" if news.get("detail") else "Claude Code couldn't answer this time."
-                    self.tell(news)
+                    yield news
         except (BrokenPipeError, ConnectionResetError):
             pass  # they walked away
         finally:

@@ -3,7 +3,7 @@
 // beads on it, and a removed one is only dashes. changes.js knows what they mean.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CHANGE, KINDS, SUMMARY } from './changes.js';
+import { KINDS, SUMMARY } from './changes.js';
 import { count } from './jobs.js';
 import { voiceOf } from './voices.js';
 import { label } from './world.js';
@@ -37,6 +37,9 @@ export class Works {
     this.drawBuildings(); this.drawRoutes(); this.drawPanel();
   }
 
+  get sign() { return SIGN; }
+  get waySign() { return SIGN; }
+
   // ---- in the city ----
   add(geometries, color) { if (!geometries.length) return null; const mesh = new THREE.Mesh(mergeGeometries(geometries.map((g) => (g.index ? g.toNonIndexed() : g))), paint(color)); this.group.add(mesh); return mesh; }
   drawBuildings() {
@@ -44,7 +47,7 @@ export class Works {
     for (const m of this.byId.values()) {
       const status = this.changes.status(m.id); if (!status) continue;
       (parts[status] ??= []).push(...kerb(m, status === 'near' || status === 'words' ? 0.35 : 0.7), ...(status === 'near' || status === 'words' ? [] : frame(m, status === 'gone')));
-      const sign = label(SIGN[status], { size: status === 'near' || status === 'words' ? 0.95 : 1.35, color: '#ffffff', bg: TINT[status] }); sign.position.set(m.x, m.h + (status === 'near' || status === 'words' ? 3.6 : 4.4), m.z); this.group.add(sign);
+      const sign = label(this.sign[status], { size: status === 'near' || status === 'words' ? 0.95 : 1.35, color: '#ffffff', bg: TINT[status] }); sign.position.set(m.x, m.h + (status === 'near' || status === 'words' ? 3.6 : 4.4), m.z); this.group.add(sign);
       for (const b of m.benches) {                                     // who is affected, seen from inside
         const i = m.fns.indexOf(b.fn), f = this.changes.altered(m.id, i)?.status ?? (this.changes.relies(m.id, i) ? 'near' : null);
         if (f && status !== 'new' && status !== 'gone') (parts[f] ??= []).push(new THREE.CylinderGeometry(0.95, 0.95, 0.03, 24).translate(b.x, 0.05, b.z));
@@ -69,7 +72,7 @@ export class Works {
         } else parts.push(new THREE.TubeGeometry(c, 40, kind === 'new' ? 0.26 : 0.17, 8));
         if (kind === 'changed') for (let i = 1, n = Math.max(4, Math.round(long / 3)); i < n; i++) if (Math.abs(i / n - 0.72) > 0.04) parts.push(new THREE.SphereGeometry(0.42, 12, 8).translate(...c.getPointAt(i / n)));
         arrow(0.72);
-        if (all.length <= MOST_LABELS) { const sign = label(SIGN[kind], { size: 1.15, color: TINT[kind] }); sign.position.copy(c.getPointAt(0.5)).setY(c.getPointAt(0.5).y + 1); group.add(sign); }
+        if (all.length <= MOST_LABELS) { const sign = label(this.waySign[kind], { size: 1.15, color: TINT[kind] }); sign.position.copy(c.getPointAt(0.5)).setY(c.getPointAt(0.5).y + 1); group.add(sign); }
       }
       if (parts.length) group.add(new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), paint(TINT[kind])));
     }
@@ -79,15 +82,15 @@ export class Works {
   drawPanel() {
     const { el, $, changes, jobs } = this, { change } = changes, row = (color, name, note, run, shape = '') => el('button', { onclick: run }, el('i', { className: shape, style: `--tint:${color}` }), el('span', {}, name, el('small', { textContent: note })));
     const list = (title, rows, open = true, about = '') => (rows.length ? [el('details', { open }, el('summary', {}, title, ' ', el('span', { textContent: rows.length })), ...(about ? [el('p', { className: 'small', textContent: about })] : []), el('div', { className: 'list' }, ...rows))] : []);
-    const stops = changes.stops, near = Object.keys(changes.touched).filter((id) => changes.status(id) === 'near'), words = changes.of('words'), lines = (id) => `${SIGN[changes.status(id)]}, ${this.size(changes.modules[id])}`;
+    const stops = changes.stops, near = Object.keys(changes.touched).filter((id) => changes.status(id) === 'near'), words = changes.of('words'), lines = (id) => this.noted(this.sign[changes.status(id)], changes.modules[id]);
     const building = (id, note) => row(TINT[changes.status(id)], jobs.short(id), note, () => { this.at = stops.indexOf(id); this.meet({ kind: 'module', id }); });
     this.kinds = Object.entries(KINDS).map(([kind, name]) => { const n = change.routes.filter((r) => r.status === kind).length; return el('button', { className: 'kind', disabled: !n, ariaPressed: String(Boolean(n)), title: `Show or hide these routes`, onclick: (e) => { const on = this.routes[kind].visible = !this.routes[kind].visible; e.currentTarget.setAttribute('aria-pressed', on); } }, el('i', { className: `way ${kind}`, style: `--tint:${TINT[kind]}` }), `${name} ${n}`); });
     const body = el('details', { className: 'all', open: innerWidth > 820 }, el('summary', { textContent: 'Everything it changes' }),
       ...list('Buildings', stops.map((id) => building(id, lines(id)))),
-      ...list('Routes', change.routes.map((r) => row(TINT[r.status], `${jobs.short(r.from)} to ${jobs.short(r.to)}`, SIGN[r.status], () => this.showRoute(r), `way ${r.status}`))),
+      ...list('Routes', change.routes.map((r) => row(TINT[r.status], `${jobs.short(r.from)} to ${jobs.short(r.to)}`, this.waySign[r.status], () => this.showRoute(r), `way ${r.status}`))),
       ...list('Not changed, but affected', near.map((id) => building(id, count(changes.touched[id].length, 'part relies', 'parts rely') + ' on a change'))),
       ...list('Only words change', words.map((id) => building(id, this.size(changes.modules[id]))), false),
-      ...changes.without.flatMap((g) => list(g.title, g.files.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.is ? `${f.is}, ` : ''}${f.was ? `moved from ${f.was}` : SIGN[f.status]}, ${this.size(f)}`, () => this.showCode({ diff: f.diff, path: f.path }))), g.why !== 'plain', g.text)),
+      ...changes.without.flatMap((g) => list(g.title, g.files.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.is ? `${f.is}, ` : ''}${this.noted(f.was ? `moved from ${f.was}` : this.sign[f.status], f)}`, () => (f.diff ? this.showCode({ diff: f.diff, path: f.path }) : this.tellFile(f)))), g.why !== 'plain', g.text)),
       ...list('No longer true in the project folder', change.stale.map((text) => el('p', { className: 'small', textContent: text }))));
     $('works').replaceChildren(
       el('header', {}, el('h2', { textContent: change.number ? `#${change.number} ${change.title}` : change.title }), el('button', { textContent: this.back ?? 'Leave', onclick: () => this.leave() })),
@@ -99,6 +102,7 @@ export class Works {
   buttons() { const { el } = this; return [el('button', { className: 'go', textContent: 'Next stop', disabled: !this.changes.stops.length, onclick: () => this.next() }), el('button', { textContent: 'Summary', onclick: () => this.summary() }), el('button', { textContent: 'From above', onclick: () => this.above() })]; }
   /** Take the frames and routes away again. */
   drop() { this.scene.remove(this.group); this.group.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
+  noted(text, m) { const size = this.size(m); return size ? `${text}, ${size}` : text; }
   size({ plus, minus }) { return plus === undefined ? 'no lines' : `+${plus} −${minus}`; }
 
   // ---- going round ----
@@ -110,9 +114,9 @@ export class Works {
   }
   next() { const { stops } = this.changes; this.at = (this.at + 1) % stops.length; this.meet({ kind: 'module', id: stops[this.at] }); }
   showRoute(r) {
-    const { text, code } = this.changes.askRoute(r.from, r.to); this.above([r.from, r.to]); if (!this.routes[r.status].visible) this.kinds[Object.keys(KINDS).indexOf(r.status)].click();
+    const { text, code } = this.changes.askRoute(r.from, r.to), q = this.changes.begins({ kind: 'run' }); this.above([r.from, r.to]); if (!this.routes[r.status].visible) this.kinds[Object.keys(KINDS).indexOf(r.status)].click();
     const go = (id) => [`Go to ${this.jobs.short(id)}`, () => this.meet({ kind: 'module', id })];
-    this.talk({ who: 'Runner', voice: voiceOf({ kind: 'run' }, this.jobs), of: `between ${this.jobs.short(r.from)} and ${this.jobs.short(r.to)}`, title: CHANGE, text, about: { ref: { kind: 'run', from: r.from, to: r.to }, said: { q: CHANGE, text } }, options: [code && ['Show me the change', () => this.showCode(code)], go(r.from), go(r.to), ['Goodbye', () => this.shut('talk')]] });
+    this.talk({ who: 'Runner', voice: voiceOf({ kind: 'run' }, this.jobs), of: `between ${this.jobs.short(r.from)} and ${this.jobs.short(r.to)}`, title: q, text, about: { ref: { kind: 'run', from: r.from, to: r.to }, said: { q, text } }, options: [code && [code.diff ? 'Show me the change' : 'Show me the code', () => this.showCode(code)], go(r.from), go(r.to), ['Goodbye', () => this.shut('talk')]] });
   }
   /** What was measured, and what Claude said about it if it has read this version before. */
   summary() {

@@ -291,7 +291,7 @@ def main():
     change = home / "changes" / sys.argv[2] / "world.json" if len(sys.argv) == 3 else None
     if change and not change.exists():
         sys.exit(f"{change} is missing. Open the pull request in the city first, or run compare.py.")
-    lines = spoken_in(change) if change else spoken_in(world, *sorted(home.glob("changes/[!.]*/world.json"), key=lambda p: -p.stat().st_mtime))
+    lines = spoken_in(change) if change else spoken_in(world, *sorted((p for p in home.glob("changes/[!.]*/world.json") if not p.parent.name.startswith("plan-")), key=lambda p: -p.stat().st_mtime))
     if change:
         lines = only_there(lines, spoken_in(world))
     sounds = json.loads(world.read_text()).get("sounds", {})

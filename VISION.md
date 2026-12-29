@@ -2,7 +2,7 @@
 
 Code Worlds turns a codebase into a city you can walk around, so that you can understand a system by exploring it and asking the people in it.
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
-After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Two parts of that are here: walking through a pull request, and moving through the history merge by merge. Next is the future: planning a change with Claude and walking round it before it exists.
+After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Three parts of that are here: walking through a pull request, moving through the history merge by merge, and planning a change with Claude and walking round it before it exists.
 Further off, several developers could be in the same city at once, each with their own Claude.
 
 Status checked on 29 December 2026 against `main` at `73f98d6`, with the timeline added. How to use what exists is in the [README](README.md).
@@ -34,8 +34,8 @@ These rules are drawn from how the project already works. A new idea should fit 
 | **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
-| Plan a change with Claude and walk round it before it exists | In progress: only just begun |
-| Have Claude write a specification from the plan | Not started |
+| Plan a change with Claude and walk round it before it exists | Done, in a first version |
+| Have Claude write a specification from the plan | Done, in a first version |
 | Have Claude build the planned change | Maybe |
 | Several developers, each with their own Claude, in one city | Not started |
 | A view of running systems, and Claude's notes between visits | Not decided |
@@ -65,7 +65,6 @@ These rules are drawn from how the project already works. A new idea should fit 
 ## In progress
 
 - **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
-- **Planning a change with Claude**, described under [showing change](#after-that-showing-change). Nothing of it is on `main` yet.
 
 ## The next big thing: inputs that change the story
 
@@ -96,7 +95,7 @@ What a visitor should be able to do:
 
 ## After that: showing change
 
-The foundation is there: `compare.py` compares any two commits, and the city shows the difference as building work. Walking through a pull request and the timeline both use it. The part that is left looks ahead.
+The foundation is there: `compare.py` compares any two commits, and the city shows the difference as building work. Walking through a pull request and the timeline both use it. `plan.py` lays a plan over the code in the same way.
 
 **Plan a change with Claude.** The timeline shows what has happened to the city. A plan carries it on into what could happen next:
 
@@ -105,9 +104,11 @@ The foundation is there: `compare.py` compares any two commits, and the city sho
 3. **Get a specification.** When you are happy with the plan, Claude writes it up as a specification for the change.
 4. **Maybe, have Claude build it.** This is a possibility, not a promise.
 
-A plan is a proposal, not a fact about the code, so it must look different from what is really there. What Claude expects to be affected is a judgement, and the city should say so. Today Claude answers in words and can't mark anything in the city.
+A plan is a proposal, not a fact about the code, so the city keeps the two apart. Planned buildings are see-through, and everyone says what is so today and what is only planned. Which files to touch is Claude's judgement. Whether they are there, and who relies on them, is read from the code, and the city says where the plan and the code disagree.
 
-**Still to settle:** how a plan that has no code yet should look next to a pull request that has, and where plans and specifications are kept. If Claude is to build a change, also where that happens and who checks it.
+**What is missing:** a plan has no place in the timeline yet, you can't put two versions of a plan side by side, and what people say about a plan has no recorded voice. Plans and specifications are kept with the city on your own computer, not in the repository.
+
+**Still to settle:** if Claude is to build a change, where that happens and who checks it.
 
 ## Further off: a city you share
 

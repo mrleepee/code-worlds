@@ -16,6 +16,8 @@ import { firstSteps, pieces, Progress } from './steps.js';
 import { Paths } from './paths.js';
 import { CHANGE, Changes, SUMMARY, rowsOf } from './changes.js';
 import { choosePull, TINT, Works } from './works.js';
+import { openPlans, Planned } from './planning.js';
+import { Plan } from './plans.js';
 import { openTimeline, TimeBar } from './timebar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +35,7 @@ try {
   if (wantedChange && !/^\w[\w.-]*$/.test(wantedChange)) throw new Error('There is no such change.');
   home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : past ? '/timeline' : ''}`;
   [data, colliders, kit, cast3d, clawd] = await Promise.all([
-    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? 'compare.py' : past ? 'timeline.py' : 'extract.py'} again.`); return r.json(); }),
+    fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? (wantedChange.startsWith('plan-') ? 'plan.py' : 'compare.py') : past ? 'timeline.py' : 'extract.py'} again.`); return r.json(); }),
     fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
@@ -57,7 +59,7 @@ const districtOf = new Map(data.districts.map((d) => [d.id, d]));
 const markOf = new Map(data.landmarks.map((l) => [l.id, l])), first = (kind) => data.landmarks.find((l) => l.kind === kind);
 const people = new People(cast3d); people.camera = camera;
 let changes = null;                                                   // what a pull request changes, or the merge that the timeline is at
-const jobs = new Jobs(data); if (data.change) changes = new Changes(data, jobs);
+const jobs = new Jobs(data); if (data.change) changes = new (data.change.plan ? Plan : Changes)(data, jobs);
 const colourOf = (m) => jobs.ward(m.id).color;
 
 // ---- people ----
@@ -173,7 +175,7 @@ function askClaude(about = topic ?? { ref: around() }, last = null) {
   talk({ who: 'Claude Agent', of: `about ${name}, using your own Claude Code`, about, person: claude, title: last?.q ?? `What would you like to know about ${name}?`, text: last?.text ?? 'I’ll look in the code itself and tell you what I find.', form, options: [
     ...placesIn(last?.text ?? '', data).map((at) => [at.name, () => showCode(at)]),
     ...(last ? [] : ['What does this do, and why?', 'What should I know before changing it?', 'What could go wrong here?'].map((q) => [q, () => send(q)])),
-    last?.failed && ['Try again', () => send(last.q)], about.person && about.ref.kind !== 'guide' && [`Back to ${jobs.who(about.ref).who}`, () => converse(about.ref, about.person)],
+    last && !last.failed && works?.takeIn && ['Put this in the plan', () => works.takeIn(last)], last?.failed && ['Try again', () => send(last.q)], about.person && about.ref.kind !== 'guide' && [`Back to ${jobs.who(about.ref).who}`, () => converse(about.ref, about.person)],
     journey.state === 'paused' && ['Back to the story', tellStop], ['Walk on my own', () => { shut('talk'); showClaude(false); }], ['Goodbye', () => shut('talk')]] });
 }
 async function putToClaude(about, q) {
@@ -181,7 +183,7 @@ async function putToClaude(about, q) {
   talk({ who: 'Claude Agent', of: `about ${subjectOf(about.ref, jobs).name}`, about, person: claude, title: q, text: 'Let me look.', options: [['Stop', () => askClaude(about)]] });
   const mine = question = new AbortController(), words = $('talk').querySelector('p'); let heard = 0;
   $('talk').ariaBusy = 'true'; claude.think(true);
-  await ask({ city: data.id, change: data.change?.id, question: q, about: briefing(subjectOf(about.ref, jobs), about.said, data), session }, (news) => {
+  await ask({ city: data.id, change: data.change?.id, question: q, about: briefing(subjectOf(about.ref, jobs), about.said, data, changes?.told?.()), session }, (news) => {
     if (mine.signal.aborted) return;
     if (news.kind === 'looking') { claude.think(true); words.textContent = `${news.text}…`; heard = 0; return; }
     claude.think(false);
@@ -215,9 +217,23 @@ let links = null, linked = null, works = null, timebar = null;
 function clearLinks() { if (works) works.group.visible = true; if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
 function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
+/** A building that is only planned has no code to tell anything from. */
+function showPlanned(m) {
+  const to = (r, id) => el('button', { textContent: jobs.short(id), title: r.why, onclick: () => { travel(byId.get(id)); showModule(byId.get(id)); } }), ways = changes.change.routes.filter((r) => r.status !== 'gone');
+  const group = (title, all, cls) => (all.length ? [el('div', {}, el('h3', { textContent: title }), el('div', { className: `list ${cls}` }, ...all))] : []);
+  $('card').replaceChildren(
+    el('button', { className: 'close', textContent: 'Close', onclick: () => shut('card') }),
+    el('div', { style: 'padding-right:76px' }, el('h2', { textContent: m.name }), el('div', { className: 'path', textContent: m.id }), el('div', { className: 'ward' }, el('i', { style: `background:${colourOf(m)}` }), `${jobs.ward(m.id).name}, ${districtOf.get(m.district).label}`)),
+    el('p', { className: 'altered', style: `border-color:${TINT.new}`, textContent: `Only planned. Nothing stands here yet. Its size is a guess, about ${num(m.lines)} lines.` }), el('p', { textContent: m.doc }),
+    el('div', { className: 'row' }, el('button', { textContent: 'Meet the keeper', onclick: () => { shut('card'); asked = null; meet({ kind: 'module', id: m.id }); } }), el('button', { textContent: 'Show me the way', onclick: () => { trailTo(m.door); shut('card'); } })),
+    ...group('Would be used by', ways.filter((r) => r.to === m.id).map((r) => to(r, r.from)), 'used'), ...group('Would use', ways.filter((r) => r.from === m.id).map((r) => to(r, r.to)), 'uses'),
+    ...group('Planned inside', m.fns.map((f, i) => el('button', { textContent: nameOf(f), title: f.d, onclick: () => { shut('card'); meet({ kind: 'fn', id: m.id, fn: i }); } })), ''));
+  $('card').scrollTop = 0; open('card');
+}
 function showModule(m) {
   if (linked && linked !== m) clearLinks();
   const go = (id) => el('button', { textContent: id.slice(0, id.lastIndexOf('.')), onclick: () => { travel(byId.get(id)); showModule(byId.get(id)); } });
+  if (changes?.unbuilt?.(m.id)) { showPlanned(m); return; }
   const facts = timebar ? [['Lines', m.lines], ['Functions and classes', m.count]] : [['Lines', m.lines], ['Functions', m.fns.filter((f) => f.k !== 'class').length], ['Changes in 90 days', m.churn], ['Test files using it', m.tests]];
   const group = (title, ids, cls) => el('div', {}, el('h3', {}, title, ' ', el('i', { textContent: ids.length })), ids.length ? el('div', { className: `list ${cls}` }, ...ids.map(go)) : el('p', { textContent: 'Nothing in this package', style: 'font-size:15px' }));
   const bLinks = el('button', { id: 'bLinks', textContent: linked === m ? 'Hide connections' : 'Show connections', onclick: () => showLinks(m) });
@@ -229,7 +245,7 @@ function showModule(m) {
     el('dl', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: num(v) })))),
     el('div', { className: 'row' }, el('button', { textContent: 'Meet the keeper', onclick: () => { shut('card'); asked = null; meet({ kind: 'module', id: m.id }); } }), bLinks, el('button', { textContent: 'Show me the way', onclick: () => { trailTo(m.door); shut('card'); } }), ...(timebar ? [] : [el('button', { textContent: 'Read the file', onclick: () => showCode({ module: m.id, a: 1, b: m.lines }) })])),
     group('Used by', m.in, 'used'), group('Uses', m.out, 'uses'),
-    ...(timebar ? [] : [el('div', {}, el('h3', {}, 'Inside'), el('div', { className: 'list' }, ...m.fns.map((f) => el('button', { textContent: f.k === 'class' ? `${f.w ?? 'class'} ${f.n}` : f.o ? `${f.o}.${f.n}` : f.n, title: f.d, onclick: () => showCode({ module: m.id, a: f.a, b: f.b }) }))))]));
+    ...(timebar ? [] : [el('div', {}, el('h3', {}, 'Inside'), el('div', { className: 'list' }, ...m.fns.map((f) => el('button', { textContent: f.k === 'class' ? `${f.w ?? 'class'} ${f.n}` : f.o ? `${f.o}.${f.n}` : f.n, title: f.d, onclick: () => (f.planned ? meet({ kind: 'fn', id: m.id, fn: m.fns.indexOf(f) }) : showCode({ module: m.id, a: f.a, b: f.b })) }))))]));
   $('card').scrollTop = 0; open('card');
 }
 
@@ -443,10 +459,10 @@ function updateTraffic(dt) {
 // ---- controls ----
 const keys = new Set(), look = { over: null, rise: 0,  yaw: 0, pitch: 0.36, d: 9, want: 9, lift: 0, touched: -9 };
 let clock = 0, target = null;
-const typing = () => document.activeElement?.tagName === 'INPUT';
+const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['code', 'map', 'help', 'levers', 'history', 'pulls', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
@@ -752,7 +768,7 @@ const index = modules.flatMap((m) => [{ text: m.name, sub: districtOf.get(m.dist
 function search() {
   const q = input.value.trim().toLowerCase().replaceAll(' ', '_');
   const found = q.length < 2 ? [] : index.filter((i) => i.text.toLowerCase().includes(q)).sort((a, b) => a.rank - b.rank || a.text.length - b.text.length).slice(0, 8);
-  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: async () => { $('hits').hidden = true; input.value = ''; input.blur(); did('find'); if (h.m.absent) await timebar.to(timebar.timeline.nearest(h.m.id, timebar.at)); if (h.m.absent) return; travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.m.absent ? `${h.sub}, not standing now` : h.sub }))));
+  $('hits').replaceChildren(...found.map((h) => el('button', { onclick: async () => { $('hits').hidden = true; input.value = ''; input.blur(); did('find'); if (h.m.absent) await timebar.to(timebar.timeline.nearest(h.m.id, timebar.at)); if (h.m.absent) return; if (h.f?.planned) { meet({ kind: 'fn', id: h.m.id, fn: h.m.fns.indexOf(h.f) }); return; } travel(h.m); if (h.f) showCode({ module: h.m.id, a: h.f.a, b: h.f.b }); else showModule(h.m); } }, h.text, el('small', { textContent: h.m.absent ? `${h.sub}, not standing now` : h.sub }))));
   $('hits').hidden = !found.length;
 }
 input.oninput = search;
@@ -790,10 +806,15 @@ function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'car
 const goTo = ({ change = null, time = null } = {}) => { const to = new URLSearchParams(location.search); to.set('city', data.id); for (const [key, value] of [['change', change], ['time', time]]) if (value === null) to.delete(key); else to.set(key, value); location.search = to; };
 function toggleHistory() {
   if (!$('history').hidden) { shut('history'); return; }
-  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'pulls']) if (!$(id).hidden) shut(id);
+  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'pulls', 'plans']) if (!$(id).hidden) shut(id);
   open('history'); openTimeline({ $, el, city: data.id, go: () => goTo({ time: '' }) });
 }
-function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
+/** The panel to ask for a change in. With an id, to alter that plan. */
+function showPlans(more = {}) {
+  if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'spec']) if (!$(id).hidden) shut(id);
+  open('plans'); openPlans({ $, el, city: data.id, current: data.change?.id, ...more, go: (change) => { if (change === wantedChange) location.reload(); else goTo({ change }); } });
+}
+function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
 function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
@@ -806,11 +827,12 @@ map.onpointermove = (e) => { const h = atMap(e); drawMap(h.m); $('mapname').text
 map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav.centre(nav.open(to.x, to.z)); shut('map'); did('find'); travel(open_); };
 
 // ---- start ----
-$('bPulls').onclick = togglePulls; $('bTime').onclick = toggleHistory; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
 for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
 for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
+for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Plan a change with Claude', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; showPlans(); } }));
 for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Watch the city grow, merge by merge', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; toggleHistory(); } }));
 if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
@@ -819,7 +841,7 @@ if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; e
 for (const p of document.querySelectorAll('.others')) p.replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
 $('bFree').onclick = () => { shut('start'); works?.summary(); };
-$('intro').textContent = data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
+$('intro').textContent = data.change?.plan ? `This is the city with a plan in it: ${data.change.title}. None of it is built. What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out. Ask the people there what it would change for them.` : data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
@@ -900,14 +922,14 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  moveCamera(dt); paths?.film(dt); updateLabels(); updateWhere(); updateSteps();
+  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); updateWhere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
     light.follow(0, -50);
   }
 }
-if (changes) works = new Works({ $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), back: wantedTime !== null ? 'Back to the timeline' : 'Leave', leave: () => goTo({ time: wantedTime }) });
+if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, ghosts: world.ghosts, plans: showPlans, $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), back: wantedTime !== null ? 'Back to the timeline' : 'Leave', leave: () => goTo({ time: wantedTime }) });
 Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });

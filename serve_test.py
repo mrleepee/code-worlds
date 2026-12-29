@@ -36,6 +36,17 @@ if "strange" in asked:
     sys.exit(1)
 if "stops" in asked:
     sys.exit(1)
+if "--resume" in sys.argv and "forgot" in asked:
+    say(type="result", subtype="error_during_execution", is_error=True, result="No conversation found", session_id="SESSION")
+    sys.exit(1)
+if "--json-schema" in sys.argv:
+    say(type="assistant", message={"content": [{"type": "tool_use", "name": "StructuredOutput", "input": {}}]})
+    files = [] if "nothing" in asked else [{"path": "shop/tax.py", "change": "new", "why": "Tax.", "functions": []}]
+    say(type="result", subtype="success", is_error=False, result="", session_id="SESSION", structured_output={"title": "Tax", "summary": "Adds tax.", "files": files, "routes": [], "questions": []})
+    sys.exit()
+if "specification" in asked:
+    say(type="result", subtype="success", is_error=False, result="Here:\\n# Tax\\nIn `shop/tax.py` and `shop/no.py`.", session_id="SESSION")
+    sys.exit()
 say(type="assistant", message={"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": os.getcwd() + "/shop/pay.py"}}]})
 part({"type": "message_start"})
 part({"type": "content_block_delta", "delta": {"type": "text_delta", "text": "It pays."}})
@@ -238,6 +249,66 @@ class Serving(unittest.TestCase):
             while ran.call_count < 2 and time.monotonic() < until:
                 time.sleep(0.01)
             self.assertEqual(ran.call_args.args[0][3:], ["shop", "pr-7"])
+
+    # ---- plans ----
+    def planning(self, **more):
+        """Ask for a plan, with plan.py replaced. Returns what the page was told."""
+        (self.repo / "shop").mkdir(exist_ok=True)
+        (self.room / "city.json").write_text(json.dumps({"root": "shop"}))
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        with mock.patch.object(self.page, "draw", lambda *_: self.trouble):
+            return self.news(path=more.pop("path", "/plan"), body={"city": "shop", **more})
+
+    trouble = ""
+
+    def kept(self, id_):
+        return json.loads((self.room / f"data/shop/plans/{id_}.json").read_text())
+
+    def test_a_plan_is_made_altered_and_written_out(self):
+        told = self.planning(ask="Add tax")
+        self.assertEqual([n["text"] for n in told[:-1]], ["Drawing up the plan", "Drawing it in the city"])
+        id_, ran = told[-1]["id"], json.loads(self.log.read_text())
+        self.assertRegex(id_, r"^plan-\d{8}-\d{6}-[0-9a-f]{4}$")
+        self.assertEqual((ran["args"][ran["args"].index("--tools") + 1], ran["cwd"]), ("Read,Grep,Glob", str(self.repo)))
+        self.assertIn("--restricted", ran["args"])
+        self.planning(ask="Round it", id=id_)
+        ran = json.loads(self.log.read_text())
+        self.assertEqual(ran["args"][ran["args"].index("--resume") + 1], SESSION)
+        for part in ("Add tax", "Round it", "shop/tax.py"):
+            self.assertIn(part, ran["asked"])
+        self.assertEqual((self.kept(id_)["version"], [a["ask"] for a in self.kept(id_)["asks"]]), (2, ["Add tax", "Round it"]))
+        spec = self.planning(path="/spec", id=id_)[-1]["spec"]
+        self.assertEqual((spec["text"], spec["version"], spec["strangers"]), ("# Tax\nIn `shop/tax.py` and `shop/no.py`.", 2, ["shop/no.py"]))
+        self.assertEqual(self.kept(id_)["spec"], spec)
+        listed = json.loads(self.send(method="GET", path="/plans?city=shop").read())["plans"]
+        self.assertEqual([(p["id"], p["title"], p["version"], p["spec"]) for p in listed], [(id_, "Tax", 2, True)])
+        self.assertEqual(list(self.repo.rglob("*.*")), [])  # nothing is written to the repository
+
+    def test_a_conversation_that_is_gone_is_no_hindrance(self):
+        id_ = self.planning(ask="Add tax")[-1]["id"]
+        self.assertEqual(self.planning(ask="You forgot", id=id_)[-1], {"kind": "done", "id": id_, "text": ""})
+        self.assertNotIn("--resume", json.loads(self.log.read_text())["args"])
+
+    def test_a_plan_that_fails_leaves_things_as_they_were(self):
+        self.assertEqual(self.planning(ask="nothing")[-1], {"kind": "done", "text": "Adds tax."})
+        self.assertIn("isn't signed in", self.planning(ask="signed out")[-1]["text"])
+        id_ = self.planning(ask="Add tax")[-1]["id"]
+        self.trouble = "No room."
+        self.assertEqual(self.planning(ask="Round it", id=id_)[-1], {"kind": "error", "text": "No room."})
+        self.assertEqual(self.kept(id_)["version"], 1)
+        self.planning(ask="Another")
+        self.assertEqual(len(list((self.room / "data/shop/plans").iterdir())), 1)
+
+    def test_only_plans_that_are_there_can_be_named(self):
+        id_ = self.planning(ask="Add tax")[-1]["id"]
+        for path, body in (("/plan", {"ask": " "}), ("/plan", {"ask": 3}), ("/plan", {"ask": "x", "id": "../../cities"}), ("/plan", {"ask": "x", "id": "plan-2"}), ("/spec", {}), ("/plans", {"id": 7}), ("/plan", {"ask": "x", "city": ".."})):
+            self.assertEqual(self.send(path=path, body={"city": "shop", **body}).status, 400, (path, body))
+        self.assertEqual(self.send(path="/plan", body={"city": "shop", "ask": "x"}, Origin="https://evil.example").status, 403)
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)) as ran:
+            self.assertEqual(json.loads(self.send(path="/plans", body={"city": "shop", "id": id_}).read()), {"id": id_})
+            self.assertEqual(ran.call_args.args[0][2:], [str(self.room), id_])
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=1, stderr="a\nIt is gone.\n")), mock.patch("builtins.print"):
+            self.assertEqual(json.loads(self.send(path="/plans", body={"city": "shop", "id": id_}).read())["text"], "It is gone.")
 
     def test_the_page_is_asked_for_afresh_each_time(self):
         self.assertEqual(self.send(method="GET", path="/index.html").getheader("Cache-Control"), "no-cache")
