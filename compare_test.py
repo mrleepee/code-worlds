@@ -141,6 +141,18 @@ class Comparing(Shop):
         (self.folder / "jobs.json").write_text(json.dumps({"old.py": ["Stamping", "old.py::stamp"], "never.py": ["Nothing", "never.py::x"]}))
         self.assertEqual(self.compared(AFTER)["stale"], ["jobs.json: no module old.py", "old.py::stamp: no such file"])
 
+    def test_people_whose_building_is_in_neither_version(self):
+        city = json.loads((self.folder / "city.json").read_text())
+        person = lambda who, at, others: {"id": who, "name": who.capitalize(), "of": "work", "at": at, "with": [[other, "We talk.", None] for other in others]}
+        (self.folder / "city.json").write_text(json.dumps({**city, "people": [person("cashier", "pay.py", ["driver", "keeper"]), person("driver", "later.py", ["cashier"]), person("keeper", "kept.py", ["cashier"])]}))
+        self.compared(AFTER)
+        people = {c["id"]: [w["id"] for w in c["with"]] for c in self.world["cast"]}
+        self.assertNotIn("driver", people)
+        self.assertEqual(people["cashier"], ["keeper"])
+        # What everyone says can be recorded.
+        lines = subprocess.run(["node", compare.HERE / "lines.mjs", self.out / "world.json"], check=True, capture_output=True, text=True).stdout
+        self.assertGreater(len(json.loads(lines)), 10)
+
     def test_new_code_in_no_borough(self):
         city = json.loads((self.folder / "city.json").read_text())
         (self.folder / "city.json").write_text(json.dumps({**city, "boroughs": [{"id": "all", "name": "All", "districts": ["(root)"]}]}))
