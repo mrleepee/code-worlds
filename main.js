@@ -118,7 +118,7 @@ let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
 function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
-  if (person) { if (shot.who !== person) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }
+  if (person) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' })), ...(title ? [el('h2', { textContent: title })] : []),
