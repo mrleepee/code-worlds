@@ -18,7 +18,7 @@ import sys; sys.path.insert(0, '.')
 import speak; speak.Reader()";;
     piper) (cd $models && $python -m piper_tts.download_voices en_GB-cori-medium en_GB-alba-medium en_GB-northern_english_male-medium en_GB-vctk-medium);;
     piper-low) (cd $models && $python -m piper_tts.download_voices en_US-amy-low en_US-danny-low);;
-    linnet) gh release download weights-v2 -R VoxRT/LinnetTTS -D $models; ls -l $models; cd $models; for f in *.tar.gz *.zip; do [ -f "$f" ] && { case $f in *.zip) unzip -qo $f;; *) tar xzf $f;; esac; }; done; cd - > /dev/null; find $models -name '*fp32*' -delete;;
+    linnet) curl -fsSL https://api.github.com/repos/VoxRT/LinnetTTS/releases/tags/weights-v2 | $python -c "import json,sys; print(*[a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if 'fp32' not in a['name']], sep='\n')" | (cd $models && xargs -n1 curl -fsSLO); ls -l $models; cd $models; for f in *.tar.gz *.zip; do [ -f "$f" ] && { case $f in *.zip) unzip -qo $f;; *) tar xzf $f;; esac; }; done; cd - > /dev/null; find $models -name '*fp32*' -delete;;
   esac; }
 step ffmpeg ffmpeg_
 step packages packages
