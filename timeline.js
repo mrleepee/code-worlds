@@ -33,9 +33,12 @@ export class Timeline {
   }
 }
 
+/** What goes in a step although neither version could be read, as a change has it. */
+const lost = ({ lives }, at) => Object.fromEntries(Object.entries(lives).flatMap(([id, life]) => life.filter((l) => l.at === at && l.status === 'gone').map((l) => [id, { ...l, fns: [] }])));
+
 /** One merge of the timeline, seen as a change. The people know what happened to their building up to then, and nothing later. */
 export class Moment extends Changes {
-  constructor(timeline, jobs, at, change) { super({ ...timeline.world, change }, jobs); this.timeline = timeline; this.at = at; this.noun = 'merge'; }
+  constructor(timeline, jobs, at, change) { super({ ...timeline.world, change: { ...change, modules: { ...lost(timeline, at), ...change.modules } } }, jobs); this.timeline = timeline; this.at = at; this.noun = 'merge'; }
   get standing() { return this.change.state === 'committed' ? `Committed on ${day(this.change.on)}` : super.standing; }
   begins(ref) { return ref.kind === 'run' ? CHANGE : ref.kind === 'module' ? HISTORY : OURS; }
   questions(ref) { return [this.begins(ref)]; }

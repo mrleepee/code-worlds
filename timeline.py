@@ -62,8 +62,9 @@ class Versions:
             for old in list(self.kept)[:-1]:
                 del self.kept[old]
                 shutil.rmtree(self.room / old)
-            (self.room / commit / self.within / self.root).mkdir(parents=True)  # there may have been no code yet
+            (self.room / commit).mkdir()
             compare.copy_out(self.top, commit, self.room / commit)
+            compare.have_root(self.room / commit, self.within / self.root)
             self.kept[commit] = City(self.folder, (self.room / commit / self.within, commit))
         return self.kept[commit]
 
@@ -81,7 +82,9 @@ def step(merge: dict, versions: Versions, out: Path) -> dict:
     files = compare.files_changed(versions.top, base, head)
     found, prefix = compare.tell_apart(old, new, files, versions.within)
     compare.keep_lines(files, found, {*old.modules, *new.modules}, prefix, old, new, out / "diff", f"{head[:12]}-")
-    return {"change": {**merge, "base": base[:7], "head": head[:7], **compare.measured(found, files), "stale": []}, "was": standing(old), "now": standing(new)}
+    # A building whose code couldn't be read any more is in neither version, but its file can still go.
+    left = {path.removeprefix(prefix): {k: f[k] for k in ("plus", "minus", "diff")} for f in files if (path := f["path"] if f["status"] == "gone" else f.get("was")) and path.startswith(prefix)}
+    return {"left": left, "change": {**merge, "base": base[:7], "head": head[:7], **compare.measured(found, files), "stale": []}, "was": standing(old), "now": standing(new)}
 
 
 def read_steps(merges: list[dict], folder: Path, top: Path, within: Path, root: str, room: str, out: Path, key: str) -> int:
@@ -101,6 +104,9 @@ def lives(steps: list[dict]) -> dict[str, list]:
             before = out.setdefault(key, [])
             lines = (one["now"].get(key) or one["was"].get(key) or {"lines": 0})["lines"]
             out[key] = [*before, {"at": at, "status": m["status"], "lines": lines, **{k: m[k] for k in ("plus", "minus", "diff", "was", "now") if k in m}}]
+        for key, how in one["left"].items():
+            if out.get(key) and out[key][-1]["status"] != "gone" and key not in one["change"]["modules"]:
+                out[key].append({"at": at, "status": "gone", "lines": out[key][-1]["lines"], **how})
     return {key: life for key, life in out.items() if life}
 
 
@@ -128,10 +134,11 @@ def world_of(folder: Path, steps: list[dict], versions: Versions) -> dict:
             wide, deep = footprint(then["lines"])
             then.update(w=min(wide, spot["w"]), d=min(deep, spot["d"]), h=height(then["lines"]))
     marks = []
-    for one in steps:
+    for at, one in enumerate(steps):
         change = one["change"]
-        kinds = [m["status"] for m in change["modules"].values()]
-        marks.append({**{k: change[k] for k in ("commit", "number", "title", "author", "on", "state")}, "buildings": len(one["now"]), "lines": sum(m["lines"] for m in one["now"].values()),
+        kinds = [then["status"] for life in found.values() for then in life if then["at"] == at]
+        there = [then for life in found.values() if (then := next((t for t in reversed(life) if t["at"] <= at), None)) and then["status"] != "gone"]
+        marks.append({**{k: change[k] for k in ("commit", "number", "title", "author", "on", "state")}, "buildings": len(there), "lines": sum(then["lines"] for then in there),
                       **{kind: kinds.count(kind) for kind in ("new", "changed", "gone")}})
     return {**world, "stories": [], "levers": [], "traffic": None, "timeline": {"steps": marks, "lives": found}}
 
@@ -142,8 +149,8 @@ def make(folder: Path, most: int = MOST, data: Path | None = None, say=lambda do
     top = Path(compare.run(repo, "rev-parse", "--show-toplevel").decode().strip())
     head = compare.commit_of(repo, "HEAD")
     out, key = (data or HERE / "data") / folder.name / "timeline", known_by(folder)
-    where = folder / "places.json"
-    made = f"{key} {head} {most} {hashlib.sha256(where.read_bytes()).hexdigest()[:16] if where.exists() else ''}"
+    drawn_by = [HERE / "places.py", HERE / "kinds.json", *sorted(folder.glob("*.json"))]
+    made = f"{key} {head} {most} {hashlib.sha256(b''.join(path.name.encode() + path.read_bytes() for path in drawn_by)).hexdigest()[:16]}"
     if read(out / "made.json").get("made") == made and (world := read(out / "world.json")):
         return out, world
     for name in ("steps", "diff", HIDDEN):

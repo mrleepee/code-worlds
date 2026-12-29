@@ -42,7 +42,7 @@ SHORE, GATE = -22.0, -30.0  # the quay ends at the first, the ground for the cit
 
 
 def git(repo: Path, *args) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, cwd=repo)
+    done = subprocess.run(["git", "-c", "log.showSignature=false", *args], capture_output=True, text=True, cwd=repo)
     return done.stdout.strip() if done.returncode == 0 else ""
 
 

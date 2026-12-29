@@ -31,6 +31,7 @@ test('people tell what happened up to then, and nothing later', () => {
   assert.equal(says(at(2, { 'pay.py': { status: 'words', fns: [] } }), 'pay.py'), 'This merge changes only words in here: comments, descriptions or layout. I was built in commit aaaaaaa, on 1 January 2026. Since then, 1 merge has changed me. I had 10 lines then, and have 14 now.');
   assert.match(says(at(3, { 'pay.py': { status: 'changed', fns: [], plus: 1186, minus: 0 } }), 'pay.py'), /Before this, 1 merge has changed me\. I had 10 lines then, and have 1,200 now\.$/);
 });
+test('a building that could not be read is seen to go', () => assert.equal(at(1).status('old.py'), 'gone'));
 test('buildings that were taken down', () => {
   assert.equal(says(at(1, { 'old.py': { status: 'gone', fns: [], now: 'pay.py' } }), 'old.py'), 'This merge takes me down. What was in here goes to pay. I was here before this timeline begins.');
   assert.equal(says(at(2), 'old.py'), 'This building was taken down in #1.');

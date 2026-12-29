@@ -44,7 +44,7 @@ export class TimeBar {
     const { timeline: t } = this; const view = this.at < 0 || this.look.over === this.all ? 'all' : this.look.over ? 'close' : ''; this.at = at; if (!this.$('talk').hidden) this.shut('talk'); if (!this.$('card').hidden) this.shut('card');
     this.stand((id) => t.then(id, at), still);
     const users = new Map(); for (const [id, m] of Object.entries(step.now)) for (const to of m.out) users.set(to, [...(users.get(to) ?? []), id]);
-    for (const [id, m] of this.byId) { const now = step.now[id] ?? step.was[id]; Object.assign(m, { lines: now?.lines ?? 0, doc: now?.doc ?? '', count: now?.fns ?? 0, out: step.now[id]?.out ?? [], in: users.get(id) ?? [] }); }
+    for (const [id, m] of this.byId) { const now = step.now[id] ?? step.was[id]; Object.assign(m, { lines: now?.lines ?? t.then(id, at)?.lines ?? 0, doc: now?.doc ?? '', count: now?.fns ?? 0, out: step.now[id]?.out ?? [], in: users.get(id) ?? [] }); }
     this.works?.drop();
     this.changes = new Moment(t, this.jobs, at, step.change); this.works = new Now({ ...this, bar: this, look: this.look, changes: this.changes, leave: () => this.go({}) });
     this.moved(this); if (view === 'all') this.above(); else if (view) this.works.above();

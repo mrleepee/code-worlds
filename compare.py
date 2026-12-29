@@ -42,7 +42,7 @@ class Trouble(Exception):
 
 # ---- getting hold of two versions ----
 def run(repo: Path, *args, given: bytes | None = None) -> bytes:
-    done = subprocess.run(["git", *args], capture_output=True, cwd=repo, input=given, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    done = subprocess.run(["git", "-c", "log.showSignature=false", *args], capture_output=True, cwd=repo, input=given, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     if done.returncode:
         raise Trouble(f"git could not do that: {done.stderr.decode(errors='replace').strip()[-300:]}")
     return done.stdout
@@ -180,6 +180,16 @@ def copy_out(repo: Path, commit: str, to: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(out[end + 1 : end + 1 + size])
         at = end + 2 + size
+
+
+def have_root(copy: Path, root: Path) -> None:
+    """Make sure the city's root is a folder in a copy. A version from before there was any code has none, or a file of that name."""
+    at = copy
+    for part in root.parts:
+        at /= part
+        if at.is_file():
+            at.unlink()
+        at.mkdir(exist_ok=True)
 
 
 # ---- what is different ----
@@ -472,7 +482,7 @@ def build(folder: Path, change: dict, base: str, head: str, data: Path | None = 
         for commit, name in ((base, "before"), (head, "after")):
             (made / HIDDEN / name).mkdir(parents=True)
             copy_out(top, commit, made / HIDDEN / name)
-            (made / HIDDEN / name / within / conf["root"]).mkdir(parents=True, exist_ok=True)  # a version from before there was any code
+            have_root(made / HIDDEN / name, within / conf["root"])
         old = City(folder, (made / HIDDEN / "before" / within, base))
         new = City(folder, (made / HIDDEN / "after" / within, head))
         write(new, old, change, files_changed(top, base, head), within, base, head, made)

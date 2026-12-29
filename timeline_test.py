@@ -60,6 +60,33 @@ class History(Shop):
             now = found["lives"][key][-1]
             self.assertEqual([now[k] for k in ("w", "d", "h", "lines")], [module[k] for k in ("w", "d", "h", "lines")], key)
 
+    def test_a_building_that_can_no_longer_be_read_goes_with_its_file(self):
+        for files in ({**self.last, "shop/kept.py": "def alone(:\n", "shop/desk.py": "def back(:\n"}, {k: v for k, v in self.last.items() if k != "shop/kept.py"}):
+            self.commit(files)
+        _, _, found = self.read()
+        self.assertEqual([(life["at"], life["status"]) for life in found["lives"]["kept.py"]], [(0, "new"), (3, "unread"), (4, "gone")])
+        self.assertEqual([(s["buildings"], s["gone"]) for s in found["steps"][3:]], [(8, 0), (7, 1)])
+
+    def test_the_root_was_a_file_once(self):
+        for path in (self.repo / "shop").iterdir():
+            path.unlink()
+        (self.repo / "shop").rmdir()
+        self.commit({"shop": "Closed\n"})
+        self.commit(self.last)
+        self.assertEqual([s["buildings"] for s in self.read()[2]["steps"][-2:]], [0, 8])
+        compare.make(self.folder, [compare.commit_of(self.repo, "HEAD~1")], self.room / "data")
+
+    def test_signatures_are_not_taken_for_the_log(self):
+        self.git("config", "log.showSignature", "true")
+        with mock.patch("compare.subprocess.run", wraps=compare.subprocess.run) as ran:
+            self.assertEqual(len(compare.merges(self.repo, "HEAD")), 3)
+        self.assertTrue(all("log.showSignature=false" in call.args[0] for call in ran.call_args_list))
+
+    def test_an_edit_to_the_project_folder_is_seen(self):
+        self.read()
+        (self.folder / "jobs.json").write_text(json.dumps({"kept.py": ["Keeping to itself.", None]}))
+        self.assertEqual(self.read()[1]["modules"]["kept.py"]["job"]["a"], "Keeping to itself.")
+
     def test_only_new_merges_are_read(self):
         self.read()
         with mock.patch("timeline.step", side_effect=AssertionError("read again")):
