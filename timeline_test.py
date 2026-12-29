@@ -128,3 +128,7 @@ class History(Shop):
         first = compare.merges(self.repo, "HEAD")[2]["commit"]
         out, _ = compare.make(self.folder, [first], self.room / "data")
         self.assertEqual({m["status"] for m in json.loads((out / "world.json").read_text())["change"]["modules"].values()}, {"new"})
+
+
+if __name__ == "__main__":
+    unittest.main()
