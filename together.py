@@ -1,0 +1,186 @@
+"""A meeting: lets people who each have the city open on their own computer see each other in it.
+
+    python3 together.py                                     for windows on this computer
+    python3 together.py --host 0.0.0.0 --at http://<name of this computer>:8768      for others on the same network
+
+It prints an invitation. Whoever has it can join, until this program stops. serve.py starts one for this computer when someone presses Together.
+
+A meeting only passes on names and whereabouts. It has no files, can't start Claude and doesn't know serve.py. Every message is taken apart, and only
+the numbers and short words listed in cleaned() go on to the others. Buildings are told apart by a scrambled number that each page works out from its own
+city, so no name of a file reaches the meeting. Nothing is written down.
+What is said to it isn't encrypted. Between networks, put it behind an https address and give that address with --at.
+"""
+import argparse
+import http.server
+import json
+import math
+import re
+import secrets
+import threading
+import time
+
+PORT = 8768
+MOST = 24        # people in one meeting
+LARGEST = 2000   # bytes in one message
+GONE = 12        # seconds without a word before someone has left
+ASLEEP = 180     # the same for a window that is hidden, which browsers slow down
+VIEW = re.compile(r"|pr-\d{1,6}|merge-[0-9a-f]{12}|plan|time|change")
+PAGE = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d{1,5})?")
+
+
+def number(value, most: float) -> float:
+    if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > most:
+        raise ValueError
+    return round(value, 3)
+
+
+def name_of(value) -> str:
+    if not isinstance(value, str):
+        raise ValueError
+    name = " ".join("".join(c if c.isprintable() else " " for c in value).split())[:30].strip()
+    if not name:
+        raise ValueError
+    return name
+
+
+def cleaned(said: dict) -> dict:
+    """All that the others are told about someone. Anything else in a message is dropped, and a message with something odd in it is refused."""
+    if not isinstance(said["by"], str) or not re.fullmatch(r"[0-9a-z]{1,12}", said["by"]):       # the building they are near, scrambled
+        raise ValueError
+    if not isinstance(said["commit"], str) or not re.fullmatch(r"[0-9a-f]{0,40}", said["commit"]):
+        raise ValueError
+    if not isinstance(said["view"], str) or not VIEW.fullmatch(said["view"]):
+        raise ValueError
+    where = lambda at: [number(v, most) for v, most in zip(at, (5000, 500, 5000, 100), strict=True)]  # east, up, south of that building, and the way they face
+    claude = said.get("claude")
+    return {"name": name_of(said["name"]), "commit": said["commit"], "view": said["view"], "by": said["by"], "t": number(said["t"], 1e13), "at": where(said["at"]),
+            "flying": said.get("flying") is True, "asleep": said.get("asleep") is True, "claude": where(claude) if claude is not None else None, "thinking": said.get("thinking") is True}
+
+
+class Full(Exception):
+    pass
+
+
+class Meeting:
+    """Who is there. Each person has a secret of their own, so that nobody can speak for someone else."""
+
+    def __init__(self, clock=time.monotonic):
+        self.key, self.clock, self.people, self.count, self.lock = secrets.token_urlsafe(18), clock, {}, 0, threading.Lock()
+
+    def exchange(self, me, said: dict) -> dict:
+        """Take in how someone is, and tell them about the others."""
+        news = cleaned(said)
+        with self.lock:
+            now = self.clock()
+            self.people = {secret: p for secret, p in self.people.items() if now - p["heard"] < (ASLEEP if p["news"]["asleep"] else GONE)}
+            if not isinstance(me, str) or me not in self.people:
+                if len(self.people) >= MOST:
+                    raise Full
+                self.count += 1
+                me = secrets.token_urlsafe(18)
+                self.people[me] = {"id": self.count}
+            self.people[me].update(news=news, heard=now)
+            return {"me": me, "id": self.people[me]["id"], "others": [{"id": p["id"], **p["news"]} for secret, p in self.people.items() if secret != me]}
+
+    def leave(self, me) -> None:
+        with self.lock:
+            if isinstance(me, str):
+                self.people.pop(me, None)
+
+
+class Door(http.server.BaseHTTPRequestHandler):
+    """The only way in. It answers one kind of request, and only with who is there."""
+    meeting: Meeting
+    protocol_version = "HTTP/1.1"  # the line stays open between messages
+    timeout = 30
+
+    def log_message(self, *args):
+        pass
+
+    def page(self) -> str | None:
+        """Cities are only ever opened from the visitor's own computer, so no other page has business here."""
+        origin = self.headers.get("Origin") or ""
+        return origin if PAGE.fullmatch(origin) else None
+
+    def answer(self, status: int, body: dict | None = None) -> None:
+        text = json.dumps(body).encode() if body is not None else b""
+        self.send_response(status)
+        if origin := self.page():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "POST")
+            self.send_header("Access-Control-Max-Age", "7200")
+        self.send_header("Vary", "Origin")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(text)))
+        if status >= 400:
+            self.close_connection = True  # what is left of the message has not been read
+            self.send_header("Connection", "close")
+        if text:
+            self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(text)
+
+    def do_OPTIONS(self):
+        self.answer(204 if self.page() else 403)
+
+    def do_POST(self):
+        given = (self.headers.get("Authorization") or "").encode("latin-1", "replace")
+        if not self.page() or not secrets.compare_digest(given, f"Bearer {self.meeting.key}".encode()):
+            return self.answer(403, {"text": "This invitation isn't for a meeting that is going on here."})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if self.path != "/meeting" or not 0 < size <= LARGEST:
+                raise ValueError
+            asked = json.loads(self.rfile.read(size))
+            if asked.get("leave") is True:
+                self.meeting.leave(asked.get("me"))
+                return self.answer(200, {})
+            self.answer(200, self.meeting.exchange(asked.get("me"), asked["said"]))
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+            self.answer(400, {"text": "The meeting didn't understand that. Is everyone's copy of Code Worlds up to date?"})
+        except Full:
+            self.answer(503, {"text": f"The meeting is full. There is room for {MOST}."})
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, *args):
+        pass  # someone's connection broke, and their page tries again
+
+
+def hold(host: str = "127.0.0.1", port: int = PORT) -> Server:
+    """A server with a new meeting in it, not yet running."""
+    return Server((host, port), type("Door", (Door,), {"meeting": Meeting()}))
+
+
+def here() -> str:
+    """Start a meeting that only this computer can reach, and return its invitation."""
+    try:
+        server = hold()
+    except OSError:  # that port is taken
+        server = hold(port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}/{server.RequestHandlerClass.meeting.key}"
+
+
+def main() -> None:
+    options = argparse.ArgumentParser(description="Let people with the city open see each other in it.")
+    options.add_argument("--host", default="127.0.0.1", help="the address to listen on. By default only this computer can join")
+    options.add_argument("--port", type=int, default=PORT)
+    options.add_argument("--at", help="the address where the others find it, such as https://meet.example.com")
+    chosen = options.parse_args()
+    if chosen.at and not re.fullmatch(r"https?://[^/\s#?]+/?", chosen.at):
+        options.error("--at takes an address such as http://my-computer:8768, with nothing after it")
+    server = hold(chosen.host, chosen.port)
+    at = (chosen.at or f"http://127.0.0.1:{chosen.port}").rstrip("/")
+    print(f"In the city, press Together and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

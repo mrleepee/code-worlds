@@ -20,12 +20,16 @@ function weave() {
   return map;
 }
 
+let pattern = null;
+/** The carpet lying flat, for someone else to ride on. */
+export function rug() { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(BROAD, LONG).rotateX(-Math.PI / 2).rotateY(Math.PI), new THREE.MeshStandardMaterial({ map: pattern ??= weave(), roughness: 0.95, side: THREE.DoubleSide })); mesh.castShadow = true; return mesh; }
+
 export class Ride {
   constructor(scene, tall, bounds, calm) {
     Object.assign(this, { flight: new Flight(tall, bounds), calm, t: 0, open: 0, lean: 0, aboard: false, posed: new Map(), beside: null, burn: 0 });
     this.carpet = new THREE.Group(); this.carpet.rotation.order = 'YXZ'; this.carpet.visible = false; scene.add(this.carpet);
     const cloth = new THREE.PlaneGeometry(BROAD, LONG, 14, 26).rotateX(-Math.PI / 2).rotateY(Math.PI); this.rest = cloth.attributes.position.array.slice();
-    this.cloth = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ map: weave(), roughness: 0.95, side: THREE.DoubleSide })); this.cloth.castShadow = this.cloth.receiveShadow = true; this.cloth.frustumCulled = false;
+    this.cloth = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ map: pattern ??= weave(), roughness: 0.95, side: THREE.DoubleSide })); this.cloth.castShadow = this.cloth.receiveShadow = true; this.cloth.frustumCulled = false;
     const n = 23; this.tassels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.024, 0.2, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f2bd4e', roughness: 0.9 }), n * 2);
     this.fringe = Array.from({ length: n * 2 }, (_, i) => ({ x: ((i % n) / (n - 1) - 0.5) * (BROAD - 0.05), z: (i < n ? 1 : -1) * LONG / 2, end: i < n ? 1 : -1 })); this.tassels.castShadow = true; this.tassels.frustumCulled = false;
     this.wind = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false }), 34); this.wind.frustumCulled = false;

@@ -3,9 +3,9 @@
 Code Worlds turns a codebase into a city you can walk around, so that you can understand a system by exploring it and asking the people in it.
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
 After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Three parts of that are here: walking through a pull request, moving through the history merge by merge, and planning a change with Claude and walking round it before it exists.
-Further off, several developers could be in the same city at once, each with their own Claude.
+Several developers can also be in the same city at once, each with their own Claude. So far they only see each other; talking, planning and reviewing there together come next.
 
-Status checked on 29 December 2026 against `main` at `73f98d6`, with the timeline added. How to use what exists is in the [README](README.md).
+Status checked on 29 December 2026 against `main` at `353029a`, with sharing a city added. How to use what exists is in the [README](README.md).
 
 ## What holds it together
 
@@ -15,7 +15,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 - **Claims are checked.** Text written by a person can cite a line of code. If that code goes, the build stops and says so.
 - **You are in it, on foot.** You learn by walking, talking and following someone, and the code itself is always one step away.
 - **It only reads.** Nothing in the city changes the code it shows. Having Claude build a planned change would be the first exception, and it is only a maybe.
-- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Pull requests are read from GitHub, with your own access. Sharing a city with others may mean loosening this.
+- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Pull requests are read from GitHub, with your own access. If you share a city, your name and whereabouts go to the others through a meeting that one of you runs, and your code doesn't.
 
 ## At a glance
 
@@ -37,7 +37,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Plan a change with Claude and walk round it before it exists | Done, in a first version |
 | Have Claude write a specification from the plan | Done, in a first version |
 | Have Claude build the planned change | Maybe |
-| Several developers, each with their own Claude, in one city | Not started |
+| Several developers, each with their own Claude, in one city | Started: they see each other |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
@@ -110,17 +110,19 @@ A plan is a proposal, not a fact about the code, so the city keeps the two apart
 
 **Still to settle:** if Claude is to build a change, where that happens and who checks it.
 
-## Further off: a city you share
+## A city you share
 
-**The aim:** several developers are in the same city at once, each with their own Claude. They see each other and look at the same code together. Nothing of this is started: today everyone has a city to themselves.
+**The aim:** several developers are in the same city at once, each with their own Claude. They see each other and look at the same code together.
 
-What they might do there:
+**What works now:** you start a meeting or join one with an invitation, and see the others walk and fly through the city with their Claudes. Everyone still runs the city on their own computer. The meeting is a small server that passes on names and whereabouts and nothing else. It works between different commits, because people are placed by the building they are near.
+
+What they might do there next:
 
 - **Talk to each other** where the code they are talking about stands.
 - **Plan a change together**, with their Claudes, and walk round the same proposal.
 - **Review code together**, by going round a pull request as a group.
 
-**Still to settle:** how to do it. It may need a server, which the city has done without so far. That raises who can join, what is passed between people, and whether any code leaves their machines. It is also open whether the Claudes work together or each only answers its own developer.
+**Still to settle:** where a meeting runs when people aren't on one network, and whether an invitation is enough to decide who may join. A shared plan or review means passing on more than whereabouts, so what may leave someone's computer has to be decided then. It is also open whether the Claudes work together or each only answers its own developer, as now.
 
 ## Also not started
 

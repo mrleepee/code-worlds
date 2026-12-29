@@ -9,6 +9,7 @@ Pull requests are listed and read by compare.py, with the GitHub sign-in of the 
 The timeline is read by timeline.py from the repository on this machine, and a merge in it by compare.py. Neither asks GitHub.
 A plan for a change is made by the same Claude Code, still with only the tools that read files, and drawn by plan.py. Plans and the
 specifications made from them are kept in data/, never in the repository.
+People can see each other in the city through a meeting, which is a server of its own in together.py. It has no way to reach this one.
 If the city has recorded voices, speak.py then records what its people say in the pull request and not otherwise.
 """
 import argparse
@@ -30,6 +31,7 @@ from pathlib import Path
 
 import compare
 import plan as plans
+import together
 
 HIDDEN = compare.HIDDEN
 
@@ -248,6 +250,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
     claude, missing, model, data = None, MISSING, None, HERE / "data"
     making = threading.Lock()  # one comparison at a time
     readings, starting = {}, threading.Lock()  # the timelines being read, by city
+    meeting = None  # the invitation to the meeting on this computer
 
     def __init__(self, *args):
         super().__init__(*args, directory=str(HERE))
@@ -354,6 +357,13 @@ class Page(http.server.SimpleHTTPRequestHandler):
             return self.answer(503, {"text": (done.stderr.strip().splitlines() or ["compare.py stopped without saying why."])[-1]})
         self.answer(200, {"id": made})
         threading.Thread(target=record, args=(self.data / asked["city"], made), daemon=True).start()
+
+    def meet(self):
+        """The invitation to a meeting that only this computer can reach. There is one, however often it is asked for."""
+        with self.starting:
+            if not self.meeting:
+                type(self).meeting = together.here()
+        self.answer(200, {"invitation": self.meeting})
 
     # ---- plans ----
     def plans(self, name: str):
@@ -499,13 +509,15 @@ class Page(http.server.SimpleHTTPRequestHandler):
         # A page elsewhere can't send this type without asking first, and it is never told yes.
         if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
             return self.send_error(403)
-        if self.path not in ("/ask", "/pulls", "/timeline", "/plan", "/plans", "/spec"):
+        if self.path not in ("/ask", "/pulls", "/timeline", "/plan", "/plans", "/spec", "/together"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size < 40_000:
                 raise ValueError
             asked = json.loads(self.rfile.read(size))
+            if self.path == "/together":
+                return self.meet()
             if self.path == "/pulls":
                 return self.read_pull(asked)
             if self.path == "/timeline":
