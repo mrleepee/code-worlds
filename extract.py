@@ -42,7 +42,7 @@ SHORE, GATE = -22.0, -30.0  # the quay ends at the first, the ground for the cit
 
 
 def git(repo: Path, *args) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, cwd=repo)
+    done = subprocess.run(["git", "-c", "log.showSignature=false", *args], capture_output=True, text=True, cwd=repo)
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
@@ -187,12 +187,15 @@ class City:
             else:
                 bands.append({"west": [name], "east": []})
 
+    def label_of(self, name: str) -> str:
+        named = {**self.conf.get("labels", {}), **{f"{pkg}/{p['id']}": p["label"] for pkg, parts in self.split.items() for p in parts}, **{p["id"]: p["label"] for p in self.gathered}}
+        return named.get(name) or ("Entry points" if name == "(root)" else name.replace("_", " ").capitalize())
+
     def lay_out(self) -> None:
         """Place districts along the avenue, south to north, and buildings on their plots inside them."""
         modules, members, places = self.modules, defaultdict(list), self.places
         for key, module in modules.items():
             members[module["district"]].append(key)
-        named = {**self.conf.get("labels", {}), **{f"{pkg}/{p['id']}": p["label"] for pkg, parts in self.split.items() for p in parts}, **{p["id"]: p["label"] for p in self.gathered}}
         bands = self.bands({name: sum(modules[k]["lines"] for k in keys) for name, keys in members.items()})
         places.settle(bands)
         self.districts, self.plazas, z = [], [], -30.0  # z falls to the north; the shore is at 0
@@ -219,8 +222,7 @@ class City:
                     for key, spot in stands.items():
                         modules[key].update(spot)
                     x0, x1 = sorted((sign * AVENUE / 2, sign * (AVENUE / 2 + BLOCK)))
-                    label = named.get(name) or ("Entry points" if name == "(root)" else name.replace("_", " ").capitalize())
-                    self.districts.append({"id": name, "label": label, "side": side,
+                    self.districts.append({"id": name, "label": self.label_of(name), "side": side,
                                            "x0": x0, "x1": x1, "z0": top, "z1": at, "modules": keys})
                     at -= 2
                 ends.append(at)

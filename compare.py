@@ -2,8 +2,10 @@
 
     python3 compare.py projects/code_worlds 18            pull request 18 on GitHub
     python3 compare.py projects/code_worlds main my-idea  two commits or branches you have
+    python3 compare.py projects/code_worlds 603a7b0       what one merge or commit did, compared with what was there before it
 
-The page runs the first by itself when somebody picks a pull request. That one asks GitHub, through the gh command and with its sign-in.
+The page runs the first by itself when somebody picks a pull request, and the last when somebody walks through a merge of the timeline.
+Only the first asks GitHub, through the gh command and with its sign-in.
 Both versions are only read, never run, and nothing in the repository's own files or branches is touched.
 
 Output goes to data/<project>/changes/<id>/ (not committed), laid out like a city of its own: world.json with what
@@ -40,7 +42,7 @@ class Trouble(Exception):
 
 # ---- getting hold of two versions ----
 def run(repo: Path, *args, given: bytes | None = None) -> bytes:
-    done = subprocess.run(["git", *args], capture_output=True, cwd=repo, input=given, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    done = subprocess.run(["git", "-c", "log.showSignature=false", *args], capture_output=True, cwd=repo, input=given, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     if done.returncode:
         raise Trouble(f"git could not do that: {done.stderr.decode(errors='replace').strip()[-300:]}")
     return done.stdout
@@ -111,6 +113,50 @@ def pull_request(repo: Path, number: int) -> tuple[dict, str, str]:
     return {"id": f"pr-{number}", **about(pull), "body": (pull["body"] or "").strip()}, start, head
 
 
+def web(repo: Path) -> str:
+    """The address of the repository on github.com, or nothing if it isn't there."""
+    try:
+        name, address = github(repo), run(repo, "remote", "get-url", "origin").decode()
+    except Trouble:
+        return ""
+    return f"https://github.com/{name}" if re.search(r"(^|[/@.])github\.com[:/]", address) else ""
+
+
+TRAILER = re.compile(r"^([A-Z][\w-]*-[\w-]+: .*|-{3,})$")  # Co-authored-by: and the like, which say nothing about the change
+
+
+def merges(repo: Path, commit: str, most: int | None = None) -> list[dict]:
+    """What came to the branch that ends at a commit, newest first: one for each merge, and for each commit made on the branch itself.
+
+    Git knows this without asking GitHub. `base` is the commit before it, or None for the first one there is."""
+    out, address = [], web(repo)
+    text = run(repo, "log", "--first-parent", "-z", "--format=%H%x1f%P%x1f%an%x1f%cI%x1f%B", *([f"-{most}"] if most else []), "--end-of-options", commit).decode("utf-8", "replace")
+    for entry in filter(None, text.split("\0")):
+        sha, parents, author, on, message = entry.split("\x1f", 4)
+        parents, (title, *rest) = parents.split(), message.strip().split("\n") if message.strip() else [f"Commit {sha[:7]}"]
+        rest = [line for line in rest if not TRAILER.match(line)]
+        number = None
+        if len(parents) > 1:
+            author = run(repo, "log", "-1", "--format=%an", parents[1]).decode("utf-8", "replace").strip() or author  # whose work it is, not who merged it
+            done = run(repo, "log", "--no-merges", "--reverse", "--format=%s", f"{parents[0]}..{sha}").decode("utf-8", "replace").splitlines()
+            if found := re.match(r"Merge pull request #(\d+) from \S+$", title):
+                number, said = int(found[1]), [line for line in rest if line.strip()]
+                title, rest = (said[0], said[1:]) if said else (title, [])
+        else:
+            if found := re.search(r"^(.+) \(#(\d+)\)$", title):
+                title, number = found[1], int(found[2])
+            done = [line[2:].strip() for line in rest if line.startswith("* ")]
+        link = f"{address}/pull/{number}" if number else f"{address}/commit/{sha}"
+        out.append({"id": f"merge-{sha[:12]}", "commit": sha, "base": parents[0] if parents else None, "number": number, "title": title.strip(), "author": author, "on": on,
+                    "state": "merged" if number or len(parents) > 1 else "committed", "draft": False, "url": link if address else "", "body": "\n".join(rest).strip(), "done": done[:50]})
+    return out
+
+
+def nothing(repo: Path) -> str:
+    """The version before the first commit: a folder with no files in it."""
+    return run(repo, "hash-object", "-t", "tree", "--stdin", given=b"").decode().strip()
+
+
 def safe(path: str) -> bool:
     """Whether a path from the repository stays inside the folder it is written to, and out of the way of what is kept there."""
     parts = [part.casefold() for part in PurePosixPath(path).parts]
@@ -134,6 +180,16 @@ def copy_out(repo: Path, commit: str, to: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(out[end + 1 : end + 1 + size])
         at = end + 2 + size
+
+
+def have_root(copy: Path, root: Path) -> None:
+    """Make sure the city's root is a folder in a copy. A version from before there was any code has none, or a file of that name."""
+    at = copy
+    for part in root.parts:
+        at /= part
+        if at.is_file():
+            at.unlink()
+        at.mkdir(exist_ok=True)
 
 
 # ---- what is different ----
@@ -416,7 +472,8 @@ class Difference:
 def build(folder: Path, change: dict, base: str, head: str, data: Path | None = None) -> Path:
     """Write the city that shows what is different between two commits, and return where it is."""
     out = (data or HERE / "data") / folder.name / "changes" / change["id"]
-    repo = (folder / Path(json.loads((folder / "city.json").read_text())["repo"]).expanduser()).resolve()
+    conf = json.loads((folder / "city.json").read_text())
+    repo = (folder / Path(conf["repo"]).expanduser()).resolve()
     top = Path(run(repo, "rev-parse", "--show-toplevel").decode().strip())
     within = repo.relative_to(top.resolve())  # the city's repo folder may sit inside a larger repository
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -425,6 +482,7 @@ def build(folder: Path, change: dict, base: str, head: str, data: Path | None = 
         for commit, name in ((base, "before"), (head, "after")):
             (made / HIDDEN / name).mkdir(parents=True)
             copy_out(top, commit, made / HIDDEN / name)
+            have_root(made / HIDDEN / name, within / conf["root"])
         old = City(folder, (made / HIDDEN / "before" / within, base))
         new = City(folder, (made / HIDDEN / "after" / within, head))
         write(new, old, change, files_changed(top, base, head), within, base, head, made)
@@ -489,9 +547,8 @@ def broken(city: City, name: str) -> bool:
     return False
 
 
-def write(new: City, old: City, change: dict, files: list, within: Path, base: str, head: str, made: Path) -> None:
-    for city in (old, new):  # a recording is of the city as it is, not of a proposal
-        city.stories = [{k: v for k, v in story.items() if k != "recording"} for story in city.stories]
+def tell_apart(old: City, new: City, files: list, within: Path) -> tuple[Difference, str]:
+    """What is different between two versions of a city, and where the city's root is in the repository, as the start of a path."""
     prefix = (within / new.conf["root"]).as_posix().removeprefix("./")
     prefix = "" if prefix in (".", "") else f"{prefix}/"
     paths = {f["path"].removeprefix(prefix): f for f in files if f["path"].startswith(prefix)}
@@ -499,7 +556,33 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
     # A file that is in both versions but has a building in only one may be there and impossible to read in the other.
     still = {name: name for name, f in paths.items() if f["status"] == "changed"} | {f["was"].removeprefix(prefix): now for now, f in paths.items() if "was" in f and now not in new.modules}
     unread = {key for key, now in still.items() if (key in old.modules) != (key in new.modules) and broken(*((new, now) if key in old.modules else (old, key)))}
-    found = Difference(old.modules, new.modules, moved, unread)
+    return Difference(old.modules, new.modules, moved, unread), prefix
+
+
+def keep_lines(files: list, found: Difference, known: set, prefix: str, old: City, new: City, folder: Path, name: str = "") -> None:
+    """Write the changed lines of every file for the page, and say on each building and file where they are."""
+    for i, file in enumerate(files):
+        rows, key = file.pop("rows"), file["path"].removeprefix(prefix) if file["path"].startswith(prefix) else None
+        file["diff"] = f"{name}{i}.json"
+        (folder / file["diff"]).write_text(json.dumps({"path": file["path"], "rows": rows[:LONGEST], "more": max(0, len(rows) - LONGEST)}, separators=(",", ":")))
+        for one in (key, file["was"].removeprefix(prefix) if "was" in file else None):
+            if one in found.modules:
+                found.modules[one].update(plus=file["plus"], minus=file["minus"], diff=file["diff"])
+        file["drawn"] = key in known
+        if not file["drawn"]:
+            file.update(left_out(file["path"], key, old if file["status"] == "gone" else new))
+
+
+def measured(found: Difference, files: list) -> dict:
+    """What the page is told about a change, besides who made it."""
+    return {"modules": found.modules, "routes": found.routes, "touched": found.touched, "unsure": found.unsure, "elsewhere": [f for f in files if not f["drawn"]],
+            "plus": sum(f["plus"] for f in files), "minus": sum(f["minus"] for f in files), "files": len(files)}
+
+
+def write(new: City, old: City, change: dict, files: list, within: Path, base: str, head: str, made: Path) -> None:
+    for city in (old, new):  # a recording is of the city as it is, not of a proposal
+        city.stories = [{k: v for k, v in story.items() if k != "recording"} for story in city.stories]
+    found, prefix = tell_apart(old, new, files, within)
     known = {**old.modules, **new.modules}
     plots = json.dumps(new.places.saved())
     old.build()
@@ -517,18 +600,8 @@ def write(new: City, old: City, change: dict, files: list, within: Path, base: s
         (made / "src" / (key.replace("/", "__") + ".txt")).write_text(module["source"], encoding="utf-8")
     for name, path in new.extra.items():
         (made / "src" / name).write_text(path.read_text(), encoding="utf-8")
-    for i, file in enumerate(files):
-        rows, name = file.pop("rows"), file["path"].removeprefix(prefix) if file["path"].startswith(prefix) else None
-        file["diff"] = f"{i}.json"
-        (made / "diff" / file["diff"]).write_text(json.dumps({"path": file["path"], "rows": rows[:LONGEST], "more": max(0, len(rows) - LONGEST)}, separators=(",", ":")))
-        for key in (name, file["was"].removeprefix(prefix) if "was" in file else None):
-            if key in found.modules:
-                found.modules[key].update(plus=file["plus"], minus=file["minus"], diff=file["diff"])
-        file["drawn"] = name in known
-        if not file["drawn"]:
-            file.update(left_out(file["path"], name, old if file["status"] == "gone" else new))
-    world.update(stories=[], levers=[], traffic=None, change={**change, "base": base[:7], "head": head[:7], "modules": found.modules, "routes": found.routes, "touched": found.touched, "unsure": found.unsure,
-                                                              "elsewhere": [f for f in files if not f["drawn"]], "plus": sum(f["plus"] for f in files), "minus": sum(f["minus"] for f in files), "files": len(files), "stale": stale})
+    keep_lines(files, found, set(known), prefix, old, new, made / "diff")
+    world.update(stories=[], levers=[], traffic=None, change={**change, "base": base[:7], "head": head[:7], **measured(found, files), "stale": stale})
     (made / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     tell_claude(change, files, new.repo, within, new.home, base, head)
 
@@ -570,10 +643,20 @@ def tell_claude(change: dict, files: list, copy: Path, within: Path, repo: Path,
     (folder / "about.md").write_text(said + "".join(f"- {f['path']}: {f['status']}, {f['plus']} lines in, {f['minus']} out\n" for f in files), encoding="utf-8")
 
 
+def is_number(text: str) -> bool:
+    """Whether this is the number of a pull request. A commit can be all digits too, but not a short one."""
+    return re.fullmatch(r"[0-9]{1,6}", text) is not None
+
+
 def make(folder: Path, args: list[str], data: Path | None = None) -> tuple[Path, dict]:
     repo = (folder / Path(json.loads((folder / "city.json").read_text())["repo"]).expanduser()).resolve()
-    if len(args) == 1:
+    if len(args) == 1 and is_number(args[0]):
         change, base, head = pull_request(repo, int(args[0]))
+    elif len(args) == 1:
+        head = commit_of(repo, args[0])
+        change = merges(repo, head, 1)[0]
+        base = change["base"] or nothing(repo)
+        change["body"] = change["body"] or "\n".join(f"- {line}" for line in change["done"])
     else:
         base, head = (commit_of(repo, name) for name in args)
         base = run(repo, "merge-base", base, head).decode().strip()
@@ -586,7 +669,7 @@ def make(folder: Path, args: list[str], data: Path | None = None) -> tuple[Path,
 
 def main() -> None:
     args = sys.argv[1:]
-    if len(args) not in (2, 3) or len(args) == 2 and not args[1].isdigit():
+    if len(args) not in (2, 3):
         sys.exit(__doc__)
     folder = Path(args[0]).resolve()
     fetch_parsers(folder)

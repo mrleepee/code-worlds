@@ -196,6 +196,36 @@ class Serving(unittest.TestCase):
         with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=1, stderr="a\nIt is gone.\n")), mock.patch("builtins.print"):
             self.assertEqual(json.loads(self.send(path="/pulls", body={"city": "shop", "number": 7}).read())["text"], "It is gone.")
 
+    def test_walking_through_a_merge(self):
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        for commit in ("main", "--output=x", "a" * 39, 7, ["a" * 40]):
+            self.assertEqual(self.send(path="/timeline", body={"city": "shop", "commit": commit}).status, 400, commit)
+        with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)) as ran:
+            self.assertEqual(json.loads(self.send(path="/timeline", body={"city": "shop", "commit": "ab" * 20}).read()), {"id": "merge-abababababab"})
+            self.assertEqual(ran.call_args.args[0][2:], [str(self.room), "ab" * 20])
+
+    def test_reading_the_timeline(self):
+        news = lambda: json.loads(self.send(method="GET", path="/timeline?city=shop").read())  # noqa: E731
+        self.page.readings = {}
+        self.assertEqual(news(), {"state": "none"})
+        ask = lambda **more: self.send(path="/timeline", body={"city": "shop"}, **more)  # noqa: E731
+        self.assertIn("extract.py", json.loads(ask().read())["text"])
+        (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
+        self.assertEqual(ask(Origin="https://evil.example").status, 403)
+        self.assertEqual(self.send(path="/timeline", body={"city": "../.."}).status, 400)
+        (self.room / "timeline.py").write_text("import pathlib, sys, time\nprint('step 2 of 5', flush=True)\nhere = pathlib.Path(sys.argv[1])\nwhile not (here / 'go').exists(): time.sleep(0.02)\n"
+                                               "if (here / 'bad').exists(): print('left out x'); sys.exit('No history.')\n")
+        with mock.patch("serve.HERE", self.room), mock.patch("builtins.print"):
+            self.assertEqual(json.loads(ask().read()), {"state": "reading", "done": 2, "of": 5})
+            first = self.page.readings["shop"]
+            ask().read()
+            self.assertIs(self.page.readings["shop"], first)  # one at a time
+            (self.room / "go").touch()
+            first.ended.wait(5)
+            self.assertEqual(news(), {"state": "ready"})
+            (self.room / "bad").touch()
+            self.assertEqual(json.loads(ask().read()), {"state": "failed", "text": "No history."})
+
     def test_a_pull_request_that_is_opened_is_recorded_if_the_city_has_voices(self):
         (self.room / "data/shop/repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.room)}))
         with mock.patch("serve.subprocess.run", return_value=mock.Mock(returncode=0)) as ran, mock.patch("serve.shutil.which", return_value="/bin/it"):

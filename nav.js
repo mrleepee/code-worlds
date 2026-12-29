@@ -31,6 +31,13 @@ export class Nav {
     }
   }
 
+  /** Remember what is here now. back() clears away whatever is added after this. */
+  keep() { this.kept = { blocked: this.blocked.slice(), boxes: this.boxes.length, near: new Map([...this.near].map(([key, list]) => [key, list.length])) }; }
+  back() {
+    this.blocked.set(this.kept.blocked); this.boxes.length = this.kept.boxes;
+    for (const [key, list] of this.near) { const n = this.kept.near.get(key); if (n) list.length = n; else this.near.delete(key); }
+  }
+
   /** Someone who stands here for good: routes go round them, unless that would shut a way through. */
   stand(x, z, radius = 0.95) {
     const cells = [];

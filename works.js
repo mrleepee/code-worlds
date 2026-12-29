@@ -90,12 +90,15 @@ export class Works {
       ...changes.without.flatMap((g) => list(g.title, g.files.map((f) => row(TINT[f.status === 'moved' ? 'changed' : f.status], f.path, `${f.is ? `${f.is}, ` : ''}${f.was ? `moved from ${f.was}` : SIGN[f.status]}, ${this.size(f)}`, () => this.showCode({ diff: f.diff, path: f.path }))), g.why !== 'plain', g.text)),
       ...list('No longer true in the project folder', change.stale.map((text) => el('p', { className: 'small', textContent: text }))));
     $('works').replaceChildren(
-      el('header', {}, el('h2', { textContent: change.number ? `#${change.number} ${change.title}` : change.title }), el('button', { textContent: 'Leave', onclick: () => this.leave() })),
+      el('header', {}, el('h2', { textContent: change.number ? `#${change.number} ${change.title}` : change.title }), el('button', { textContent: this.back ?? 'Leave', onclick: () => this.leave() })),
       el('p', { className: `state ${change.state}`, textContent: changes.standing }),
-      el('div', { className: 'row' }, el('button', { className: 'go', textContent: 'Next stop', disabled: !stops.length, onclick: () => this.next() }), el('button', { textContent: 'Summary', onclick: () => this.summary() }), el('button', { textContent: 'From above', onclick: () => this.above() })),
+      el('div', { className: 'row' }, ...this.buttons()),
       el('div', { className: 'row', role: 'group', ariaLabel: 'Routes' }, ...this.kinds), body);
     $('works').hidden = false;
   }
+  buttons() { const { el } = this; return [el('button', { className: 'go', textContent: 'Next stop', disabled: !this.changes.stops.length, onclick: () => this.next() }), el('button', { textContent: 'Summary', onclick: () => this.summary() }), el('button', { textContent: 'From above', onclick: () => this.above() })]; }
+  /** Take the frames and routes away again. */
+  drop() { this.scene.remove(this.group); this.group.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
   size({ plus, minus }) { return plus === undefined ? 'no lines' : `+${plus} −${minus}`; }
 
   // ---- going round ----

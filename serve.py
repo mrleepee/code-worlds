@@ -6,6 +6,7 @@ Questions go to the Claude Code that is installed here, signed in with the accou
 this program sees that sign-in. Claude Code runs in the city's repository and is only given the tools that read files.
 The page works without Claude Code too. Then the companion says what is missing.
 Pull requests are listed and read by compare.py, with the GitHub sign-in of the gh command.
+The timeline is read by timeline.py from the repository on this machine, and a merge in it by compare.py. Neither asks GitHub.
 If the city has recorded voices, speak.py then records what its people say in the pull request and not otherwise.
 """
 import argparse
@@ -177,6 +178,34 @@ def told(event: dict, repo: Path) -> dict | None:
     return None
 
 
+class Reading:
+    """timeline.py at work for one city, and how far it is."""
+
+    def __init__(self, project: str):
+        self.done, self.of, self.problem = 0, 0, ""
+        self.run = subprocess.Popen([sys.executable, str(HERE / "timeline.py"), project], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        self.ended = threading.Event()
+        threading.Thread(target=self.follow, daemon=True).start()
+
+    def follow(self) -> None:
+        last = ""
+        with self.run.stdout:
+            for line in self.run.stdout:
+                if found := re.fullmatch(r"step (\d+) of (\d+)\s*", line):
+                    self.done, self.of = int(found[1]), int(found[2])
+                elif line.strip():
+                    last = line.strip()
+        if self.run.wait():
+            print(f"The timeline could not be read: {last}", file=sys.stderr)
+            self.problem = last or "timeline.py stopped without saying why."
+        self.ended.set()
+
+    def news(self) -> dict:
+        if not self.ended.is_set():
+            return {"state": "reading", "done": self.done, "of": self.of}
+        return {"state": "failed", "text": self.problem} if self.problem else {"state": "ready"}
+
+
 speaking = threading.Lock()  # one recording at a time
 
 
@@ -195,6 +224,7 @@ def record(city: Path, change: str) -> None:
 class Page(http.server.SimpleHTTPRequestHandler):
     claude, missing, model, data = None, MISSING, None, HERE / "data"
     making = threading.Lock()  # one comparison at a time
+    readings, starting = {}, threading.Lock()  # the timelines being read, by city
 
     def __init__(self, *args):
         super().__init__(*args, directory=str(HERE))
@@ -226,6 +256,9 @@ class Page(http.server.SimpleHTTPRequestHandler):
         where = urllib.parse.urlsplit(self.path)
         if where.path == "/pulls":
             return self.pulls(urllib.parse.parse_qs(where.query).get("city", [""])[0])
+        if where.path == "/timeline":
+            reading = self.readings.get(urllib.parse.parse_qs(where.query).get("city", [""])[0])
+            return self.answer(200, reading.news() if reading else {"state": "none"})
         super().do_GET()
 
     def city(self, name) -> dict:
@@ -254,24 +287,48 @@ class Page(http.server.SimpleHTTPRequestHandler):
 
     def read_pull(self, asked: dict):
         """Build the city of a pull request. It is read afresh each time, because it may have changed."""
+        number = asked.get("number") if isinstance(asked, dict) else None
+        if type(number) is not int or not 1 <= number < 1_000_000:
+            return self.send_error(400)
+        self.build_change(asked, str(number), f"pr-{number}")
+
+    def read_time(self, asked: dict):
+        """Read the history of a city, or, if a commit is named, build the city of what that one did."""
+        commit = asked.get("commit") if isinstance(asked, dict) else None
+        if commit is not None:
+            if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+                return self.send_error(400)
+            return self.build_change(asked, commit, f"merge-{commit[:12]}")
         try:
-            known, number = self.city(asked["city"]), asked["number"]
-            if type(number) is not int or number < 1:
-                raise ValueError
+            known = self.city(asked["city"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return self.send_error(400)
+        if "project" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        with self.starting:
+            reading = self.readings.get(asked["city"])
+            if not reading or reading.ended.is_set():  # it may have new merges since the last time
+                reading = self.readings[asked["city"]] = Reading(known["project"])
+        reading.ended.wait(1)  # nothing new to read takes less than this
+        self.answer(200, reading.news())
+
+    def build_change(self, asked: dict, what: str, made: str):
+        try:
+            known = self.city(asked["city"])
         except (OSError, ValueError, KeyError, TypeError):
             return self.send_error(400)
         if "project" not in known:
             return self.answer(503, {"text": OLD_CITY})
         try:
             with self.making:
-                done = subprocess.run([sys.executable, str(HERE / "compare.py"), known["project"], str(number)], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=LONGEST)
+                done = subprocess.run([sys.executable, str(HERE / "compare.py"), known["project"], what], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=LONGEST)
         except subprocess.TimeoutExpired:
             return self.answer(503, {"text": "That took too long, so I stopped."})
         if done.returncode:
             print(done.stderr, file=sys.stderr)
             return self.answer(503, {"text": (done.stderr.strip().splitlines() or ["compare.py stopped without saying why."])[-1]})
-        self.answer(200, {"id": f"pr-{number}"})
-        threading.Thread(target=record, args=(self.data / asked["city"], f"pr-{number}"), daemon=True).start()
+        self.answer(200, {"id": made})
+        threading.Thread(target=record, args=(self.data / asked["city"], made), daemon=True).start()
 
     def do_HEAD(self):
         return super().do_HEAD() if self.ours() and not self.hidden() else self.send_error(403)
@@ -289,7 +346,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         # A page elsewhere can't send this type without asking first, and it is never told yes.
         if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
             return self.send_error(403)
-        if self.path not in ("/ask", "/pulls"):
+        if self.path not in ("/ask", "/pulls", "/timeline"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", 0))
@@ -298,6 +355,8 @@ class Page(http.server.SimpleHTTPRequestHandler):
             asked = json.loads(self.rfile.read(size))
             if self.path == "/pulls":
                 return self.read_pull(asked)
+            if self.path == "/timeline":
+                return self.read_time(asked)
             city, change = asked["city"], asked.get("change")
             question, about, session = asked["question"].strip(), asked["about"], asked.get("session")
             if not question or not isinstance(about, str) or not (session is None or re.fullmatch(r"[0-9a-f-]{36}", session)):
