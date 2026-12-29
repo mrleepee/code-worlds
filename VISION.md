@@ -2,7 +2,8 @@
 
 Code Worlds turns a codebase into a city you can walk around, so that you can understand a system by exploring it and asking the people in it.
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
-After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Two parts of that are here: walking through a pull request, and moving through the history merge by merge.
+After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Two parts of that are here: walking through a pull request, and moving through the history merge by merge. Next is the future: planning a change with Claude and walking round it before it exists.
+Further off, several developers could be in the same city at once, each with their own Claude.
 
 Status checked on 29 December 2026 against `main` at `73f98d6`, with the timeline added. How to use what exists is in the [README](README.md).
 
@@ -13,8 +14,8 @@ These rules are drawn from how the project already works. A new idea should fit 
 - **The city comes from the code.** One module is one building. Imports, calls, size, tests and recent changes are read from the repository.
 - **Claims are checked.** Text written by a person can cite a line of code. If that code goes, the build stops and says so.
 - **You are in it, on foot.** You learn by walking, talking and following someone, and the code itself is always one step away.
-- **It only reads.** Nothing in the city changes the code it shows.
-- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Pull requests are read from GitHub, with your own access.
+- **It only reads.** Nothing in the city changes the code it shows. Having Claude build a planned change would be the first exception, and it is only a maybe.
+- **It stays on your machine.** Python scripts and a web page, with no database or hosted service. Code leaves only when you ask Claude, through your own Claude Code. Pull requests are read from GitHub, with your own access. Sharing a city with others may mean loosening this.
 
 ## At a glance
 
@@ -33,7 +34,10 @@ These rules are drawn from how the project already works. A new idea should fit 
 | **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
-| Discuss a new requirement with Claude and see what would change | Not started |
+| Plan a change with Claude and walk round it before it exists | In progress: only just begun |
+| Have Claude write a specification from the plan | Not started |
+| Have Claude build the planned change | Maybe |
+| Several developers, each with their own Claude, in one city | Not started |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
@@ -61,6 +65,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 ## In progress
 
 - **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
+- **Planning a change with Claude**, described under [showing change](#after-that-showing-change). Nothing of it is on `main` yet.
 
 ## The next big thing: inputs that change the story
 
@@ -91,11 +96,30 @@ What a visitor should be able to do:
 
 ## After that: showing change
 
-The foundation is there: `compare.py` compares any two commits, and the city shows the difference as building work. Walking through a pull request and the timeline both use it. One part is left.
+The foundation is there: `compare.py` compares any two commits, and the city shows the difference as building work. Walking through a pull request and the timeline both use it. The part that is left looks ahead.
 
-**Discuss a new requirement with Claude.** You describe what you need, talk it through with Claude, and Claude shows in the city what would change: new buildings, buildings to be altered, and new or cut connections. You can question the plan and see it redrawn. A plan is a proposal, not a fact about the code, so it must look different from what is really there. Today Claude answers in words and can't mark anything in the city.
+**Plan a change with Claude.** The timeline shows what has happened to the city. A plan carries it on into what could happen next:
 
-**Still to settle:** how a plan that has no code yet should look next to a pull request that has.
+1. **Talk it through.** You describe what you need. Claude reads the code and says which buildings would change, which would be new or go, and which routes would be new, changed or removed.
+2. **Walk round it.** The city shows the proposed change, and you go through it as you would a pull request. You can question it, change your mind and see it redrawn.
+3. **Get a specification.** When you are happy with the plan, Claude writes it up as a specification for the change.
+4. **Maybe, have Claude build it.** This is a possibility, not a promise.
+
+A plan is a proposal, not a fact about the code, so it must look different from what is really there. What Claude expects to be affected is a judgement, and the city should say so. Today Claude answers in words and can't mark anything in the city.
+
+**Still to settle:** how a plan that has no code yet should look next to a pull request that has, and where plans and specifications are kept. If Claude is to build a change, also where that happens and who checks it.
+
+## Further off: a city you share
+
+**The aim:** several developers are in the same city at once, each with their own Claude. They see each other and look at the same code together. Nothing of this is started: today everyone has a city to themselves.
+
+What they might do there:
+
+- **Talk to each other** where the code they are talking about stands.
+- **Plan a change together**, with their Claudes, and walk round the same proposal.
+- **Review code together**, by going round a pull request as a group.
+
+**Still to settle:** how to do it. It may need a server, which the city has done without so far. That raises who can join, what is passed between people, and whether any code leaves their machines. It is also open whether the Claudes work together or each only answers its own developer.
 
 ## Also not started
 
@@ -111,7 +135,7 @@ In a suggested order:
 
 ## Left out for now
 
-Writing, approving or merging code from inside the city, because the city is for understanding it. Also live monitoring databases and performance forecasts, which only make sense if the city grows into a view of running systems.
+Approving or merging code from inside the city, because the city is for understanding it. Writing code there is left out too, unless Claude comes to build a planned change. Also live monitoring databases and performance forecasts, which only make sense if the city grows into a view of running systems.
 
 ## Keeping this true
 
