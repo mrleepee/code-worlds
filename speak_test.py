@@ -1,14 +1,20 @@
 import contextlib
 import io
 import json
+import os
 import re
+import signal
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 import speak
-from speak import PACE, VOICES, add, aloud, cut, keep, kept, mouth, only_there, packed, retimed, sift
+from speak import PACE, VOICES, add, aloud, at_once, cut, keep, kept, mouth, only_there, packed, retimed, sift
 
 
 class Aloud(unittest.TestCase):
@@ -59,35 +65,117 @@ class Cut(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
-    def run_with(self, trouble):
-        """A run over 30 lines of which the seventh goes wrong. Gives what stopped it and the keys on the list."""
-        lines = [{"key": f"k{n}", "voice": "bf_emma", "text": f"line {n}"} for n in range(30)]
+    def run_with(self, trouble, lines=60, bad=("line 7",)):
+        """A run in which some lines go wrong, with threads for processes. Gives what stopped it and the keys on the list."""
+        lines = [{"key": f"k{n}", "voice": "bf_emma", "text": f"line {n}"} for n in range(lines)]
 
         class Reader:
             def read(self, text, voice):
-                if text == "line 7":
+                if text in bad:
                     raise trouble
                 return "sound", "--mmaa-"
+
+        def threads(count, mp_context, initializer):
+            return ThreadPoolExecutor(count, initializer=initializer)
 
         with tempfile.TemporaryDirectory() as home:
             city = Path(home) / "data" / "town"
             city.mkdir(parents=True)
             (city / "world.json").write_text("{}")
-            with mock.patch.multiple(speak, HERE=Path(home), Reader=Reader, spoken_in=lambda *_: lines, write=lambda sound, pitch, file: file.write_text(sound)), mock.patch("sys.argv", ["speak.py", "town"]), \
-                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(BaseException) as stopped:
+            with mock.patch.multiple(speak, HERE=Path(home), Reader=Reader, ProcessPoolExecutor=threads, leave_too=lambda: None, spoken_in=lambda *_: lines, write=lambda sound, pitch, file: file.write_text(sound)), \
+                    mock.patch("sys.argv", ["speak.py", "town"]), mock.patch("os.nice"), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    stopped = speak.main()
+                except (Exception, SystemExit) as error:  # noqa: BLE001
+                    stopped = error
+            return stopped, set(kept(city / "voices")[0]), {file.stem for file in (city / "voices").glob("*.m4a")}
+
+    def test_every_line_is_recorded(self):
+        stopped, listed, files = self.run_with(None, bad=())
+        self.assertIsNone(stopped)
+        self.assertEqual(listed, {f"k{n}" for n in range(60)})
+        self.assertEqual(files, listed)
+
+    def test_half_written_files_are_removed_once_they_are_old(self):
+        with tempfile.TemporaryDirectory() as home:
+            out = Path(home) / "data" / "town" / "voices"
+            out.mkdir(parents=True)
+            (out.parent / "world.json").write_text("{}")
+            for name, age in (("a.m4a.12", 90), ("b.m4a.13", 5), ("c.m4a", 90)):
+                (out / name).write_text("")
+                os.utime(out / name, (time.time() - age,) * 2)
+            with mock.patch.multiple(speak, HERE=Path(home), spoken_in=lambda *_: []), mock.patch("sys.argv", ["speak.py", "town"]), contextlib.redirect_stdout(io.StringIO()):
                 speak.main()
-            return stopped.exception, set(kept(city / "voices")[0])
+            self.assertEqual([file.name for file in out.glob("*.m4a*")], ["b.m4a.13"])
 
     def test_one_line_that_fails_does_not_cost_the_others_their_voices(self):
-        stopped, listed = self.run_with(AssertionError())
-        self.assertIsInstance(stopped, SystemExit)
-        self.assertIn("1 of 30", str(stopped.code))
-        self.assertEqual(listed, {f"k{n}" for n in range(30)} - {"k7"})
+        stopped, listed, _ = self.run_with(AssertionError())
+        self.assertIn("1 of 60", str(stopped.code))
+        self.assertEqual(listed, {f"k{n}" for n in range(60)} - {"k7"})
 
     def test_a_full_disk_stops_the_run_but_what_is_ready_is_listed(self):
-        stopped, listed = self.run_with(OSError("no room"))
+        stopped, listed, files = self.run_with(OSError("no room"))
         self.assertIsInstance(stopped, OSError)
-        self.assertEqual(listed, {f"k{n}" for n in range(7)})
+        self.assertLess(len(files), 60)
+        self.assertEqual(listed, files)
+
+    def test_a_run_in_which_everything_fails_is_given_up(self):
+        stopped, listed, _ = self.run_with(ValueError(), lines=2000, bad={f"line {n}" for n in range(2000)})
+        self.assertIn("20 lines in a row", str(stopped.code))
+        self.assertEqual(listed, set())
+
+    def test_a_few_lines_need_one_reader(self):
+        self.assertEqual(at_once(5), 1)
+        self.assertGreaterEqual(at_once(5000), 1)
+
+
+RUN = """
+import sys, time
+from pathlib import Path
+import speak
+
+class Reader:
+    def read(self, text, voice):
+        time.sleep(0.01)
+        return "sound", "--mmaa-"
+
+speak.Reader, speak.write, speak.at_once = Reader, lambda sound, pitch, file: file.write_text(sound), lambda lines: 3
+if __name__ == "__main__":
+    speak.HERE, speak.spoken_in = Path(sys.argv[1]), lambda *_: [{"key": f"k{n}", "voice": "bf_emma", "text": f"line {n}"} for n in range(20000)]
+    sys.argv = ["speak.py", "town"]
+    speak.main()
+"""
+
+
+@unittest.skipIf(os.name == "nt", "Windows has no signals to end a program with")
+class Ended(unittest.TestCase):
+    """With real processes. Reading what they print comes to an end only when all of them are gone."""
+
+    def end_with(self, how):
+        with tempfile.TemporaryDirectory() as home:
+            city = Path(home) / "data" / "town"
+            city.mkdir(parents=True)
+            (city / "world.json").write_text("{}")
+            (Path(home) / "run.py").write_text(RUN)
+            with subprocess.Popen([sys.executable, Path(home) / "run.py", home], env={**os.environ, "PYTHONPATH": str(Path(__file__).parent)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as run:
+                try:
+                    until = time.time() + 30
+                    while len(list((city / "voices").glob("*.m4a"))) < 50 and run.poll() is None and time.time() < until:
+                        time.sleep(0.02)
+                    run.send_signal(how)
+                    run.communicate(timeout=20)
+                finally:
+                    run.kill()
+            files = {file.stem for file in (city / "voices").glob("*.m4a")}
+            self.assertGreaterEqual(len(files), 50)
+            return set(kept(city / "voices")[0]), files
+
+    def test_a_run_that_is_asked_to_stop_lists_what_is_ready_and_leaves_nobody_behind(self):
+        listed, files = self.end_with(signal.SIGTERM)
+        self.assertEqual(listed, files)
+
+    def test_a_run_that_is_killed_leaves_nobody_behind(self):
+        self.end_with(signal.SIGKILL)
 
 
 class Kept(unittest.TestCase):
