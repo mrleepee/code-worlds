@@ -187,6 +187,7 @@ class Comparing(Shop):
     def test_paths_that_would_leave_the_folder(self):
         for path in ("/tmp/x", "../x", "a/../../x", ".git/config", "a/.GIT/hooks/x", ".code-worlds", ".Code-Worlds/about.md"):
             self.assertFalse(compare.safe(path), path)
+        self.assertFalse(compare.safe("//etc/passwd"))
         self.assertTrue(compare.safe("shop/.env"))
         self.compared({**AFTER, ".code-worlds": "mine\n"})  # a file by the name of our own folder
         self.assertTrue((self.out / ".code-worlds/after/.code-worlds/about.md").is_file())

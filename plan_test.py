@@ -58,6 +58,13 @@ class Planning(unittest.TestCase):
         self.assertEqual((self.ways(), change["routes"][0]["answers"], change["routes"][0]["found"]), ({("order.py", "pay.py"): "changed"}, ["total"], True))
         self.assertEqual(self.mended, [])
 
+    def test_a_maker_named_without_its_class_is_drawn(self):
+        makers = [(name, "new") for name in ("constructor", "__init__", "__new__", "__post_init__")]
+        for path, change in (("shop/kit.py", "new"), ("shop/pay.py", "changed")):
+            with self.subTest(change):
+                self.draw([file(path, change, *makers)])
+                self.assertEqual([f["n"] for f in self.world["modules"][path[5:]]["fns"]][-4:], [name for name, _ in makers])
+
     def test_a_new_building_stands_beside_what_is_there_and_nothing_real_moves(self):
         city = plan.City(self.folder)
         city.build()

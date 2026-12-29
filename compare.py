@@ -160,7 +160,7 @@ def nothing(repo: Path) -> str:
 def safe(path: str) -> bool:
     """Whether a path from the repository stays inside the folder it is written to, and out of the way of what is kept there."""
     parts = [part.casefold() for part in PurePosixPath(path).parts]
-    return bool(parts) and parts[0] != "/" and not {"..", ".git", HIDDEN} & set(parts)
+    return bool(parts) and not path.startswith("/") and not {"..", ".git", HIDDEN} & set(parts)
 
 
 def copy_out(repo: Path, commit: str, to: Path) -> None:
@@ -356,7 +356,7 @@ class Difference:
     def acts_differently(self) -> set:
         """The functions that changed in more than words. Making a new one of a class is running its __init__, so the class counts when that changes."""
         changed = {who for who, status in self.fns.items() if status == "changed"}
-        made = {(key, self.after[key]["fns"][i]["o"]) for key, i in changed if self.after[key]["fns"][i]["n"] in MAKERS}
+        made = {(key, self.after[key]["fns"][i].get("o")) for key, i in changed if self.after[key]["fns"][i]["n"] in MAKERS}
         return changed | {(key, i) for key, module in self.after.items() for i, f in enumerate(module["fns"]) if f["k"] == "class" and (key, f["n"]) in made}
 
     def told(self, old: dict, new: dict) -> dict:
@@ -412,7 +412,7 @@ class Difference:
                 for to, at in uses:
                     callers.setdefault((to, at), []).append((key, i))
             for i, fn in enumerate(module["fns"]):  # making a new one of a class runs its __init__
-                if fn["n"] in MAKERS and (made := keyed(module).get((fn["o"], 0))) is not None:
+                if fn["n"] in MAKERS and (made := keyed(module).get((fn.get("o"), 0))) is not None:
                     callers.setdefault((key, i), []).append((key, made))
         still = lambda who: (self.top[who[0]] if who[1] < 0 else self.fns[who]) in ("same", "words")  # noqa: E731
         ends = sorted(self.acts_differently())
