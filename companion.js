@@ -141,9 +141,9 @@ class Clawd extends beside(Object) {
 }
 Clawd.prototype.face = Person.prototype.face; Clawd.prototype.follow = Person.prototype.follow; Clawd.prototype.stride = Person.prototype.stride;
 
-/** Claude, as Clawd if the model is here and has the parts this file moves. */
+/** Claude, as Clawd if the model is here and has the parts this file moves. Each gets a copy, because everyone in a meeting has a Claude. */
 export function makeClaude(people, scene, model) {
   if (!model || PARTS.some((n) => !model.getObjectByName(n))) return people.make(LOOK, scene, Lantern);
-  const claude = new Clawd(model.clone(true));                          // everyone in a meeting has one claude.people = people; scene.add(claude.root); people.all.add(claude);
+  const claude = new Clawd(model.clone(true)); claude.people = people; scene.add(claude.root); people.all.add(claude);
   return claude;
 }
