@@ -53,6 +53,7 @@ Name files and functions exactly as they are in the code, or as they will be if 
 List every file that has to change, callers, tests and documents included, and every route that starts, stops or is asked in a different way.
 Each "why" is read out at the door of that building, so write plain sentences without Markdown that say what will be different there. Say what the code will do, not how good it will be.
 Put a question in "questions" only if the answer is for the person to decide and would alter the plan, and plan with the most likely answer.
+When what was asked can be read in more than one way, and the reading decides who sees something, where it is kept or how long it lasts, that is such a question. Ask it first, with each reading as an option.
 If what was asked needs no change, or can't be planned from this code, leave the files empty and say why in the summary."""
 WRITER = """You write the specification for a change to the codebase in the working directory. A developer or a coding agent who has seen neither the plan nor the conversation will build it from your text alone.
 You can only read files. Look at the code again wherever the text needs it, so that every file and function you name is there today or is marked as new.

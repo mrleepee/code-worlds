@@ -47,7 +47,7 @@ SCHEMA = {
                 "change": KIND,
                 "why": {**TEXT, "description": "What this file will do, or do differently, in one or two sentences"},
                 "lines": {"type": "integer", "description": "For a new file, about how many lines it will have"},
-                "functions": listed({"name": {**TEXT, "description": "As in the code, with its class in front for a method: Order.total"}, "change": KIND, "why": TEXT}, ["name", "change", "why"]),
+                "functions": listed({"name": {**TEXT, "description": "As in the code, with its class in front for a method: Order.total. Functions and classes only, or a constant that is there today and would change. Say what a new constant is in the file's why"}, "change": KIND, "why": TEXT}, ["name", "change", "why"]),
             }, ["path", "change", "why", "functions"]),
             "description": "Every file that has to be written, altered or deleted, tests and documents too",
         },

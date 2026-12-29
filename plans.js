@@ -66,7 +66,8 @@ export class Plan extends Changes {
     say(ends('to', 'new'), (l) => (m.status === 'new' ? `${l} would use me.` : `${l} would start using me.`)); say(ends('to', 'gone'), (l) => `${l} would stop using me.`);
     if (m.status === 'new' && !ends('to', 'new').length) lines.push('The plan doesn’t say that any other building uses me.');
     const fns = m.status === 'new' ? this.world.modules[id].fns.map((f, i) => ({ i, status: 'new', why: f.d })) : m.fns, own = this.touched[id] ?? [];
-    if (own.length) lines.push(`${count(own.length, 'function in here isn’t', 'functions in here aren’t')} in the plan but ${own.length === 1 ? 'relies' : 'rely'} on something that would change.`);
+    // with more than a few, a number says nothing that the list below does not
+    if (own.length && own.length < 5) lines.push(`${count(own.length, 'function in here isn’t', 'functions in here aren’t')} in the plan but ${own.length === 1 ? 'relies' : 'rely'} on something that would change.`);
     const word = { new: 'new', changed: 'to change', gone: 'to take out' };
     const mates = fns.map((f) => ({ ref: f.i === undefined ? { kind: 'module', id } : { kind: 'fn', id, fn: f.i }, name: f.name ?? this.name(id, f.i), at: word[f.status], why: f.why, code: f.i === undefined ? null : this.today(id, f.i) }));
     return { text: lines.join(' '), code: this.today(id), groups: [...this.jobs.group('Planned in here', mates), ...this.jobs.group('In here, not in the plan, but affected', own.map((t) => this.person(id, t.fn, this.chain(id, t)))), ...others] };
