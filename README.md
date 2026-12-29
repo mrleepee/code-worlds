@@ -167,6 +167,23 @@ If a version of a Python or JavaScript file can't be parsed, the city says so an
 What it can't see: calls that can't be read from the code for certain, a call whose arguments change on another line than the name, and languages the city can't read, whose files are only listed. For Python and JavaScript, a change to comments, descriptions or layout alone is not counted as a change in behaviour; for Rust, only layout is told apart.
 A pull request is shown on today's plots and with today's project folder. Lines in that folder that it would make untrue are listed. Stories, levers and traffic are left out.
 
+## Planning a change
+
+Press Plan and say what you need. Claude reads the code and works out what would have to change, which can take some minutes. Then the page opens the city with that plan in it. Nothing in the repository is changed.
+
+- **Buildings.** One that would be new is see-through, and its size is a guess. One that would change has an amber frame, and one that would go has a broken red one. A blue kerb marks a building the plan doesn't touch but which relies on something that would change.
+- **Routes** look as they do for a pull request: solid for new, beads for changed, dashes for removed.
+- **People** answer "What would this change for you?", and still know their job as it is today. Those who are only planned say so.
+- **Claude asks** what is for you to decide, and says what the plan takes for granted until then. Pick answers, or press Change the plan and say what should be different. After you ask Claude something, Put this in the plan takes the answer in.
+- **Today** shows the buildings from above without the plan, until you press it again or walk on.
+- **Specification** has Claude write the plan up for a developer or a coding agent, to copy or save as a file. The page says so if the text names files that are neither in the code nor in the plan.
+
+Which files and functions to touch, and why, is Claude's idea. `plan.py` works out the rest from the code: whether they are there, which routes lead to them and who relies on them.
+Where the two disagree the code wins, and the panel lists it under Doesn't agree with the code. A building that still uses something the plan takes away is listed there too. Have Claude settle this sends that list back.
+
+Plans go through your own Claude Code, with only the tools that read files, as questions do. They are kept in `data/<project>/plans/`, with what you asked for and the specification. Opening an earlier one compares it with the code as it is then.
+What it can't see is what a pull request can't see either. Nobody knows yet who would call a new function, beyond the routes Claude names. What people say about a plan has no recorded voice.
+
 ## Moving through the history
 
 Press Timeline to go through the repository's history merge by merge. The bar at the bottom has a mark for each merge, as tall as the number of buildings it touched: green for built, amber for changed and red for taken down.
@@ -220,6 +237,6 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest compare_test extract_test places_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test
+    python3 -m unittest compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
     uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

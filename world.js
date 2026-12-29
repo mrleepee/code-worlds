@@ -86,6 +86,7 @@ const BUILT = { new: '#8fdcab', gone: '#ef8a98', changed: '#ffd08a' };
 /** In the city of a pull request, what stays the same is nearly white, so that what changes stands out. */
 function proposed(id, { wall, roof }, change) {
   const status = change.modules[id]?.status, pale = (k) => ({ wall: `#${mix(wall, '#f1f3f6', k).getHexString()}`, roof: `#${mix(roof, '#d5dbe3', k).getHexString()}` });
+  if (change.plan && status === 'gone') return pale(0.6);                // it still stands today, and its frame says the rest
   return { new: { wall: '#dcf2e1', roof: '#2c9457' }, gone: { wall: '#f4d8dc', roof: '#b9475a' }, changed: {}, unread: pale(0.3), words: pale(0.6) }[status] ?? pale(change.touched[id] ? 0.6 : 0.88);
 }
 
@@ -370,23 +371,25 @@ export function buildWorld(scene, data, kit, colliders) {
   const styles = new Map(data.districts.map((d) => [d.id, { borough: d.borough, roof: d.color, wall: d.wall, shape: d.shape }]));
   const modules = Object.entries(data.modules).map(([id, m]) => { const file = id.split('/').pop(); return Object.assign(m, { id, name: m.name ?? file.slice(0, file.lastIndexOf('.')), ...styles.get(m.district) }, data.change && proposed(id, styles.get(m.district), data.change), data.timeline && past(styles.get(m.district))); });
   const unlit = Array.from({ length: Math.max(1, data.levers.length) }, () => new THREE.Vector4());   // plots of stopped buildings
-  const floor = new Faces(), uppers = modules.map(upperStoreys);
+  const floor = new Faces(), uppers = modules.map(upperStoreys), ghosts = new THREE.Group(), airy = new Faces(), planned = (m) => Boolean(data.change?.plan) && data.change.modules[m.id]?.status === 'new';   // what is only planned can be seen through
   // In the timeline buildings come, grow and go, so there the ground floors are pieces of their own too.
   const lowers = data.timeline ? modules.map((m) => { const f = new Faces(); groundFloor(f, { ...m, x: 0, z: 0 }); return f.geometry(); }) : [], pieces = [...uppers, ...lowers];
   const batch = new THREE.BatchedMesh(pieces.length, pieces.reduce((s, g) => s + g.attributes.position.count, 0), pieces.reduce((s, g) => s + g.index.count, 0), glaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
-  const benches = [], signs = [], flags = [], scaffolds = [], chimneys = [], smoky = [];
+  const mist = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+  const benches = [], signs = [], drafts = [], flags = [], scaffolds = [], chimneys = [], smoky = [];
   modules.forEach((m, i) => {
     m.upper = batch.addInstance(batch.addGeometry(uppers[i]));
     batch.setMatrixAt(m.upper, matrix(m.x, 0, m.z));
-    if (data.timeline) m.lower = batch.addInstance(batch.addGeometry(lowers[i])); else for (const box of groundFloor(floor, m)) nav.add(box, m.h, m);
+    if (data.timeline) m.lower = batch.addInstance(batch.addGeometry(lowers[i])); else for (const box of groundFloor(planned(m) ? airy : floor, m)) nav.add(box, m.h, m);
+    if (planned(m)) { batch.setVisibleAt(m.upper, false); m.draft = new THREE.Mesh(uppers[i], mist); m.draft.position.set(m.x, 0, m.z); ghosts.add(m.draft); }
     if (!data.timeline) tower(m.x - m.w / 2 - 0.5, m.z - m.d / 2 - 0.5, m.x + m.w / 2 + 0.5, m.z + m.d / 2 + 0.5, m.h + (m.churn ? 3.4 : 0.3 + Math.min(3, m.d * 0.3)));
     m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
     m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
     const altered = new Set((data.change?.modules[m.id]?.fns ?? []).filter((f) => f.status !== 'words').map((f) => m.fns[f.i])), size = (fn) => fn.b - fn.a + (altered.has(fn) ? 1e6 : 0), list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
     const spotsHere = benchSpots(m);
     m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
-    for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
-    signs.push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62, bg: m.roof });
+    if (!planned(m)) for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
+    (planned(m) ? drafts : signs).push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62, bg: m.roof });
     if (m.tests) flags.push(matrix(m.x + m.w / 2 - 0.2, WALL, m.z + m.d / 2 + 0.3));
     if (!m.doc && !data.change && !data.timeline) scaffolds.push(matrix(m.x - m.w / 2 + 1.7, 0, m.z + m.d / 2 + 0.75, 0, Math.min(1, (m.w / 2 - DOOR / 2 + 0.4) / 3.2)));
     if (m.churn && !data.change) {                                 // building work means something else there
@@ -399,6 +402,7 @@ export function buildWorld(scene, data, kit, colliders) {
   const ground1 = new THREE.Mesh(data.timeline ? new THREE.BufferGeometry() : floor.geometry(), glaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), unlit));
   ground1.castShadow = ground1.receiveShadow = true; if (!data.timeline) scene.add(ground1);
   const nameplates = signBoards(signs); scene.add(nameplates);
+  if (drafts.length) { ghosts.add(new THREE.Mesh(airy.geometry(), mist), signBoards(drafts)); scene.add(ghosts); }
   scatter('bench', benches, false); scatter('flag', flags); scatter('scaffold', scaffolds); scatter('chimney', chimneys);
 
   const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }), Math.max(1, smoky.length));
@@ -541,8 +545,8 @@ export function buildWorld(scene, data, kit, colliders) {
   if (data.timeline) ticks.push((t, dt) => { for (const m of every) { const s = size.get(m); if (s.t >= 1) continue; s.t = Math.min(1, s.t + dt / RISE); const k = 1 - (1 - s.t) ** 3; shape(m, s.from.map((a, i) => a + (s.to[i] - a) * k)); } });
 
   const city = {
-    stand, nav, tall, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, setNight, lamps, surfaces: { ground, sea, flat: [pools] }, showPapers, wardAt,
-    openRoof(m) { if (this.open === m) return; if (this.open) batch.setVisibleAt(this.open.upper, true); if (m) batch.setVisibleAt(m.upper, false); this.open = m; },
+    stand, ghosts, nav, tall, modules, landmarks, ships, tick: (t, dt) => ticks.forEach((f) => f(t, dt)), levers, setPower, setNight, lamps, surfaces: { ground, sea, flat: [pools] }, showPapers, wardAt,
+    openRoof(m) { if (this.open === m) return; for (const [one, on] of [[this.open, true], [m, false]]) if (one?.draft) one.draft.visible = on; else if (one) batch.setVisibleAt(one.upper, on); this.open = m; },
   };
   return city;
 }

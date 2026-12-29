@@ -55,7 +55,7 @@ export class Changes {
 
   /** The files that have no building, put together by why. Code comes first, because that is what is missing. */
   get without() {
-    const order = Object.keys(WITHOUT).toSorted((a, b) => (a === 'plain') - (b === 'plain')), size = (f) => f.plus + f.minus;
+    const order = Object.keys(WITHOUT).toSorted((a, b) => (a === 'plain') - (b === 'plain')), size = (f) => (f.plus ?? 0) + (f.minus ?? 0);
     const all = Map.groupBy(this.change.elsewhere, (f) => (WITHOUT[f.why] ? f.why : 'plain'));
     return order.filter((why) => all.has(why)).map((why) => { const [title, text] = WITHOUT[why](this.world.root); return { why, title, text, files: all.get(why).toSorted((a, b) => size(b) - size(a)) }; });
   }
