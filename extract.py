@@ -407,7 +407,8 @@ class City:
         self.wards = {b["id"] for b in boroughs}
         keepers = {m["id"] for m in self.landmarks if "keeper" in m}
         self.led = {b["id"] for b in boroughs if b["signs"] or given.get(b["id"], {}).get("heart") in keepers & set(b["landmarks"])}
-        self.people = {m["id"] for m in self.landmarks if "keeper" in m} | {p["id"] for p in self.conf.get("people", [])}
+        # Only those who are here: in another version of the code, somebody's module can be missing, and nobody can work with them then.
+        self.people = {m["id"] for m in self.landmarks if "keeper" in m and m["id"] in by_id} | {p["id"] for p in self.conf.get("people", []) if p["at"] in self.modules}
         libraries = Counter(lib for m in self.modules.values() for lib in m["libs"])
         for name, (_, ref) in self.jobs.items():
             self.check(name in self.modules, f"jobs.json: no module {name}")
