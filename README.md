@@ -32,9 +32,9 @@ Claude Code works in the city's repository with only the tools that read files. 
 Claude Code settings already deny. Its hooks and other settings are left out. The code it reads goes to Claude, as in any Claude Code session, and the conversation is kept in your Claude Code history.
 It needs Claude Code 2.1.248 or later. If several are installed, the first on your `PATH` that is new enough is used. `--model` picks the model. Cities built before `serve.py` existed need `extract.py` run again. `companion.js` draws Claude, as Clawd if you have that model at `clawd/assets/Clawd.glb` (git ignores the folder, so it isn't published), and `asking.js` says what is sent.
 
-People can speak. `uv run speak.py <city>` records them with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) on your own machine, into
-`data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 330 MB) the first time. Recorded are the stories, the levers,
-and every answer of everyone you can meet, in the city and in the pull requests you have opened. That can be thousands of lines, so the first time takes a while: a Mac records about 45 a minute. What Claude says is only shown.
+People can speak. `uv run speak.py <city>` records them with [KittenTTS 2 Pico](https://huggingface.co/KittenML/kitten-tts-2-pico) on your own machine, into
+`data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 30 MB) and what it needs to run (over 1 GB) the first time. Recorded are the stories, the levers,
+and every answer of everyone you can meet, in the city and in the pull requests you have opened. That can be thousands of lines, so the first time takes some minutes. What Claude says is only shown.
 What you hear first is recorded first. When you open a pull request, `serve.py` has everything recorded that people say there and not in the city itself, and someone whose line is just being made starts to speak when it is ready.
 Run it again after `extract.py`: it records what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, or the Mute button, turns the voices off.
 

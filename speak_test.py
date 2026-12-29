@@ -1,9 +1,10 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from speak import add, aloud, keep, kept, mouth, only_there, packed, sift
+from speak import PACE, VOICES, add, aloud, cut, keep, kept, mouth, only_there, packed, retimed, sift
 
 
 class Aloud(unittest.TestCase):
@@ -34,6 +35,23 @@ class Mouth(unittest.TestCase):
         track = mouth("mˈɑː p", [2, 3, 1, 4, 2, 1, 2, 1])
         self.assertEqual(track, "--mmmaaaaaaa-mm-")
         self.assertEqual(packed(track), "-2m3a7-m2-")
+
+
+class Cut(unittest.TestCase):
+    def test_a_part_ends_just_after_its_last_sound(self):
+        frames = [3, 2, 2, 4, 5, 9]  # a pause, m, a, a full stop, the closing sign and the closing silence
+        self.assertEqual(cut("mɑ.", frames, True), ("---mmaa-", 0))
+        self.assertEqual(cut("mɑ.", frames, False), ("mmaa-", 3))
+
+    def test_the_mouth_keeps_up_with_a_voice_made_higher_or_lower(self):
+        self.assertEqual(retimed("mmaa", 1), "mmaa")
+        self.assertEqual(retimed("m" * 50 + "a" * 50, 1.25), "m" * 40 + "a" * 40)
+        self.assertEqual(len(retimed("a" * 95, 0.95)), 100)
+
+    def test_everyone_in_the_city_has_a_voice(self):
+        looks = (Path(__file__).parent / "looks.js").read_text()
+        self.assertEqual(set(re.findall(r"'([ab][fm]_\w+)'", looks)), set(VOICES))
+        self.assertLessEqual({pitch for _, pitch in VOICES.values()}, set(PACE))
 
 
 class Kept(unittest.TestCase):
