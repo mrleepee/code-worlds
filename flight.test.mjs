@@ -96,7 +96,7 @@ test('taking off right below something tall, or meeting it on the way up a slope
   }
 });
 test('turning sharply into something tall, it waits to climb instead of jumping', () => {
-  const f = new Flight([block(-14, 40, 40, 6)], bounds); f.start(0, 0, 0); let was = f.y, past = false;
-  for (let i = 0; i < 400; i++) { f.step(1 / 30, { forward: 1, fast: true, steer: f.z > 34 || past ? (past = true, -Math.PI / 2) : 0 }); assert.ok(f.y - was < 2, `${was} to ${f.y}`); was = f.y; }
-  assert.ok(f.x < -30);
+  const f = new Flight([block(-26, 40, 40, 6)], bounds); f.start(0, 0, 0); let was = f.y;
+  for (let i = 0; i < 300; i++) { f.step(1 / 30, { forward: 1, fast: true, steer: f.z > 28 ? -1.57 : 0 }); assert.ok(f.y - was < 2, `${was} to ${f.y}`); was = f.y; }
+  assert.ok(f.x < -40, 'and then it goes over');
 });
