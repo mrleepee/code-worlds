@@ -24,6 +24,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import introduce
 import replay
 from places import AVENUE, BLOCK, Places
 
@@ -495,7 +496,8 @@ class City:
         for name, job in jobs.items():
             if name in self.modules:
                 self.modules[name]["job"] = job
-        keep = ("name", "district", "lines", "doc", "job", "fns", "out", "in", "uses", "took", "libs", "exported", "churn", "tests", "x", "z", "w", "d", "h")
+        introduce.apply(self.modules, introduce.kept(HERE / "data" / self.id))
+        keep = ("name", "district", "lines", "doc", "job", "says", "fns", "out", "in", "uses", "took", "libs", "exported", "churn", "tests", "x", "z", "w", "d", "h")
         return {
             "id": self.id, "title": self.conf["title"], "invite": self.conf.get("invite", ""), "sounds": self.conf.get("sounds", {}),
             "commit": git(self.home, "rev-parse", "--short", self.commit), "edited": not self.version and bool(git(self.repo, "status", "--porcelain", "--", self.conf["root"])), "root": self.conf["root"], "north": round(self.north, 1), "avenue": AVENUE,

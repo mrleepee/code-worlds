@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HOW, JOB, Jobs, PLACE, WHO, WITHOUT, opening, some } from './jobs.js';
+import { HOW, JOB, Jobs, PLACE, WHO, WITHOUT, mine, opening, some } from './jobs.js';
 
 const fn = (n, more = {}) => ({ n, k: 'function', o: '', a: 1, b: 9, d: '', ...more });
 const mod = (district, fns, more = {}) => ({ district, lines: 40, doc: '', fns, in: [], out: [], took: {}, libs: [], tests: 0, ...more });
@@ -20,9 +20,9 @@ const world = {
 const jobs = new Jobs(world), at = (id, f) => (f === undefined ? { kind: 'module', id } : { kind: 'fn', id, fn: f }), names = (a, title) => a.groups.find((g) => g.title === title)?.people.map((p) => p.name);
 
 test('a building says what its own description says, then what a person wrote, then only what can be counted', () => {
-  assert.equal(jobs.ask(at('api.py'), JOB).text, 'Takes uploads.');
-  assert.equal(jobs.ask(at('store.py'), JOB).text, 'Keeping things.');
-  assert.match(jobs.ask(at('tasks.py'), JOB).text, /^Nobody has written that down.*2 functions and classes/);
+  assert.equal(jobs.ask(at('api.py'), JOB).text, 'I take uploads.');
+  assert.equal(jobs.ask(at('store.py'), JOB).text, 'I am responsible for this: Keeping things.');
+  assert.match(jobs.ask(at('tasks.py'), JOB).text, /^I am responsible for tasks\. In here are 2 functions and classes/);
 });
 test('colleagues are those joined by a real import, with the call that joins them', () => {
   const a = jobs.ask(at('tasks.py'), WHO);
@@ -44,7 +44,7 @@ test('someone with no known caller says so, and does not claim to be unused', ()
   assert.match(jobs.ask(at('api.py', 0), WITHOUT).text, /^@post\('\/up'\) would stop working/);
 });
 test('a lead answers for the borough and names the boroughs it is joined to', () => {
-  assert.equal(jobs.ask({ kind: 'cast', id: 'lead desk' }, JOB).text, 'Front. Requests. That is 1 building in 1 district: Handlers.');
+  assert.equal(jobs.ask({ kind: 'cast', id: 'lead desk' }, JOB).text, 'I am responsible for Front. Requests. That is 1 building in 1 district: Handlers.');
   assert.deepEqual(names(jobs.ask({ kind: 'cast', id: 'lead desk' }, WHO), 'Boroughs we depend on'), ['Yard']);
   assert.deepEqual(jobs.questions({ kind: 'cast', id: 'post' }), [JOB, PLACE, WHO]);
 });
@@ -77,4 +77,29 @@ test('someone who leads a borough of landmarks alone is only asked what can be a
   const all = new Jobs(data), ref = { kind: 'cast', id: 'archive' };
   assert.deepEqual(all.questions(ref), [JOB, WHO]);
   for (const q of all.questions(ref)) assert.ok(all.ask(ref, q).text);
+});
+test('everyone begins with what they do or are responsible for', () => {
+  const refs = [...Object.entries(world.modules).flatMap(([id, m]) => [at(id), ...m.fns.map((_, i) => at(id, i))]), ...world.cast.map((c) => ({ kind: 'cast', id: c.id })), { kind: 'run', from: 'api.py', to: 'tasks.py' }, { kind: 'run', from: 'tasks.py', to: 'store.py' }, { kind: 'crew', id: 'worker' }];
+  for (const ref of refs) assert.match(jobs.ask(ref, JOB).text, /^I [a-z]/, JSON.stringify(ref));
+  const data = structuredClone(world); data.cast[0].talk[0].a = 'Slips wait here.';
+  assert.equal(new Jobs(data).ask({ kind: 'cast', id: 'post' }, JOB).text, 'I am responsible for Redis. Slips wait here.');
+});
+test('a description is turned into what its owner would say, and only a verb becomes something they do', () => {
+  for (const [from, to] of [['Return the total.', 'I return the total.'], ['Matches a name to a record.', 'I match a name to a record.'], ['Retries twice.', 'I retry twice.'], ['The total.', 'I am responsible for this: the total.'], ['Result of a run.', 'I am responsible for this: Result of a run.'], ['Score for one paper.', 'I am responsible for this: Score for one paper.'],
+    ['JWT authentication via Keycloak.', 'I am responsible for this: JWT authentication via Keycloak.'], ['I sell.', 'I sell.'],
+    ['Loads the app and returns it. Raises an error.', 'I load the app and return it. Raises an error.'], ['Constructs a Request, prepares it and sends it.', 'I construct a Request, prepare it and send it.'], ['Return ``True`` if ready.', 'I return ``True`` if ready.'], ['Check that it exists.', 'I check that it exists.'],
+    ['Load and return a page.', 'I load and return a page.'], ['Record that holds a name.', 'I am responsible for this: Record that holds a name.'], ['Represents a sale.', 'I represent a sale.'], ['Recursively unwraps a function.', 'I recursively unwrap a function.'], ['Test client for the app.', 'I am responsible for this: Test client for the app.'],
+    ['Cache key for a request.', 'I am responsible for this: Cache key for a request.'], ['Return False if it is empty.', 'I return False if it is empty.'], ['Apply the rule.', 'I apply the rule.'], ['Look for a file.', 'I look for a file.'], ['Cache results.', 'I cache results.'], ['Raised if nothing is found.', 'I am raised if nothing is found.'], ['Given a type, filter out None.', 'I filter out None, given a type.'], ['', '']]) assert.equal(mine(from), to);
+});
+test('a line written by Claude is used first, and says that Claude wrote it', () => {
+  const data = structuredClone(world); data.modules['tasks.py'].fns[0].says = ['I put a job in line.', 'code']; data.modules['api.py'].says = ['I take in uploads.', 'doc'];
+  const all = new Jobs(data), queue = all.ask(at('tasks.py', 0), JOB), api = all.ask(at('api.py'), JOB);
+  assert.equal(queue.text, 'I put a job in line.'); assert.match(queue.note, /^Written by Claude from the code/); assert.equal(queue.code.a, 1);
+  assert.equal(api.text, 'I take in uploads.'); assert.match(api.note, /description in the code/);
+  assert.equal(all.ask(at('tasks.py', 1), JOB).note, undefined);
+});
+test('someone whose description is only a note in a frame still says who they are', () => {
+  const data = structuredClone(world); data.modules['tasks.py'].fns[1].d = '!!! warning "Deprecated"'; data.modules['tasks.py'].doc = '!!! note';
+  const all = new Jobs(data);
+  assert.equal(all.ask(at('tasks.py', 1), JOB).text, 'I am responsible for run. I take id, and give back str.'); assert.match(all.ask(at('tasks.py'), JOB).text, /^I am responsible for tasks\./);
 });

@@ -12,12 +12,41 @@ export const some = (names, most) => (names.length > most ? `${names.slice(0, mo
 export const nameOf = (f) => (f.o ? `${f.o}.${f.n}` : f.n);
 /** The first paragraph of a description, cut at the end of a sentence if it is long. */
 export function opening(doc, most = 380) {
-  const text = (doc ?? '').split('\n\n')[0].split('\n').map((l) => l.trim()).join(' ').trim();
+  const text = ((doc ?? '').split('\n\n').find((part) => !part.trim().startsWith('!!!')) ?? '').split('\n').map((l) => l.trim()).join(' ').trim();
   if (text.length <= most) return text;
   const stop = text.lastIndexOf('. ', most);
   return stop > 60 ? text.slice(0, stop + 1) : `${text.slice(0, text.lastIndexOf(' ', most))}…`;
 }
 export const ended = (text) => (!text || '.!?…:'.includes(text.at(-1)) ? text : `${text}.`);
+
+// Everyone begins with "I ..." or "I am responsible for ...". introduce.py has Claude write those lines. Without them, this turns a description into one.
+const DOES = new Set(`accept add adjust aggregate analyse analyze annotate append apply ask assemble assert assess assign attach await batch begin bind bring build bump cache calculate call cancel capture carry catch check choose chunk classify clean clear close collapse collect combine
+compare compile compute configure confirm connect construct consume convert copy count create cut decide decode decorate dedupe deduplicate define delete derive describe deserialize detect determine disable discard dispatch display divide download draw drop dump embed emit enable encode enforce enrich ensure enqueue
+escape estimate evaluate examine exchange execute expand export expose extend extract fail feed fetch fill filter find finish fix flag flatten flush follow force format forward gather generate get give go grab group guess guard handle hash hide hold identify ignore import increment index infer initialise initialize inject insert inspect install invalidate invoke issue iterate join keep
+label launch lay leave let link list listen load locate lock log look lower make map mark match measure merge migrate mount move normalise normalize notify obtain open order pack pad paint parse pass patch perform persist pick place play poll populate post prepare print probe process produce promote provide prune publish pull purge push put query queue raise rank read rebuild receive recompute reconstruct record recover redact redirect reduce refresh register reject release reload remove rename render
+repair repeat replace report request reset resolve restore resume retrieve retry return reuse revoke rewrite roll rotate route run sample sanitise sanitize save say scan schedule score search seed select send serialise serialize serve set settle setup shift show shut sign skip sleep slice sort spawn split start stop store stream strip submit subtract summarise summarize swap sync take tell test tokenise tokenize total trace track train transform translate traverse trigger trim truncate try turn unlock unpack update upgrade upload upsert use validate verify visit wait walk warn watch work wrap write yield
+act adapt advance alias allow alter anchor approximate archive associate attempt authenticate authorise authorize avoid back block borrow broadcast change clamp clone coerce commit complete consider constrain contain continue contribute control coordinate correct cover customise customize declare delegate deliver demonstrate deny do document drive drain encapsulate enter establish expect expire explain factor finalise finalize forget fall function grant guarantee guide hint honour hook imply implement indicate inform inherit instantiate instruct instrument intercept interpolate interpret intersect introduce involve limit maintain manage manipulate mask mimic mix mock model modify monitor multiply name negate negotiate offer operate optimise optimize output override own pop poke prefer prefix prevent propagate protect prove quote reach reconcile refer reflect refuse regenerate rely remember reorder represent require resize respond revert reverse rewind satisfy see separate share simulate specify spell stage state store stringify subclass substitute supply support suppress suspend switch tag terminate toggle treat undo unwrap wire align dispose erase redefine reinitialise reinitialize rollback shorten shrink`.split(/\s+/));
+const THING = new Set('about against are as at by for from in is of on or per used was when where which who with'.split(' ')); // after one of these, "Result of ..." and "Score for ..." are things, not something one does
+const FINDS = new Set('assert check confirm determine detect ensure expect guarantee indicate prove report require say show signal tell test validate verify'.split(' ')); // "Check that ..." is something one does, and "Record that ..." a thing
+const BOTH = new Set('attempt batch cache call change charge check chunk claim count display draw filter flag format guard guess hash index issue label list lock log map match measure model mount order pack pad patch place plan process query queue record report request roll route sample scan schedule score search sign stream support swap test trace track train transform trigger upgrade use walk warp watch wrap'.split(' ')); // a thing too: "Test client" and "Cache key", but "Cache the key" and "Cache results"
+const SMALL = new Set('a all an any each every how one the these this those two what when where whether which who whose why'.split(' '));
+const NAMED = new Set([...SMALL, 'both', 'if', 'it', 'its', 'no', 'some', 'that', 'their', 'them', 'to']);
+const verbOf = (word) => [word, word.replace(/s$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y')].find((w) => DOES.has(w));
+/** What a description says, as its owner would begin: "Return the total." is "I return the total." and "The total." is "I am responsible for this: the total." */
+export function mine(text) {
+  if (!text || /^I(['’]m)?\s/.test(text)) return text;
+  const given = text.match(/^Given ([^.,]+), ([a-z]+) ([^.]+)\.([^]*)$/);
+  if (given && verbOf(given[2])) return `I ${verbOf(given[2])} ${given[3]}, given ${given[1]}.${given[4]}`;
+  const how = text.match(/^([A-Z][a-z]+ly)\s+(?=[a-z])/)?.[1].toLowerCase(), adverb = how && how !== 'only' && !DOES.has(how) ? text.match(/^\S+\s+/)[0] : '';
+  const [, first, rest] = text.slice(adverb.length).match(/^(\S+)\s*([^]*)$/), word = first.toLowerCase(), next = rest.match(/^[\w-]+/)?.[0].toLowerCase() ?? '';
+  if (/^(raised|used|called)$/.test(word) && /^(by|if|to|when|for|as|in)$/.test(next)) return `I am ${word} ${rest}`;
+  const verb = !rest || !/^[A-Za-z]+$/.test(first) || (first.length > 1 && first === first.toUpperCase()) ? null : verbOf(word), then = rest.match(/^(?:and|or) ([a-z]+)/)?.[1];
+  const does = verb && (next === 'that' ? FINDS.has(verb) : next === 'for' ? /^(ask|check|look|prepare|search|wait|watch)$/.test(verb) : next === 'and' || next === 'or' ? then && verbOf(then) : !THING.has(next) && (verb !== word || !BOTH.has(verb) || !next || NAMED.has(next) || /[^s]s$/.test(next)));
+  if (!does) return `I am responsible for this: ${!adverb && SMALL.has(word) ? word : adverb + first}${rest && ` ${rest}`}`;
+  // "Loads the app and returns it": what follows in the same sentence is done by the same one
+  const [, one, after] = rest.match(/^([^]*?(?:\.\s|$))([^]*)$/), same = verb === word ? one : one.replace(/((?:^|, |\s)(?:and |or |then |but )|, )([a-z]+s)(?= (?:a|an|all|any|each|every|if|it|its|no|one|the|their|them|these|this|to|whether)\b)/g, (all, join, w) => (DOES.has(w) || !verbOf(w) ? all : join + verbOf(w)));
+  return `I ${adverb.toLowerCase()}${verb} ${same}${after}`;
+}
 
 export class Jobs {
   constructor(world) {
@@ -125,12 +154,15 @@ export class Jobs {
     const m = this.modules[id], rank = m.fns.map((f, i) => ({ i, f, by: new Set((this.callers.get(`${id}|${i}`) ?? []).filter(([c]) => c !== id).map(([c]) => c)).size }));
     return rank.sort((a, b) => b.by - a.by || Boolean(b.f.via) - Boolean(a.f.via) || (b.f.uses?.length ?? 0) - (a.f.uses?.length ?? 0) || b.f.b - b.f.a - (a.f.b - a.f.a));
   }
+  /** A line that introduce.py had Claude write, and what it was written from, so that nobody takes it for the authors' own words. */
+  written([text, from]) { return { text, note: from === 'doc' ? 'Claude’s wording of the description in the code' : 'Written by Claude from the code. The authors left no description' }; }
   askModule(id, q) {
     const m = this.modules[id], front = this.front(id);
     if (q === JOB) {
-      const own = m.doc ? ended(opening(m.doc)) : m.job?.a;
-      const plain = m.fns.length ? `Nobody has written that down, so I can only tell you what is in here: ${count(m.fns.length, 'function or class', 'functions and classes')}. The one asked for most is ${nameOf(front[0].f)}.` : 'Nobody has written that down, and there are no functions here either. Whatever this file does, it does as soon as it is loaded.';
-      return { text: own ?? plain, code: m.doc ? null : m.job?.code ?? null };
+      const code = m.doc ? null : m.job?.code ?? null, own = m.doc ? ended(opening(m.doc)) : m.job?.a;
+      if (m.says) return { ...this.written(m.says), code };
+      const plain = `I am responsible for ${this.short(id)}. ${m.fns.length ? `In here ${m.fns.length === 1 ? 'is' : 'are'} ${count(m.fns.length, 'function or class', 'functions and classes')}, and the one asked for most is ${nameOf(front[0].f)}.` : 'There are no functions here. Whatever this file does, it does as soon as it is loaded.'}`;
+      return { text: own ? mine(own) : plain, code };
     }
     if (q === HOW) {
       const known = front.filter((r) => r.by), routes = m.fns.filter((f) => f.via), methods = m.fns.filter((f) => f.k !== 'class').length;
@@ -163,7 +195,7 @@ export class Jobs {
   askFunction(id, at, q) {
     const m = this.modules[id], f = m.fns[at], code = this.place(id, at), isType = f.k === 'class', methods = m.fns.map((g, i) => [g, i]).filter(([g]) => g.o === f.n);
     const callers = this.callers.get(`${id}|${at}`) ?? [];
-    if (q === JOB) return { text: f.d ? ended(opening(f.d)) : `Nobody has written that down. ${isType ? `I am a ${f.w ?? 'class'} with ${count(methods.length, 'method')}.` : this.takes(f)}`, code };
+    if (q === JOB) return f.says ? { ...this.written(f.says), code } : { text: mine(ended(opening(f.d))) || `I am responsible for ${nameOf(f)}. ${isType ? `I am a ${f.w ?? 'class'} with ${count(methods.length, 'method')}.` : this.takes(f)}`, code };
     if (q === HOW) {
       const steps = this.steps(id, at), size = `It is ${count(f.b - f.a + 1, 'line')} of code.`;
       if (isType) return { text: `${methods.length ? `My work is done by ${count(methods.length, 'method')}: ${some(methods.map(([g]) => g.n), 6)}.` : 'I have no methods. I only hold values together.'} ${size}`, code };
@@ -182,7 +214,7 @@ export class Jobs {
   // ---- a runner between two buildings ----
   askRunner({ from, to }, q) {
     const r = this.reason(from, to), a = this.short(from), b = this.short(to);
-    if (q === JOB) return { text: r.n ? `The way from ${a} to ${b}. There, ${r.main}, and I carry the call.${r.n > 1 ? ` There ${r.n > 2 ? `are ${r.n - 1} more calls` : 'is one more call'} like it.` : ''}` : `The way from ${a} to ${b}. The first ${r.text.replace('imports it', 'imports the second')}, and I bring it back.`, code: r.code };
+    if (q === JOB) return { text: r.n ? `I am responsible for the way from ${a} to ${b}. There, ${r.main}, and I carry the call.${r.n > 1 ? ` There ${r.n > 2 ? `are ${r.n - 1} more calls` : 'is one more call'} like it.` : ''}` : `I am responsible for the way from ${a} to ${b}. The first ${r.text.replace('imports it', 'imports the second')}, and I bring it back.`, code: r.code };
     return { text: 'Only the two buildings I run between.', groups: this.group('My two ends', [this.asPerson(from, 'I set out from here', r.code), this.asPerson(to, 'I am sent here', null)]) };
   }
 
@@ -204,10 +236,10 @@ export class Jobs {
   }
   askPerson(ref, q) {
     const p = this.person(ref), said = p.talk.find((t) => t.q === q), ward = this.boroughs.get(p.borough), mine = ward?.districts.flatMap((d) => this.districts.get(d).modules) ?? [];
-    if (said) return { text: said.a, code: said.code };
+    if (said) return { text: q !== JOB || /^I(['’]m)?\s/.test(said.a) ? said.a : `I am responsible for ${ref.kind === 'cast' ? `${p.of}. ` : 'this: '}${said.a}`, code: said.code };
     const size = mine.length ? `That is ${count(mine.length, 'building')} in ${count(ward.districts.length, 'district')}: ${listed(ward.districts.map((d) => this.districts.get(d).label))}.` : '';
-    if (q === PLACE || (q === JOB && p.leads)) return { text: `${ward.name}. ${ward.about} ${size}`.replaceAll('  ', ' ').trim() };
-    if (q === JOB) return { text: `I look after ${p.of} here.` };
+    if (q === PLACE || (q === JOB && p.leads)) return { text: `${q === JOB ? 'I am responsible for ' : ''}${ward.name}. ${ward.about} ${size}`.replaceAll('  ', ' ').trim() };
+    if (q === JOB) return { text: `I am responsible for ${p.of} here.` };
     if (q === HOW) {
       const busy = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length)[0], big = [...mine].sort((a, b) => this.modules[b].lines - this.modules[a].lines)[0], libs = ward.uses.slice(0, 4).map(([lib, n]) => `${lib} (${count(n, 'building')})`);
       const text = `${libs.length ? `From outside the city we use ${listed(libs)}.` : 'We use nothing from outside the city.'}${this.modules[busy].in.length ? ` The building most others depend on is ${this.short(busy)}, with ${this.modules[busy].in.length}.` : ''} The largest is ${this.short(big)}, with ${count(this.modules[big].lines, 'line')}.`;

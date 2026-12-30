@@ -12,7 +12,7 @@ const world = {
   cast: [{ id: 'desk', name: 'Clerk', of: 'the API', role: 'desk', borough: 'b', leads: true, serves: [], talk: [{ q: JOB, a: 'I take requests.' }], with: [] }],
   levers: [{ id: 'x', stopped: 'It stopped.', started: 'It runs.', facts: [{ q: 'Why?', a: 'Because.' }] }],
   stories: [{ id: 's', guide: { name: 'Courier', of: 'a job', talk: [], with: [] }, stops: [{ say: 'Off we go.' }] }],
-  traffic: { crew: { visitor: { name: 'Visitor', of: 'a person', talk: [{ q: JOB, a: 'Only my file.' }], with: [] } } },
+  traffic: { crew: { visitor: { name: 'Visitor', of: 'a person', talk: [{ q: JOB, a: 'I only know my file.' }], with: [] } } },
   modules: { 'a.py': mod([fn('go', { d: 'Goes.' }), fn('Thing', { k: 'class' })], 'Makes things.') },
 };
 const jobs = new Jobs(world), lines = script(jobs), of = (text) => lines.filter((l) => l.text === text).map((l) => l.voice);
@@ -20,7 +20,7 @@ const jobs = new Jobs(world), lines = script(jobs), of = (text) => lines.filter(
 test('what is recorded is what the page will ask for', () => {
   const keys = new Set(lines.map((l) => l.key)), refs = [{ kind: 'cast', id: 'desk' }, { kind: 'module', id: 'a.py' }, { kind: 'guide', id: 's' }, { kind: 'crew', id: 'worker' }];
   for (const ref of refs) for (const q of jobs.questions(ref)) assert.ok(keys.has(keyOf(voiceOf(ref, jobs), jobs.ask(ref, q).text)), `${ref.kind}: ${q}`);
-  assert.deepEqual(of('Goes.'), [voiceOf({ kind: 'fn', id: 'a.py', fn: 0 }, jobs)]);
+  assert.deepEqual(of('I am responsible for this: Goes.'), [voiceOf({ kind: 'fn', id: 'a.py', fn: 0 }, jobs)]);
   assert.deepEqual(of('Off we go.'), [ROLES.courier.voice]); assert.equal(of('Because.').length, 1);
 });
 test('everyone at a bench and every runner is heard, whatever they are asked, and in a pull request too', () => {
@@ -40,7 +40,7 @@ test('a route in the panel is heard, also one that is taken away', () => {
   assert.ok(script(all).some((l) => l.key === keyOf(voice, new Changes(data, all).askRoute('a.py', 'b.py').text)));
 });
 test('a visitor sounds like whoever is standing there', () => {
-  assert.deepEqual(of('Only my file.'), [VOICES[0][0], VOICES[1][0]]);
+  assert.deepEqual(of('I only know my file.'), [VOICES[0][0], VOICES[1][0]]);
   assert.equal(voiceOf({ kind: 'crew', id: 'visitor' }, jobs, { body: { female: 1 } }), VOICES[1][0]);
 });
 test('new words or another voice need a new recording', () => { assert.equal(new Set([keyOf('a', 'x'), keyOf('a', 'y'), keyOf('b', 'x'), keyOf('a', 'x')]).size, 3); });
@@ -48,7 +48,7 @@ test('what you hear first is recorded first: what a pull request changes, then h
   const change = { modules: {}, touched: {}, routes: [] }, turns = (city) => new Map(script(new Jobs(city)).map((l) => [l.text, l.turn])), pull = turns({ ...world, change });
   assert.equal(pull.get('Nothing. My code stays the same, and so does everything I call, as far as the code shows.'), 0);
   assert.equal(pull.get('Nothing. My code stays the same, and so does everyone I call, as far as the code shows.'), 1);
-  assert.equal(pull.get('Makes things.'), 3); assert.equal(turns(world).get('Makes things.'), 2);
+  assert.equal(pull.get('I make things.'), 3); assert.equal(turns(world).get('I make things.'), 2);
 });
 test('a line that is being recorded starts when it is ready, unless you have left', async (t) => {
   const v = new Voices('data/x'), key = keyOf('a', 'Hi'); let ready = false, late = 0; v.lines = {}; v.audio = { paused: false, currentTime: 0, play: async () => {}, pause() {} };
