@@ -3,6 +3,7 @@ import contextlib
 import copy
 import io
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -29,9 +30,14 @@ def ready(modules):
 
 class Introduce(unittest.TestCase):
     def written(self, modules, *answers):
-        lines, asked = {}, iter(answers)
+        """What everyone gets when a made-up Claude answers with these, by number. It gives each the name that stands beside that number in the question."""
+        lines, answers = {}, iter(answers)
+
+        def ask(text):
+            names = dict(re.findall(r"^--- (\d+): (.+) \(.+\)$", text, re.M))
+            return [(n, names[str(n)], line) for n, line in next(answers).items()]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.missed = introduce.write(ready(modules), modules, lines, lambda text: next(asked), lambda: None)
+            self.missed = introduce.write(ready(modules), modules, lines, ask, lambda: None)
         return lines
 
     def test_everyone_gets_a_line_that_says_what_it_was_written_from(self):
@@ -113,3 +119,39 @@ class Introduce(unittest.TestCase):
             done = subprocess.CompletedProcess([], 0, json.dumps({"type": "result", **odd}), "")
             with unittest.mock.patch.object(introduce.subprocess, "run", return_value=done), self.assertRaises(introduce.Trouble):
                 introduce.Writer("claude", "sonnet", {}).ask("?", ".")
+
+    def test_lines_that_have_slipped_to_a_neighbour_are_asked_for_again(self):
+        modules, lines, asked = shop(), {}, []
+        names, says = ["shop.py", "Till", "Till.add", "total"], ["I sell what is in the shop.", "I hold the size of the till.", "I add one to a number.", "I add up the prices."]
+
+        def ask(text):
+            asked.append(text)
+            if len(asked) == 1:  # it left out the second, and everyone after it got the line of the next
+                return [(1, names[0], says[0]), (2, names[2], says[2]), (3, names[3], says[3])]
+            return [(n, name, line) for n, (name, line) in enumerate(zip(names[1:], says[1:]), 1)] if "Write the 3 lines" in text else []
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
+        self.assertEqual([lines[k]["line"] for k in ("shop.py", "shop.py::Till", "shop.py::Till.add", "shop.py::total")], says)
+
+    def test_a_correction_under_the_wrong_name_puts_both_people_in_doubt(self):
+        modules, lines, asked, names = shop(), {}, [], ["shop.py", "Till", "Till.add", "total"]
+
+        def ask(text):
+            asked.append(text)
+            if len(asked) == 1:
+                return [(n, name, "I do the first thing.") for n, name in enumerate(names, 1)]
+            if len(asked) == 2:  # it means the third
+                return [(2, "Till.add", "I do the right thing.")]
+            return [(1, "Till", "I do another thing."), (2, "Till.add", "I do another thing.")] if len(asked) == 3 else []
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
+        self.assertEqual([lines[k]["line"] for k in ("shop.py", "shop.py::Till", "shop.py::Till.add", "shop.py::total")], ["I do the first thing.", "I do another thing.", "I do another thing.", "I do the first thing."])
+
+    def test_names_are_compared_without_what_is_put_around_them_and_twins_are_told_apart(self):
+        modules = shop()
+        fns = modules["shop.py"]["fns"]
+        fns += [{**fns[2], "a": 7, "b": 8}, {**fns[1], "n": "'use it'"}]
+        batch = ready(modules)
+        said = [(1, "shop.py (the module as a whole)", "A"), (3, "`Till.add`", "B"), (4, "total (a function)", "C"), (5, "total", "D"), (6, "Till.'use it'", "E")]
+        self.assertEqual(introduce.sorted_out(batch, said), ({1: "A", 3: "B", 4: "C", 6: "E"}, {4, 5}))
+        self.assertIn("--- 5: total@2 (a function)", introduce.question(batch, modules))
