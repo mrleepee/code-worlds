@@ -52,3 +52,12 @@ test('markers are moved apart, whatever the rounding', () => {
   for (let i = 0; i < 2000; i++) { const all = spread(Array.from({ length: 8 }, () => ({ x: Math.random() * 300, y: 100 + Math.random() * 90 })), 170, 38, 96, 676); for (const a of all) for (const b of all) assert.ok(a === b || Math.abs(a.x - b.x) >= 170 || Math.abs(a.y - b.y) >= 37.9); }
 });
 test('colours differ between people near in number, and distances are short to read', () => { assert.notEqual(colourOf(1), colourOf(2)); assert.equal(colourOf(1), colourOf(9)); assert.deepEqual([3, 42.4, 128, 1500].map(howFar), ['right here', '42 m away', '130 m away', '1.5 km away']); });
+test('heights are told from the floor of the building, which may stand higher elsewhere', () => {
+  const at = (y) => new Surroundings('x', [{ ...block('a', 0, 0), y }]), low = at(4), high = at(9), m = low.nearest({ x: 1, z: 1 }), told = low.tell(m, { position: { x: 1, y: 6, z: 1 }, heading: 0 });
+  assert.equal(told[1], 2); assert.equal(high.find(high.nearest({ x: 0, z: 0 }), told).y, 11);
+});
+test('a building of several parts is as near as its nearest part', () => { const ring = { ...block('ring', 0, 0), areas: [[-50, -50, -40, 50], [40, -50, 50, 50]] }, mid = block('mid', 20, 0); assert.equal(new Surroundings('x', [ring, mid]).nearest({ x: 41, z: 0 }), ring); assert.equal(new Surroundings('x', [ring, mid]).nearest({ x: 18, z: 0 }), mid); });
+test('the list says who is in another world, and nonsense counts as the city', () => {
+  const said = (world) => heard({ id: 1, name: 'Ann', by: 'a', t: 1, at: [0, 0, 0, 0], view: '', commit: '', world }), mine = { view: '', commit: '', world: '' };
+  assert.match(noteOn(said('temple'), mine, true), /in the temple/); assert.equal(noteOn(said(undefined), mine, true), 'here with you'); assert.equal(said('<b>').world, ''); assert.match(noteOn(said(''), { ...mine, world: 'temple' }, true), /in the city/); assert.equal(noteOn(said('temple'), { ...mine, view: 'pr-3' }, true), 'in the temple');
+});

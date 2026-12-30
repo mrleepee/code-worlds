@@ -9,6 +9,7 @@ import { Finder } from './finder.js';
 import { ROLES, workerLook } from './looks.js';
 import { rug } from './ride.js';
 import { MOST, Tester } from './testers.js';
+import { Double } from './visitor.js';
 
 const EACH = 200, HIDDEN = 2000, LOST = 12000, FAR = 90;               // milliseconds between messages, and before those who aren't heard of are taken away; metres from which a name shows
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); }), now = () => performance.now() / 1000;
@@ -35,9 +36,9 @@ class Line {
 
 export class Together {
   constructor(world) {
-    Object.assign(this, world);                                       // $, el, scene, people, clawd, you, claude, ride, data, change, past, modules, travel, nav, recall, remember, camera, open, clear, shut, short
+    Object.assign(this, world);                                       // $, el, scene, people, clawd, you, claude, ride, data, change, past, modules, travel, nav, recall, remember, camera, ground, world, open, clear, shut, short
     this.near = new Surroundings(this.data.id, this.modules); this.guests = new Map(); this.spare = []; this.testers = []; this.stopping = new AbortController(); this.meeting = null; this.trouble = ''; this.saved = `together ${this.data.id}`;
-    this.mine = { view: viewOf(this.change, this.past), commit: /^[0-9a-f]{1,40}$/.test(this.data.commit ?? '') ? this.data.commit : '' };
+    this.mine = { view: viewOf(this.change, this.past), commit: /^[0-9a-f]{1,40}$/.test(this.data.commit ?? '') ? this.data.commit : '', world: this.world };
     this.finder = new Finder({ $: this.$, el: this.el, scene: this.scene, camera: this.camera, goTo: (id) => { const g = this.guests.get(id); if (g) this.goTo(g); } }); this.box = new ChatBox(this);
     try { this.kept = JSON.parse(sessionStorage.getItem('here')); sessionStorage.removeItem('here'); } catch { /* you come in as someone new */ }       // taken out, because a copy of this tab is someone else
     addEventListener('pagehide', () => { this.gone = true; this.run = null; this.line?.bye(); this.kept = this.line?.kept; try { if (this.kept) sessionStorage.setItem('here', JSON.stringify(this.kept)); } catch { /* as above */ } for (const t of this.testers) t.link?.bye(); }); addEventListener('hashchange', () => { if (this.invited()) this.open(); });
@@ -107,8 +108,10 @@ export class Together {
       const o = heard(said); if (!o) continue;
       let g = this.guests.get(o.id); if (g && g.told.name !== o.name) { this.away(o.id); g = null; } g ??= this.welcome(o); const m = this.near.known.get(o.by), t = now(); here.add(o.id);
       Object.assign(g, { told: o, known: Boolean(m) }); if (!m) continue;
-      g.walk.add(o.t, t, { ...this.near.find(m, o.at), claude: o.claude && this.near.find(m, o.claude) });
-      if (o.claude) g.beside.add(o.t, t, this.near.find(m, o.claude));
+      if (o.world !== this.mine.world) { g.double ??= new Double(this.nav, o.id); g.double.be(m, o.flying); continue; }      // the same building stands elsewhere there
+      if (g.double) Object.assign(g, { double: null, walk: new Walk(), beside: new Walk() });
+      g.walk.add(o.t, t, { ...this.near.find(m, o.at), up: o.flying });
+      if (o.claude) g.beside.add(o.t, t, { ...this.near.find(m, o.claude), up: o.flying });
     }
     for (const id of [...this.guests.keys()]) if (!here.has(id)) this.away(id);
   }
@@ -135,7 +138,7 @@ export class Together {
   // ---- in the city ----
   welcome(o) {
     const g = this.spare.pop() ?? this.body(), look = lookOf(o.name); g.person.dress(look);
-    Object.assign(g, { id: o.id, walk: new Walk(), beside: new Walk() }); g.person.tag.textContent = o.name; g.person.tag.style.background = colourOf(o.id); g.person.way = this.line.id < o.id ? 1 : -1;
+    Object.assign(g, { id: o.id, walk: new Walk(), beside: new Walk(), double: null, at: null }); g.person.tag.textContent = o.name; g.person.tag.style.background = colourOf(o.id); g.person.way = this.line.id < o.id ? 1 : -1;
     this.guests.set(o.id, g); return g;
   }
   body() {
@@ -152,34 +155,41 @@ export class Together {
     const t = now(); if (this.guests.size && performance.now() - this.last > LOST) { for (const id of [...this.guests.keys()]) this.away(id); this.draw(); }
     for (const tester of this.testers) tester.body.step(dt, this.company(tester));
     for (const g of this.guests.values()) {
-      const at = g.known && g.walk.at(t); if (!at) { this.hide(g); continue; }
-      const { told } = g, up = at.y > 0.02; this.put(g.person, at, dt, up); g.carpet.visible = up; g.carpet.position.set(at.x, at.y - 0.05, at.z); g.carpet.rotation.y = g.person.root.rotation.y;
-      const by = told.claude && g.beside.at(t); g.claude.root.visible = Boolean(by); if (!by) continue;
+      const at = g.known && this.whereIs(g, t, dt); if (!at) { this.hide(g); continue; }
+      const { told } = g, up = at.y - this.ground(at.x, at.z) > 0.02; g.at = at; this.put(g.person, at, dt, up); g.carpet.visible = up; g.carpet.position.set(at.x, at.y - 0.05, at.z); g.carpet.rotation.y = g.person.root.rotation.y;
+      const by = told.claude && (g.double ? this.settle({ ...g.double.claude.position, heading: g.double.claude.heading }, at.high) : this.level(g.beside.at(t))); g.claude.root.visible = Boolean(by); if (!by) continue;
       this.put(g.claude, by, dt, up); g.claude.fly?.(up); if (g.claude.mood.thinking !== told.thinking) g.claude.think(told.thinking);
       g.claude.tag.textContent = `${told.name.replace(' (test user)', '')}’s Claude${told.thinking ? ', looking in the code' : ''}`;
     }
   }
+  /** On the ground, unless they fly. The ground may differ a little between two versions of the code. */
+  level(at) { if (!at) return null; const y = this.ground(at.x, at.z); return { ...at, y: at.up ? Math.max(y, at.y) : y }; }
+  /** Between the ground and high above the roof. */
+  settle(at, high = 0) { const y = this.ground(at.x, at.z); return { ...at, high, y: y + high }; }
+  whereIs(g, t, dt) { if (!g.double) return this.level(g.walk.at(t)); const at = g.double.step(dt); return at && this.settle(at, at.up ? at.high * Math.max(6, at.over - this.ground(at.x, at.z)) : 0); }
   put(p, at, dt, up) {
+    p.aloft = up;
     const covered = p.root.visible ? Math.hypot(at.x - p.position.x, at.z - p.position.z) : 0;
     p.root.visible = true; p.position.set(at.x, at.y, at.z); p.heading = at.heading; p.stride(up ? 0 : covered, dt);
   }
   /** Everyone who can be found in this city, for the map and the finder. */
-  get found() { return [...this.guests.values()].filter((g) => g.person.root.visible).map((g) => ({ id: g.id, name: g.told.name, position: g.person.position, g })); }
+  get found() { return [...this.guests.values()].filter((g) => g.person.root.visible).map((g) => ({ id: g.id, name: g.told.name, position: g.person.position, ground: this.ground(g.person.position.x, g.person.position.z), g })); }
   /** After the camera has moved: from above, the finder says who is where, instead of the names above their heads. */
   find(air, clear) { const { found } = this; this.finder.draw(found, this.you.position, { air, clear, now: now() }); if (air) for (const { g } of found) g.person.tag.hidden = g.claude.tag.hidden = true; }
   /** To the open ground beside them. */
-  goTo(g) { const at = g.walk.at(now()); if (at) this.travel(this.nav.centre(this.nav.open(at.x + 1.6, at.z + 1.2))); }
+  goTo(g) { const { at } = g; if (at) this.travel(this.nav.centre(this.nav.open(at.x + 1.6, at.z + 1.2))); }
 
   // ---- the panel ----
   show() { this.shown = ''; this.$('together').hidden = false; this.draw(); this.$('together').querySelector('.go, li button, input')?.focus({ preventScroll: true }); }
   /** Where someone is, for the list. It goes by the building they are at. */
   where(g) {
-    const note = noteOn(g.told, this.mine, g.known), at = g.known && g.walk.at(now()); if (!at) return `${note[0].toUpperCase()}${note.slice(1)}`;
-    const m = this.near.known.get(g.told.by), { x, z } = this.you.position, far = howFar(Math.hypot(at.x - x, at.z - z)); return `${g.told.flying ? 'Flying over' : 'By'} ${this.short(m.id)}, ${far}${note === 'here with you' ? '' : `; ${note}`}`;
+    const note = noteOn(g.told, this.mine, g.known), at = g.known && g.at; if (!at) return `${note[0].toUpperCase()}${note.slice(1)}`;
+    const m = this.near.known.get(g.told.by), { x, z } = this.you.position, far = howFar(Math.hypot(at.x - x, at.z - z)); if (g.double) return `${g.told.flying ? 'Flying over' : 'At the door of'} ${this.short(m.id)}, ${note}`;
+    return `${g.told.flying ? 'Flying over' : 'By'} ${this.short(m.id)}, ${far}${note === 'here with you' ? '' : `; ${note}`}`;
   }
   draw() {
-    const { $, el } = this, n = this.guests.size, chat = this.line?.chat, waiting = chat?.waiting ?? 0, label = JSON.stringify([n, waiting]);
-    this.box.draw();
+    const { $, el } = this, n = this.guests.size, chat = this.line?.chat; this.box.draw();                       // first, because it marks what you see as read
+    const waiting = chat?.waiting ?? 0, label = JSON.stringify([n, waiting]);
     if (label !== this.label) {
       this.label = label; const b = $('bTogether'); b.replaceChildren(n ? `People ${n + 1}` : 'People', ...(waiting ? [el('i', { className: 'new', textContent: waiting })] : [])); b.setAttribute('aria-pressed', n > 0);
       if (waiting) b.setAttribute('aria-label', `People, ${n + 1} here, ${waiting} new ${waiting === 1 ? 'message' : 'messages'}`); else b.removeAttribute('aria-label');
@@ -210,7 +220,7 @@ export class Together {
       el('div', { className: 'row' }, ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
     if (held) (held.isConnected && box.contains(held) ? held : box.querySelector(`[data-does="${does}"]`))?.focus({ preventScroll: true });
   }
-  get told() { return 'The others see your name, where you are, which commit or pull request you are in, and whether your Claude is looking something up. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
+  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city or a temple, and whether your Claude is looking something up. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
   /** Where to paste an invitation, for those already here. */
   drawInvited(say) {
     const { el } = this, where = el('input', { type: 'text', required: true, placeholder: 'Paste an invitation', ariaLabel: 'Invitation', autocomplete: 'off', spellcheck: false }), problem = say('', { className: 'told', role: 'alert', hidden: true });

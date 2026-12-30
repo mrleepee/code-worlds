@@ -201,7 +201,7 @@ Open the city in a second window and you meet yourself, without an invitation. K
 
 **A test user** is a made-up colleague for when you are alone. Press Add a test user, up to three times, and someone comes in through the meeting like a real person, with a Claude of their own, and goes from building to building. Write to them and they write back, played by your own Claude Code with only the tools that read files. In a room with others they answer when you use their name. They only answer you, and Claude is only told what you wrote yourself. Claude also chooses where they go, once for each version of the code. Without Claude Code they only walk about. They go when you send them home or close the page.
 
-- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, and whether your Claude is looking something up. What you write in the chat goes to the people in that room.
+- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, whether you see the code as a city or a temple, and whether your Claude is looking something up. What you write in the chat goes to the people in that room.
 - **What stays with you:** your code, what you ask Claude and what it answers. Each Claude is its owner's, with their own sign-in, and answers only them.
 - **Who can join:** on your own computer, any window with the same city. From other computers, whoever has the invitation to your team's meeting.
 
@@ -225,8 +225,10 @@ A codebase isn't tied to the city. Press Temple in the Menu, or on the start scr
 
 - **How far in** a module stands is the longest chain of imports that leads to it. What nothing else imports is a gate, and what lies deepest is at the summit, so no import ever leads outwards. Modules that import each other in a circle lie equally deep.
 - **A pillar** is a function or class. **A tree on the roof** means that no test imports the module. Test files are watch posts, and modules that no import joins to the rest stand in the park.
-- **What works there:** walking, the people at the doors and pillars, connections, search, the code, Claude, the flying carpet, and day or dusk.
-- **What doesn't yet:** pull requests, plans, the timeline, What if, stories, levers, the map and other people. Their buttons are hidden, and an address with a pull request, plan, moment or invitation in it opens the city.
+- **What works there:** walking, the people at the doors and pillars, connections, search, the code, Claude, the flying carpet, the map, other people and the chat, and day or dusk.
+- **What doesn't yet:** pull requests, plans, the timeline, What if, stories and levers. Their buttons are hidden, and an address with a pull request, plan or moment in it opens the city.
+
+You also meet people who have the other world open. Metres mean nothing between the two, so someone in the city stands at the door of the same module in your temple, walks to the next one when they do, and hovers over its roof when they fly. The list says which world they are in.
 
 The temple has room for only so much. A codebase that doesn't fit is told why, and its Temple button is off. A module can move to another gallery when imports change, because places aren't remembered there as they are in the city.
 `temple-plan.js` decides where everything stands and `temple.js` builds it, answering to the same names as `buildWorld` in `world.js`.

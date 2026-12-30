@@ -1,6 +1,6 @@
 // How the carpet flies: speed, turning, keeping above the roofs, and finding somewhere to land. It draws nothing, so it can be tested on its own.
 export const CRUISE = 22, SPRINT = 48, LOW = 1.2, HIGH = 70;
-const BACK = 8, CLIMB = 16, LOOK = 1.15, WIDE = 3.2, CLEAR = 1.7;        // LOOK is how many seconds ahead it watches, WIDE leaves room for whoever flies beside you
+const BACK = 8, CLIMB = 16, LOOK = 1.15, WIDE = 3.2, CLEAR = 1.7, STEEP = 1.5;        // LOOK is how many seconds ahead it watches, WIDE leaves room for whoever flies beside you
 const toward = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)), clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 export class Flight {
@@ -50,6 +50,7 @@ export class Flight {
     if (this.to && go > far) go = far;
     const { x0, x1, z0, z1 } = this.bounds, wasX = this.x, wasZ = this.z;
     this.x = clamp(this.x + Math.sin(this.yaw) * go, x0, x1); this.z = clamp(this.z + Math.cos(this.yaw) * go, z0, z1);
+    if (this.top(this.x, this.z, 0.6) + 0.5 > this.y + STEEP && this.top(wasX, wasZ, 0.6) + 0.5 <= this.y + STEEP) { this.x = wasX; this.z = wasZ; }      // a turn brought it to a wall: wait here until it is high enough
     const covered = Math.hypot(this.x - wasX, this.z - wasZ);
     if (covered < Math.abs(go) / 2) this.v = (Math.sign(go) * covered) / dt;      // up against the edge of the city; at a slant it slides along
     // Watch the way ahead, and be above the next roof before reaching it.

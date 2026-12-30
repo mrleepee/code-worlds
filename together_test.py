@@ -7,7 +7,7 @@ from pathlib import Path
 
 import together
 
-SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "claude": [2, 0, 2, 0], "thinking": True}
+SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "world": "temple", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "claude": [2, 0, 2, 0], "thinking": True}
 CITY = "http://localhost:8767"
 
 
@@ -37,7 +37,7 @@ class Passing(unittest.TestCase):
         self.assertEqual(set(other), {"id", *SAID})
 
     def test_odd_messages_are_refused(self):
-        for bad in ({"by": "shop/pay.py"}, {"view": "plan-secret"}, {"commit": "def pay()"}, {"at": [1, 2, 3]}, {"at": [1, 2, 3, "code"]}, {"at": [float("nan"), 0, 0, 0]}, {"at": [True, 0, 0, 0]}, {"name": " "}, {"name": 3}, {"t": "now"}, {"claude": "code"}):
+        for bad in ({"by": "shop/pay.py"}, {"view": "plan-secret"}, {"commit": "def pay()"}, {"world": "<b>"}, {"world": 3}, {"at": [1, 2, 3]}, {"at": [1, 2, 3, "code"]}, {"at": [float("nan"), 0, 0, 0]}, {"at": [True, 0, 0, 0]}, {"name": " "}, {"name": 3}, {"t": "now"}, {"claude": "code"}):
             with self.subTest(bad), self.assertRaises((ValueError, TypeError)):
                 together.cleaned({**SAID, **bad})
 

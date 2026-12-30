@@ -55,7 +55,7 @@ export class Ride {
     you.position.y = this.ground(you.position.x, you.position.z); you.root.rotation.x = you.root.rotation.z = 0; you.pace = 0;
     companion.position.y = this.ground(companion.position.x, companion.position.z); companion.root.rotation.x = companion.root.rotation.z = 0;
     if (this.beside) { companion.fly?.(false); companion.path = null; this.beside = null; }
-    this.jets.visible = false;
+    this.jets.removeFromParent();                                       // whoever comes back into view has everything they carry shown
   }
 
   /** Move the carpet with its rider. Returns true on landing. */
