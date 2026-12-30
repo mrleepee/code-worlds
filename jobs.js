@@ -195,7 +195,7 @@ export class Jobs {
   askFunction(id, at, q) {
     const m = this.modules[id], f = m.fns[at], code = this.place(id, at), isType = f.k === 'class', methods = m.fns.map((g, i) => [g, i]).filter(([g]) => g.o === f.n);
     const callers = this.callers.get(`${id}|${at}`) ?? [];
-    if (q === JOB) return f.says ? { ...this.written(f.says), code } : { text: f.d ? mine(ended(opening(f.d))) : `I am responsible for ${nameOf(f)}. ${isType ? `I am a ${f.w ?? 'class'} with ${count(methods.length, 'method')}.` : this.takes(f)}`, code };
+    if (q === JOB) return f.says ? { ...this.written(f.says), code } : { text: mine(ended(opening(f.d))) || `I am responsible for ${nameOf(f)}. ${isType ? `I am a ${f.w ?? 'class'} with ${count(methods.length, 'method')}.` : this.takes(f)}`, code };
     if (q === HOW) {
       const steps = this.steps(id, at), size = `It is ${count(f.b - f.a + 1, 'line')} of code.`;
       if (isType) return { text: `${methods.length ? `My work is done by ${count(methods.length, 'method')}: ${some(methods.map(([g]) => g.n), 6)}.` : 'I have no methods. I only hold values together.'} ${size}`, code };

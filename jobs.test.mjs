@@ -98,3 +98,8 @@ test('a line written by Claude is used first, and says that Claude wrote it', ()
   assert.equal(api.text, 'I take in uploads.'); assert.match(api.note, /description in the code/);
   assert.equal(all.ask(at('tasks.py', 1), JOB).note, undefined);
 });
+test('someone whose description is only a note in a frame still says who they are', () => {
+  const data = structuredClone(world); data.modules['tasks.py'].fns[1].d = '!!! warning "Deprecated"'; data.modules['tasks.py'].doc = '!!! note';
+  const all = new Jobs(data);
+  assert.equal(all.ask(at('tasks.py', 1), JOB).text, 'I am responsible for run. I take id, and give back str.'); assert.match(all.ask(at('tasks.py'), JOB).text, /^I am responsible for tasks\./);
+});
