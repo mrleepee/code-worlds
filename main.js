@@ -57,7 +57,8 @@ const light = new Light(renderer, scene, camera);
 
 // The same code can stand as a city or as a temple. What compares versions is only drawn in the city so far.
 const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past ? 'versions' : sort(data.modules).why;
-const temple = wantedWorld === TEMPLE && !noTemple, world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
+const invites = () => location.hash.includes('together=');              // nobody is met in the temple yet, so an invitation opens the city
+const temple = wantedWorld === TEMPLE && !noTemple && !invites(), world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
 const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
@@ -164,6 +165,7 @@ let question = null, session = null;                                 // the ques
 /** What you are standing in: a building, a district, or else the city. */
 function around() {
   if (inside) return { kind: 'module', id: inside.id };
+  if (temple) return { kind: 'city' };                               // districts are only laid out in the city
   const { x, z } = you.position, d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1);
   return d ? { kind: 'district', id: d.id } : { kind: 'city' };
 }
@@ -433,13 +435,13 @@ function drawTraffic() {
 // People you can see: owners bringing work in, and the workers when a queue feeds them.
 const owners = Array.from({ length: 6 }, (_, i) => { const p = people.make(workerLook(`owner${i}`), scene); p.root.visible = false; return p; });
 const depot = first('queue'), counter = first('api');
-const workers = (depot && data.traffic?.workshop ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
+const workers = (depot && data.traffic?.workshop && !temple ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
 const [dx, dz] = counter?.counter ?? first('entrance').stop, DESK = { x: dx, z: dz }, shed = workers.length ? { ...byId.get(data.traffic.workshop).door } : null;
 let trafficAt = 0;
 /** Someone on the move stops while you talk to them. */
 function chatting(p) { if (talkingTo !== p) return false; p.play('Hold'); p.face(you.position.x, you.position.z); return true; }
 function updateTraffic(dt) {
-  if (replay.on) return;
+  if (replay.on || temple) return;
   sim.step(dt);
   for (const paper of sim.papers) {
     if (paper.state !== 'arriving' || paper.owner !== undefined) continue;
@@ -480,7 +482,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
-  if (e.code === 'KeyL' && data.levers.length) { toggleLevers(); return; }
+  if (e.code === 'KeyL' && world.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
   if (e.key === '/') { e.preventDefault(); $('find').querySelector('input').focus(); return; }
   if (e.code === 'Space' && document.activeElement?.tagName === 'BUTTON') return;                 // it presses the button
@@ -751,7 +753,8 @@ function findTarget() {
   for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
   for (const { name, position, g } of together.found) if (position.y < 1 && !together.writingTo(g)) add(dist(p, position), 4, `Talk to ${name.replace(' (test user)', '')}`, () => together.talkTo(g), position);
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
-  if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
+  if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); }
+  if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
   options.sort((a, b) => a.score - b.score);
@@ -870,6 +873,7 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
+if (temple) addEventListener('hashchange', (e) => { if (invites()) { e.stopImmediatePropagation(); location.reload(); } });
 const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
 function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
 function showTogether() { clearFor('together'); together.show(); }
@@ -903,7 +907,7 @@ for (const box of document.querySelectorAll('.worlds')) {
   if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
 }
 if (temple) {
-  for (const id of ['bTogether', 'bRide', 'bMap']) $(id).hidden = true;
+  for (const id of ['bTogether', 'bRide', 'bMap', 'bLevers']) $(id).hidden = true;
   for (const b of document.querySelectorAll('.stories button:not(#bFree):not(#stepsAgain)')) b.hidden = true;         // those lead to what is only in the city
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
   $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
@@ -1018,4 +1022,4 @@ if (past) {
 $('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past || invited;
 if (known && !past) works?.summary();
 if (temple) { /* others are told where you are by streets, so nobody is met here yet */ } else if (invited) showTogether(); else together.resume();
-(known || past ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });
+(known || past ? renderer.domElement : $('start').querySelector('.stories button:not([hidden])')).focus({ preventScroll: true });
