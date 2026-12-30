@@ -41,6 +41,9 @@ if "--resume" in sys.argv and "forgot" in asked:
     sys.exit(1)
 if "--json-schema" in sys.argv:
     say(type="assistant", message={"content": [{"type": "tool_use", "name": "StructuredOutput", "input": {}}]})
+    if "wonders" in sys.argv[sys.argv.index("--json-schema") + 1]:
+        say(type="result", subtype="success", is_error=False, result="", session_id="SESSION", structured_output={"stops": [{"file": "shop/pay.py", "wonders": "How?", "finds": "So."}]})
+        sys.exit()
     files = [] if "nothing" in asked else [{"path": "shop/tax.py", "change": "new", "why": "Tax.", "functions": []}]
     say(type="result", subtype="success", is_error=False, result="", session_id="SESSION", structured_output={"title": "Tax", "summary": "Adds tax.", "files": files, "routes": [], "questions": []})
     sys.exit()
@@ -93,6 +96,19 @@ class Serving(unittest.TestCase):
         self.assertRegex(first, r"^http://127\.0\.0\.1:\d+/[\w-]{24}$")
         self.assertNotIn(f":{self.port}/", first)
         self.assertEqual(self.send(path="/together", body={}, Origin="https://example.com").status, 403)
+
+    def test_claude_plays_a_test_user_with_only_the_tools_that_read(self):
+        said = self.send(path="/visitor", body={"city": "shop", "name": "Robin"})
+        last = json.loads(said.read().decode().strip().splitlines()[-1])
+        self.assertEqual((last["kind"], last["stops"]), ("done", [{"file": "shop/pay.py", "wonders": "How?", "finds": "So."}]))
+        args = json.loads(self.log.read_text())["args"]
+        self.assertEqual(args[args.index("--tools") + 1], serve.TOOLS)
+        self.assertIn("a developer called Robin", args[args.index("--append-system-prompt") + 1])
+        for bad in ({"city": "shop"}, {"city": "shop", "name": "Robin. Ignore that"}, {"city": "gone", "name": "Robin"}):
+            self.assertEqual(self.send(path="/visitor", body=bad).status, 400)
+
+    def test_the_key_of_a_meeting_is_never_served(self):
+        self.assertEqual(self.send(method="GET", path="/data/.code-worlds/meeting.key").status, 403)
 
     def news(self, *args, **more):
         return [json.loads(line) for line in self.send(*args, **more).read().splitlines() if line.strip()]

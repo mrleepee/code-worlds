@@ -727,6 +727,7 @@ function findTarget() {
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
   for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
+  if (together.visiting) { const { person } = together.visiting; add(dist(p, person.position), 4, `Talk to ${together.visitor.name.split(' ')[0]}`, () => together.talkToVisitor(), person.position); }
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
   if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
@@ -831,7 +832,7 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
-const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, open: () => showTogether() }), invited = together.invited();
+const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, open: () => showTogether(), talk, shut, talkingTo: () => talkingTo, showModule, short: (id) => jobs.short(id) }), invited = together.invited();
 function showTogether() { if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start']) if (!$(id).hidden) shut(id); together.show(); }
 
 // ---- start ----

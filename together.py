@@ -3,7 +3,8 @@
     python3 together.py                                     for windows on this computer
     python3 together.py --host 0.0.0.0 --at http://<name of this computer>:8768      for others on the same network
 
-It prints an invitation. Whoever has it can join, until this program stops. serve.py starts one for this computer when someone presses Together.
+It prints an invitation. Whoever has joined with it once is there each time they open the city. The invitation stays the same when this program is started
+again, and --new-key makes the old one worthless. serve.py holds a meeting of its own for the windows on this computer, which need no invitation.
 
 A meeting only passes on names and whereabouts. It has no files, can't start Claude and doesn't know serve.py. Every message is taken apart, and only
 the numbers and short words listed in cleaned() go on to the others. Buildings are told apart by a scrambled number that each page works out from its own
@@ -14,12 +15,15 @@ import argparse
 import http.server
 import json
 import math
+import os
 import re
 import secrets
 import threading
 import time
+from pathlib import Path
 
 PORT = 8768
+KEPT = Path(__file__).resolve().parent / "data" / ".code-worlds" / "meeting.key"  # serve.py never serves a folder of that name, and git ignores data/
 MOST = 24        # people in one meeting
 LARGEST = 2000   # bytes in one message
 GONE = 12        # seconds without a word before someone has left
@@ -64,8 +68,8 @@ class Full(Exception):
 class Meeting:
     """Who is there. Each person has a secret of their own, so that nobody can speak for someone else."""
 
-    def __init__(self, clock=time.monotonic):
-        self.key, self.clock, self.people, self.count, self.lock = secrets.token_urlsafe(18), clock, {}, 0, threading.Lock()
+    def __init__(self, clock=time.monotonic, key: str | None = None):
+        self.key, self.clock, self.people, self.count, self.lock = key or secrets.token_urlsafe(18), clock, {}, 0, threading.Lock()
 
     def exchange(self, me, said: dict) -> dict:
         """Take in how someone is, and tell them about the others."""
@@ -150,9 +154,23 @@ class Server(http.server.ThreadingHTTPServer):
         pass  # someone's connection broke, and their page tries again
 
 
-def hold(host: str = "127.0.0.1", port: int = PORT) -> Server:
+def hold(host: str = "127.0.0.1", port: int = PORT, key: str | None = None) -> Server:
     """A server with a new meeting in it, not yet running."""
-    return Server((host, port), type("Door", (Door,), {"meeting": Meeting()}))
+    return Server((host, port), type("Door", (Door,), {"meeting": Meeting(key=key)}))
+
+
+def kept_key(file: Path = KEPT, new: bool = False) -> str:
+    """The key of the last meeting, so that the others needn't be invited again."""
+    if not new and file.exists():
+        key = file.read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[\w-]{24}", key):
+            return key
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.unlink(missing_ok=True)
+    key = secrets.token_urlsafe(18)
+    with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as to:  # for this user's eyes only
+        to.write(key)
+    return key
 
 
 def here() -> str:
@@ -170,12 +188,13 @@ def main() -> None:
     options.add_argument("--host", default="127.0.0.1", help="the address to listen on. By default only this computer can join")
     options.add_argument("--port", type=int, default=PORT)
     options.add_argument("--at", help="the address where the others find it, such as https://meet.example.com")
+    options.add_argument("--new-key", action="store_true", help="make a new invitation. Whoever has the old one can no longer join")
     chosen = options.parse_args()
     if chosen.at and not re.fullmatch(r"https?://[^/\s#?]+/?", chosen.at):
         options.error("--at takes an address such as http://my-computer:8768, with nothing after it")
-    server = hold(chosen.host, chosen.port)
+    server = hold(chosen.host, chosen.port, kept_key(new=chosen.new_key))
     at = (chosen.at or f"http://127.0.0.1:{chosen.port}").rstrip("/")
-    print(f"In the city, press Together and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
+    print(f"In the city, press Together, then Meet people on other computers, and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
