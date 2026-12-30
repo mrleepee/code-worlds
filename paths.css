@@ -1,6 +1,6 @@
 #tools button[aria-pressed=true]{background:var(--blue)}
 #paths{left:18px;top:16px;width:min(352px,calc(100vw - 36px));max-height:calc(100vh - 36px);padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:13px;z-index:1}
-#paths header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#paths h2{font-size:21px;overflow-wrap:anywhere}#paths h3{font-size:15.5px;margin-bottom:6px}#paths p{font-size:14.5px;line-height:1.42}
+#paths>*{flex:none}#paths header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#paths h2{font-size:21px;overflow-wrap:anywhere}#paths h3{font-size:15.5px;margin-bottom:6px}#paths p{font-size:14.5px;line-height:1.42}
 #paths .choices{display:flex;flex-wrap:wrap;gap:6px}#paths .choices button{padding:4px 10px;min-height:34px;font-size:14.5px;overflow-wrap:anywhere}
 #paths .result{background:var(--tint);border-radius:8px;padding:9px 12px;color:var(--ink)}#paths .result b{color:var(--blue);overflow-wrap:anywhere}#paths code{font:500 14px "Ubuntu Mono",monospace;color:var(--blue);overflow-wrap:anywhere}
 #paths .warn{color:var(--coral-ink);font-weight:500}#paths .small{font-size:13.5px;color:var(--soft)}

@@ -130,7 +130,7 @@ Pick another input, and the bright path shows the way the program then goes, wit
 A doorway stands where the function calls another one whose path the inputs change. Play goes in there, along the path inside, and comes out again where it left, so you follow the input from function to function and from file to file.
 Going the same way through the same function a second time is left out. Where this input goes lists the functions on the journey, each under the one that calls it. When you pick another input, the list marks the function where the two first part, and a button takes you to that gate.
 
-Play goes along the path and looks at each gate. Stop (P), Last gate (,) and Next gate (.) take you through it one decision at a time, from above or on foot. The bar says what each gate
+Play goes along the path and looks at each gate. Where a loop goes the way of an earlier round, it hurries past. Stop (P), Last gate (,) and Next gate (.) take you through it one decision at a time, from above or on foot. The bar says what each gate
 asked, what the answer was, and in which file and line. Click a gate for its code, how many runs go each way, and an input that goes the other way. Any other function that ran can be picked too. The example has one:
 
     python3 record_paths.py projects/code_worlds

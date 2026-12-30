@@ -27,7 +27,7 @@ export class Trip {
   /** Metres a second, more on a road that was gone before. Returns whether a gate or an end was reached. */
   tick(dt, speed) {
     if (this.goal === null) { if (!this.playing) return false; if ((this.wait -= dt) <= 0) this.aim(this.mark + 1); return false; }
-    const to = this.marks[this.goal], on = this.goal > this.mark, leg = this.legs[this.leg()], step = speed * dt * (leg?.again || !on ? 3 : 1);
+    const to = this.marks[this.goal], on = this.goal > this.mark, leg = this.legs[this.leg()], step = speed * dt * (leg?.again ? 10 : on ? 1 : 3);
     if (Math.abs(to - this.s) > step) { this.s += on ? step : -step; return false; }
     this.arrive(this.goal); this.wait = LOOK; if (this.mark === this.last) this.playing = false; return true;
   }

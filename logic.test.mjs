@@ -61,7 +61,7 @@ test('which inputs go where', () => {
   assert.deepEqual(runs.through('f', 'roads', runs.logic('f').block[0].ways[1].road, 'x|2'), ['y|2', 'y|1']);
 });
 // f asks something, goes round twice calling g, and h calls g in the end. Only the second round is different for the other input.
-const called = (more) => ({ f: [0], g: [0, more], h: [0], trail: [['f', 0, null, 0, 0], ['g', 0, 0, 1, 3], ['g', more, 0, 2, 3], ['h', 0, 0, 3, 5], ['g', 0, 3, 1, 1]] });
+const called = (more) => ({ f: [0], g: [0, more], h: [0], trail: [['f', 0, null, 0, 0], ['g', 0, 0, 1, 3], ['g', more, 0, 2, 3], ['h', 0, 0, 3, 5], ['g', 0, 3, 0, 1]] });
 const journey = (more = {}) => new Runs({ inputs: [{ id: 'a', choices: [{ id: 'x' }, { id: 'y' }] }], open: 'f', maps: {
   f: map([{ t: 'loop', kind: 'for', key: 'm.py|0', a: 2, text: 'x in xs', body: [does(3, 'g(x)')], other: [] }, does(5, 'h()')], [{ went: [[0, 1], [0, 1], [0, 0]] }]),
   g: map([choice(1, 'q', [back(2, '1')]), back(3, '2')], [{ went: [[1, 0]] }, { went: [[1, 1]] }]), h: map([choice(2, 'g()', [back(2, '1')]), back(3, '2')], [{ went: [[2, 0]] }]) },

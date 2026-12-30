@@ -216,8 +216,10 @@ export class Paths {
     this.tag('start', { x: 0, y: -5 }, 6, '', `${this.name(fn)} starts here`, runs.maps[fn].module);
     this.dot = new THREE.Group(); this.dot.add(new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 16).rotateX(Math.PI).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ color: PART })), new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: PART }))); this.dot.scale.setScalar(Math.max(scale, 0.6)); this.ground.add(this.dot);
     const length = (line) => line.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0), been = new Set();
+    // A loop that goes the way of an earlier round has no new gates
     this.route = this.way ? [{ road: null, node: null, way: null, line: start }, ...this.way.seen.map((s) => ({ ...s, line: place(logic.roads[s.road].points) }))].map((l) => { const again = been.has(l.road); been.add(l.road); return { ...l, again, long: length(l.line) }; }) : [];
-    this.gates = this.route.flatMap((l, i) => (l.way && l.way.sign !== 'TRY' ? [i] : [])); this.stops = [...new Set([...this.gates, ...this.doors.map((d) => d.at + 1)])].sort((a, b) => a - b); this.trip = this.way ? new Trip(this.route, this.stops) : null; this.show();
+    this.gates = this.route.flatMap((l, i) => (l.way && l.way.sign !== 'TRY' && (!l.again || (this.parted !== null && i === this.turned)) ? [i] : [])); this.stops = [...new Set([...this.gates, ...this.doors.map((d) => d.at + 1)])].sort((a, b) => a - b); this.pace = Math.max(24, this.route.reduce((sum, l) => sum + (l.again ? 0 : l.long), 0) / 25);
+    this.trip = this.way ? new Trip(this.route, this.stops) : null; this.show();
     this.ground.traverse((o) => { if (o.material) o.material.fog = false; });      // from high up the haze would hide it
     this.drawPanel();
   }
@@ -301,7 +303,7 @@ export class Paths {
   /** What happened, in a sentence or two. */
   told() {
     const { el, way, logic } = this; if (!way) return ['With this input the program never gets to this function.'];
-    const asked = way.seen.filter((s) => s.way && s.way.sign !== 'TRY').length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
+    const asked = this.gates.length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
     if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push('It turns off at ', ...(item.say ? [el('b', { textContent: `“${item.say}”` })] : [el('code', { textContent: short(item.text || 'try', 60) })]), '. '); } else if (this.before) out.push('The same path as before', this.elsewhere ? ' in this function. ' : '. ');
     out.push(`${asked} ${asked === 1 ? 'gate' : 'gates'}, then `);
     if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else if (way.end.how === 'lost') out.push('the program goes on in a way this map can’t show.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
@@ -405,7 +407,7 @@ export class Paths {
       this.giveWay(); const { behind, moving, playing } = this.trip;
       if (this.out && (this.out -= dt) <= 0) { this.leaveFor(true); return; }
       if (playing && !moving && this.trip.wait <= dt && this.goIn()) return;
-      const there = this.trip.tick(dt, this.wantAbove ? 24 : 8);
+      const there = this.trip.tick(dt, this.wantAbove ? this.pace : 8);
       if (there && playing && this.trip.mark === this.trip.last && this.step.id !== this.base) this.out = 1.4;                       // out again, and on from there
       if (there && !this.wantAbove) this.put();
       if (there || behind !== this.trip.behind || moving !== this.trip.moving) this.drawBar();

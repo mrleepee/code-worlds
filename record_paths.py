@@ -456,14 +456,14 @@ def record(conf: dict, root: Path) -> dict:
                     about["calls"].append(one)
                 went.setdefault(name, []).append(about["calls"].index(one))
         runs["|".join(c["id"] for c in choices)] = {"calls": went, "trail": trail_of(run["trail"], went, kept, maps), "end": run["end"], "printed": run["printed"]}
-    first = conf.get("open")
-    for name in [*([first] if first else []), *conf.get("aside", [])]:
-        if name not in maps:
-            sys.exit(f"paths.json names {name}, which no run went into.")
     for name in [n for n, about in maps.items() if not about["keys"]]:
         del maps[name]
         for run in runs.values():
             run["calls"].pop(name, None)
+    first = conf.get("open")
+    for name in [*([first] if first else []), *conf.get("aside", [])]:
+        if name not in maps:
+            sys.exit(f"paths.json names {name}, which no run went into or which has no decision in it.")
     for about in maps.values():
         del about["keys"]
     return {"open": first or next(iter(maps)), "aside": conf.get("aside", []), "inputs": [{**{k: i[k] for k in ("id", "ask")}, "choices": [{k: c[k] for k in ("id", "label") if k in c} for c in i["choices"]]} for i in inputs],
