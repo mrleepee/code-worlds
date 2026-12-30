@@ -33,7 +33,7 @@ export class Finder {
       const talks = m.until > now && clear && away < HEARD; m.said.hidden = !talks;
       if (talks) { v.set(at.x, at.y + 2.8, at.z).project(camera); if (v.z >= 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) m.said.hidden = true; else m.said.style.transform = `translate(${((v.x + 1) / 2) * width}px,${((1 - v.y) / 2) * height}px) translate(-50%,-100%)`; }
     }
-    for (const { m, text, x, y, turn } of spread(shown, 170, 38, top, height - EDGE.bottom)) {
+    for (const { m, text, x, y, turn } of spread(shown, 240, 38, top, height - EDGE.bottom)) {
       if (m.shown !== text) m.text.textContent = m.shown = text;
       m.arrow.hidden = turn === null; if (turn !== null) m.arrow.style.transform = `rotate(${turn}rad)`;
       const half = m.button.offsetWidth / 2; m.button.style.transform = `translate(${Math.min(width - half - 8, Math.max(half + 8, x)) - half}px,${y - 18}px)`;
