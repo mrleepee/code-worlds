@@ -125,7 +125,7 @@ asked, what the answer was, and in which file and line. Click a gate for its cod
     python3 record_paths.py projects/code_worlds
 
 That runs the real program once for every combination of the inputs (at most 64), in a temporary copy of its code with made-up files, and writes `data/<project>/paths.json`.
-A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python programs can be recorded.
+A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python can be recorded: in a city that also has other languages, its Python part.
 
 `paths.json` in the project folder describes it:
 
@@ -193,16 +193,19 @@ What it can't see is what a pull request can't see either. Nobody knows yet who 
 
 Whoever opens the same city is in it with you. Each runs the city on their own computer, and sees the others walk or fly there with their Claudes beside them.
 
-Open the city in a second window and you meet yourself, without an invitation. Keep both windows in view, because a browser stops drawing one that is covered. Your name comes from git until you change it under Together.
-Together also lists who is there. Go to them takes you to someone, and the map has everyone on it. Be on my own keeps you out of it.
+Open the city in a second window and you meet yourself, without an invitation. Keep both windows in view, because a browser stops drawing one that is covered. Your name comes from git until you change it under People.
 
-**A test user** is a made-up colleague for when you are alone. Press Add a test user, and someone comes in through the meeting like a real person, with a Claude of their own, and goes from building to building. Your own Claude Code plays them: it reads the code once, with only the tools that read files, and chooses where they go, what they ask there and what their Claude finds. Walk up and press E to hear it. Without Claude Code they only walk about. They go when you send them home or close the page.
+**Finding people.** People, at the top, lists who is there and which building they are at. Press a name to go to them. From the air, everyone stands in a pillar of light in their own colour, with their name and how far off they are. When someone is out of view, their name waits at the edge of the screen on their side; click it to fly there. The map has everyone on it too. Be on my own, under You and this meeting, keeps you out of it all.
 
-- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, and whether your Claude is looking something up.
+**Talking.** Press T, or Chat beside someone's name, or walk up to them and press E. There is a room for everyone and one for each pair of people. New room makes one for the people you pick, or one with a name that anyone in the city can join. What someone writes also shows above their head for a moment, and People counts what you haven't read. `chat.py` keeps the last 200 messages of each room in memory, until the meeting stops. It has rooms, members and numbered messages, as a Matrix server has, so one could take its place later.
+
+**A test user** is a made-up colleague for when you are alone. Press Add a test user, up to three times, and someone comes in through the meeting like a real person, with a Claude of their own, and goes from building to building. Write to them and they write back, played by your own Claude Code with only the tools that read files. In a room with others they answer when you use their name. They only answer you, and Claude is only told what you wrote yourself. Claude also chooses where they go, once for each version of the code. Without Claude Code they only walk about. They go when you send them home or close the page.
+
+- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, and whether your Claude is looking something up. What you write in the chat goes to the people in that room.
 - **What stays with you:** your code, what you ask Claude and what it answers. Each Claude is its owner's, with their own sign-in, and answers only them.
 - **Who can join:** on your own computer, any window with the same city. From other computers, whoever has the invitation to your team's meeting.
 
-A meeting is a small server of its own, `together.py`. It passes on only the things listed above and writes nothing down. It has no way to reach `serve.py`, your files or your Claude Code, and `serve.py` still answers this computer alone.
+A meeting is a small server of its own, `together.py`. It passes on only the things listed above and writes nothing down. Whoever runs it could read the chat. It has no way to reach `serve.py`, your files or your Claude Code, and `serve.py` still answers this computer alone.
 `serve.py` holds a meeting that only this computer can reach. For a team, someone runs one where everybody can reach it:
 
     python3 together.py --host 0.0.0.0 --at http://<name of that computer>:8768      on an office network or VPN
@@ -269,6 +272,6 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test together_test
+    python3 -m unittest chat_test compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test together_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
     uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

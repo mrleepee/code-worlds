@@ -107,6 +107,18 @@ class Serving(unittest.TestCase):
         for bad in ({"city": "shop"}, {"city": "shop", "name": "Robin. Ignore that"}, {"city": "gone", "name": "Robin"}):
             self.assertEqual(self.send(path="/visitor", body=bad).status, 400)
 
+    def test_a_test_user_writes_back(self):
+        body = {"city": "shop", "name": "Robin", "chat": ["Hello", "What do you do?"], "at": "shop/pay.py", "session": SESSION}
+        last = self.news(path="/visitor", body=body)[-1]
+        self.assertEqual((last["kind"], last["text"], last["session"]), ("done", "It pays.", SESSION))
+        ran = json.loads(self.log.read_text())
+        args = ran["args"]
+        self.assertEqual((args[args.index("--tools") + 1], args[args.index("--resume") + 1]), (serve.TOOLS, SESSION))
+        self.assertIn("You play Robin", args[args.index("--append-system-prompt") + 1])
+        self.assertIn("What do you do?", ran["asked"])
+        for bad in ({"chat": []}, {"chat": "Hello"}, {"chat": [3]}, {"chat": ["x" * 2001]}, {"chat": ["Hi"] * 21}, {"at": 3}, {"session": "--model"}, {"name": "../x"}):
+            self.assertEqual(self.send(path="/visitor", body={**body, **bad}).status, 400)
+
     def test_the_key_of_a_meeting_is_never_served(self):
         self.assertEqual(self.send(method="GET", path="/data/.code-worlds/meeting.key").status, 403)
 
