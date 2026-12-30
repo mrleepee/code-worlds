@@ -3,6 +3,7 @@ import contextlib
 import copy
 import io
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -29,9 +30,14 @@ def ready(modules):
 
 class Introduce(unittest.TestCase):
     def written(self, modules, *answers):
-        lines, asked = {}, iter(answers)
+        """What everyone gets when a made-up Claude answers with these, by number. It gives each the name that stands beside that number in the question."""
+        lines, answers = {}, iter(answers)
+
+        def ask(text):
+            names = dict(re.findall(r"^--- (\d+): (.+) \(.+\)$", text, re.M))
+            return [(n, names[str(n)], line) for n, line in next(answers).items()]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.missed = introduce.write(ready(modules), modules, lines, lambda text: next(asked), lambda: None)
+            self.missed = introduce.write(ready(modules), modules, lines, ask, lambda: None)
         return lines
 
     def test_everyone_gets_a_line_that_says_what_it_was_written_from(self):
@@ -113,3 +119,16 @@ class Introduce(unittest.TestCase):
             done = subprocess.CompletedProcess([], 0, json.dumps({"type": "result", **odd}), "")
             with unittest.mock.patch.object(introduce.subprocess, "run", return_value=done), self.assertRaises(introduce.Trouble):
                 introduce.Writer("claude", "sonnet", {}).ask("?", ".")
+
+    def test_lines_that_have_slipped_to_a_neighbour_are_asked_for_again(self):
+        modules, lines, asked = shop(), {}, []
+        names, says = ["shop.py", "Till", "Till.add", "total"], ["I sell what is in the shop.", "I hold the size of the till.", "I add one to a number.", "I add up the prices."]
+
+        def ask(text):
+            asked.append(text)
+            if len(asked) == 1:  # it left out the second, and everyone after it got the line of the next
+                return [(1, names[0], says[0]), (2, names[2], says[2]), (3, names[3], says[3])]
+            return [(n, name, line) for n, (name, line) in enumerate(zip(names[1:], says[1:]), 1)] if "Write the 3 lines" in text else []
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
+        self.assertEqual([lines[k]["line"] for k in ("shop.py", "shop.py::Till", "shop.py::Till.add", "shop.py::total")], says)
