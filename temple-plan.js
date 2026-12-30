@@ -3,12 +3,15 @@
 export const GALLERIES = [{ h: 67, y: 4, p: 72, run: 4, from: 1.5 }, { h: 47, y: 9, p: 52, run: 7, from: 4 }, { h: 31, y: 15, p: 36, run: 6, from: 9 }];     // h: how far out it stands, p: its platform, run: the length of its stairs
 export const SUMMIT = { y: 24, p: 20, run: 7, from: 15 }, ISLAND = 1.5, WALL = 128, SHORE = 150, BANK = 190, STAIR = 3.5, YARD = 101;
 export const GAP = 4, CORNER = 3.6;                                    // left free in a gallery for its gates and corner towers
-const LEAST = 5.5, TOWERS = 5, SHRINES = [22, 48, 74], POSTS = 30;      // LEAST is the shortest stretch of gallery a module can have. POSTS is how many watch posts fit on a side of the wall
+/** The size of a temple that stands alone: its levels, and how far out its shrines, wall and shore are. temple-isles.js makes others. */
+export const GREAT = { galleries: GALLERIES, summit: SUMMIT, wall: WALL, shore: SHORE, yard: YARD, shrines: [22, 48, 74] };
+export const LEAST = 5.5;
+const TOWERS = 5, SHRINES = GREAT.shrines, POSTS = 30;      // LEAST is the shortest stretch of gallery a module can have. POSTS is how many watch posts fit on a side of the wall
 const TEST = /(^|[/_.])tests?([/_.]|$)/i;
 export const isTest = (id) => TEST.test(id);
 
-/** How deep each module lies. Modules that import each other in a circle lie equally deep. */
-export function depths(modules) {
+/** How deep each module lies. Modules that import each other in a circle lie equally deep. With `inner`, a circle that nothing else imports lies one deep, so that it doesn’t become a crowd of gates. */
+export function depths(modules, inner = false) {
   const ids = Object.keys(modules), known = new Set(ids), out = new Map(ids.map((id) => [id, modules[id].out.filter((to) => to !== id && known.has(to))]));
   // Tarjan's circles, without recursion: a chain of imports can be longer than the stack.
   const at = new Map(), low = new Map(), stack = [], on = new Set(), ring = new Map(), rings = [];
@@ -26,15 +29,15 @@ export function depths(modules) {
       rings.push(mine);
     }
   }
-  const deep = rings.map(() => 0);                                       // circles come out with what they import first, so going backwards every importer is settled in time
+  const deep = rings.map((ids) => (inner && ids.length > 1 ? 1 : 0));                                       // circles come out with what they import first, so going backwards every importer is settled in time
   for (let i = rings.length - 1; i >= 0; i--) for (const id of rings[i]) for (const to of out.get(id)) if (ring.get(to) !== i) deep[ring.get(to)] = Math.max(deep[ring.get(to)], deep[i] + 1);
   return new Map(ids.map((id) => [id, deep[ring.get(id)]]));
 }
 
-/** Which level a depth belongs to: 1 to 3 are the galleries, 4 the summit. Deep code is folded into the galleries, in order, so that five at most stand on the summit. */
-export function folding(counts) {
+/** Which level a depth belongs to: 1 to 3 are the galleries, 4 the summit. Deep code is folded into the galleries, in order, so that five at most stand on the summit. With `tower`, shallow code has a summit too, if few enough modules lie deepest. */
+export function folding(counts, tower = false) {
   const last = counts.length - 1;
-  let top = last + 1; for (let sum = 0; top > 4 && sum + counts[top - 1] <= TOWERS; top--) sum += counts[top - 1];
+  let top = last + 1; if (tower && last > 0 && last < 4 && counts[last] <= TOWERS) top = last; else for (let sum = 0; top > 4 && sum + counts[top - 1] <= TOWERS; top--) sum += counts[top - 1];
   const all = counts.slice(1, top).reduce((a, b) => a + b, 0), level = counts.map(() => 0);
   let before = 0;
   for (let d = 1; d <= last; d++) {
@@ -46,28 +49,53 @@ export function folding(counts) {
 
 const byLines = (modules) => (a, b) => modules[b].lines - modules[a].lines || (a < b ? -1 : 1);
 /** A point on side q of a square around the middle, `along` it and `out` from the middle. The front gate is on side 0, to the south. */
-const spot = (q, along, out) => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return { x: along * c + out * s, z: out * c - along * s }; };
+export const spot = (q, along, out) => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return { x: along * c + out * s, z: out * c - along * s }; };
 export const facing = (q) => [0, Math.PI / 2, Math.PI, -Math.PI / 2][q];
 /** The ground between two points along a side and two distances out, as [x0, z0, x1, z1]. */
 export function area(q, a0, a1, o0, o1) { const p = spot(q, a0, o0), r = spot(q, a1, o1); return [Math.min(p.x, r.x), Math.min(p.z, r.z), Math.max(p.x, r.x), Math.max(p.z, r.z)]; }
 
-/** Who belongs where: gates, galleries, summit, park and watch posts. `why` says what there is no room for. */
-export function sort(modules) {
-  const code = Object.fromEntries(Object.entries(modules).filter(([id]) => !isTest(id))), deep = depths(code), order = byLines(modules), imported = new Set(Object.values(code).flatMap((m) => m.out));
+/** Who belongs where: gates, galleries, summit, park and watch posts. `why` says what there is no room for in a temple that stands alone. `own` is for the temples of temple-isles.js, which are made to measure. */
+export function sort(modules, own = false) {
+  const code = Object.fromEntries(Object.entries(modules).filter(([id]) => !isTest(id))), deep = depths(code, own), order = byLines(modules), imported = new Set(Object.values(code).flatMap((m) => m.out));
   const alone = Object.keys(code).filter((id) => !imported.has(id) && !code[id].out.some((to) => code[to])), left = Object.keys(code).filter((id) => !alone.includes(id)), counts = [];
   for (const id of left) counts[deep.get(id)] = (counts[deep.get(id)] ?? 0) + 1;
-  const level = folding([...counts].map((n) => n ?? 0)), at = (k) => left.filter((id) => level[deep.get(id)] === k).sort(order);
+  const level = folding([...counts].map((n) => n ?? 0), own), at = (k) => left.filter((id) => level[deep.get(id)] === k).sort(order);
   const found = { deep, gates: at(0), galleries: [at(1), at(2), at(3)], summit: at(4).sort((a, b) => deep.get(b) - deep.get(a) || order(a, b)), park: alone.sort(order), tests: Object.keys(modules).filter(isTest).sort() };
   const room = GALLERIES.map(({ h }) => Math.floor((8 * (h - GAP - CORNER)) / LEAST)), full = found.galleries.findIndex((ids, i) => ids.length > room[i]);
   found.why = found.gates.length > 12 ? 'it has too many entry points' : full >= 0 ? 'it has too many modules' : found.park.length > SHRINES.length * 8 ? 'too many of its modules stand alone' : found.tests.length > POSTS * 4 ? 'it has too many test files' : '';
   return found;
 }
 
+/** The gates along the outer wall: the longest in the middle of the front, the others beside it and then on the other sides. `tight` if there is no room for them all. */
+export function gatesOn(ids, modules, wall) {
+  const used = [0, 1, 2, 3].map(() => [0, 0]); let next = 1, tight = false;
+  const gates = ids.map((id, i) => {
+    const long = Math.min(72, Math.max(18, modules[id].lines * 0.075)); let q = 0, mid = 0;
+    if (i) { for (; q < 4; q++) { const [l, r] = used[q]; if (!l && !r) break; const s = r <= l ? 1 : -1, far = Math.min(l, r) + 6 + long / 2; if (far + long / 2 < wall - 8) { mid = s * far; break; } } if (q === 4) { q = 1 + (next++ % 3); mid = 0; tight = true; } }
+    if (!mid && long / 2 > wall - 8) tight = true;
+    used[q] = [Math.max(used[q][0], long / 2 - mid), Math.max(used[q][1], long / 2 + mid)]; return { id, q, mid, long };
+  });
+  return { gates, tight };
+}
+
+/** What stands along the causeway from the shore to the bank where you arrive, and round the bank. */
+export function arrival(block, shore, bank) {
+  for (const s of [-1, 1]) { block(area(0, ...[s * 4.4, s * 5.6].sort((a, b) => a - b), shore - 2, bank + 2), 2, 1); block(area(0, ...[s * 5.6, s * 40].sort((a, b) => a - b), bank - 2, bank + 1), 1, 1); block(area(0, ...[s * 30, s * 31].sort((a, b) => a - b), bank, bank + 20), 1, 1); }
+  block(area(0, -31, 31, bank + 16, bank + 18), 1, 1);
+}
+
 /** The whole temple: where each module is, how high the ground is, and what stands in the way. */
 export function plan(modules) {
-  const who = sort(modules), places = new Map(), walls = [], doors = [[], [], [], []], cut = [[], [], [], []];
-  if (who.why) throw new Error(`This codebase doesn’t fit in the temple yet: ${who.why}.`);
-  const levels = GALLERIES.filter((_, i) => who.galleries[i].length || who.galleries.slice(i).some((g) => g.length) || who.summit.length); if (who.summit.length) levels.push(SUMMIT);
+  const who = sort(modules); if (who.why) throw new Error(`This codebase doesn’t fit in the temple yet: ${who.why}.`);
+  const laid = lay(modules, who, GREAT, [{ q: 0, half: 4.4 }]), block = (box, y, height) => laid.walls.push({ box, y, height });
+  arrival(block, SHORE, BANK);
+  return { ...laid, start: { x: 0, z: 176 }, ground: (x, z) => groundAt(laid.levels, x, z), bounds: { x0: -SHORE - 4, x1: SHORE + 4, z0: -SHORE - 4, z1: BANK + 20 } };
+}
+
+/** One temple on its island, around the middle. `size` is made like GREAT, and `ways` lists the sides that a causeway comes in on, each with half its width. */
+export function lay(modules, who, size, ways) {
+  const { wall: WALL, shore: SHORE, yard: YARD } = size, places = new Map(), walls = [], doors = [[], [], [], []], cut = [[], [], [], []];
+  const levels = size.galleries.filter((_, i) => who.galleries[i].length || who.galleries.slice(i).some((g) => g.length) || who.summit.length); if (who.summit.length) levels.push(size.summit);
   const block = (box, y, height) => walls.push({ box, y, height });
   /** `front` lists the lines the functions stand along: [side, from, to, out]. */
   const settle = (id, kind, y, roof, front, areas, door, more = {}) => {
@@ -103,17 +131,15 @@ export function plan(modules) {
 
   // The summit: what lies deepest, the deepest of all in the middle.
   who.summit.forEach((id, i) => {
-    const [cx, cz] = [[0, 0], [-14.2, 14.2], [14.2, 14.2], [-14.2, -14.2], [14.2, -14.2]][i], half = i ? 4.6 : 7.2, sides = i ? [cx < 0 ? 1 : 3, cz > 0 ? 2 : 0] : [0, 1, 2, 3], { y } = SUMMIT;       // the corner towers show their functions to the middle
+    const [cx, cz] = [[0, 0], [-14.2, 14.2], [14.2, 14.2], [-14.2, -14.2], [14.2, -14.2]][i], half = i ? 4.6 : 7.2, sides = i ? [cx < 0 ? 1 : 3, cz > 0 ? 2 : 0] : [0, 1, 2, 3], { y } = size.summit;       // the corner towers show their functions to the middle
     block([cx - half + 0.9, cz - half + 0.9, cx + half - 0.9, cz + half - 0.9], y, 14);
     settle(id, 'summit', y, y + 16, sides.map((q) => [q, -half + 0.5, half - 0.5, half, cx, cz]), [[cx - half - 1.2, cz - half - 1.2, cx + half + 1.2, cz + half + 1.2]], doorAt(sides[0], 0, half + 0.5, 1, cx, cz), { half, first: !i, middle: { x: cx, z: cz } });
   });
 
-  // The gates, in the outer wall: the longest in the middle of the front, the others beside it and then on the other sides.
-  const used = [0, 1, 2, 3].map(() => [0, 0]); let next = 1;
-  who.gates.forEach((id, i) => {
-    const long = Math.min(72, Math.max(18, modules[id].lines * 0.075)); let q = 0, mid = 0;
-    if (i) { for (; q < 4; q++) { const [l, r] = used[q]; if (!l && !r) break; const s = r <= l ? 1 : -1, far = Math.min(l, r) + 6 + long / 2; if (far + long / 2 < WALL - 8) { mid = s * far; break; } } if (q === 4) { q = 1 + (next++ % 3); mid = 0; } }
-    used[q] = [Math.max(used[q][0], long / 2 - mid), Math.max(used[q][1], long / 2 + mid)]; doors[q].push(mid); cut[q].push([mid - long / 2, mid + long / 2]);
+  // The gates, in the outer wall. Without any, there is a plain way in at the front.
+  if (!who.gates.length) { cut[0].push([-4, 4]); doors[0].push(0); }
+  gatesOn(who.gates, modules, WALL).gates.forEach(({ id, q, mid, long }, i) => {
+    doors[q].push(mid); cut[q].push([mid - long / 2, mid + long / 2]);
     for (const s of [-1, 1]) block(area(q, ...[mid + s * 2.8, mid + s * long / 2].sort((a, b) => a - b), WALL - 2.95, WALL - 1.6), ISLAND, 6);
     const wings = [[mid - long / 2, mid - 4.6], [mid + 4.6, mid + long / 2]];
     for (const s of [-1, 1]) block(area(q, ...[mid + s * 2.8, mid + s * 4.6].sort((a, b) => a - b), WALL - 4.5, WALL + 1), ISLAND, 8);
@@ -132,19 +158,16 @@ export function plan(modules) {
   });
 
   // The park: what nothing imports and which imports nothing.
-  const lawns = [0, 1, 3, 2].flatMap((q) => SHRINES.flatMap((a) => [[q, -a], [q, a]]));
+  const lawns = [0, 1, 3, 2].flatMap((q) => size.shrines.flatMap((a) => [[q, -a], [q, a]]));
   who.park.forEach((id, i) => {
     const [q, along] = lawns[i], half = Math.min(9.5, 3 + Math.sqrt(modules[id].lines) * 0.33), p = spot(q, along, YARD), deep = 3.2, turned = (k) => (q + k) % 4;
     block(area(q, along - half + 1.2, along + half - 1.2, YARD - deep + 1.3, YARD + deep - 1.3), ISLAND, 6);
     settle(id, 'park', ISLAND, ISLAND + 9, [[turned(0), -half, half, deep, p.x, p.z], [turned(1), -deep, deep, half, p.x, p.z], [turned(2), -half, half, deep, p.x, p.z], [turned(3), -deep, deep, half, p.x, p.z]], [area(q, along - half - 2, along + half + 2, YARD - deep - 2, YARD + deep + 2)], doorAt(q, along, YARD + deep + 0.5, 1.2), { q, along, half, deep, middle: p });
   });
 
-  // The shore of the island, the causeway and the bank where you arrive.
-  for (let q = 0; q < 4; q++) for (const s of q ? [0] : [-1, 1]) block(s ? area(0, ...[s * 4.4, s * SHORE].sort((a, b) => a - b), SHORE - 2, SHORE) : area(q, -SHORE, SHORE, SHORE - 2, SHORE), ISLAND, 0.8);
-  for (const s of [-1, 1]) { block(area(0, ...[s * 4.4, s * 5.6].sort((a, b) => a - b), SHORE - 2, BANK + 2), 2, 1); block(area(0, ...[s * 5.6, s * 40].sort((a, b) => a - b), BANK - 2, BANK + 1), 1, 1); block(area(0, ...[s * 30, s * 31].sort((a, b) => a - b), BANK, BANK + 20), 1, 1); }
-  block(area(0, -31, 31, BANK + 16, BANK + 18), 1, 1);
-
-  return { who, places, walls, levels, doors, open, ground: (x, z) => groundAt(levels, x, z), start: { x: 0, z: 176 }, bounds: { x0: -SHORE - 4, x1: SHORE + 4, z0: -SHORE - 4, z1: BANK + 20 } };
+  // The shore, open where a causeway comes in.
+  for (let q = 0; q < 4; q++) { const way = ways.find((w) => w.q === q); for (const s of way ? [-1, 1] : [0]) block(s ? area(q, ...[s * way.half, s * SHORE].sort((a, b) => a - b), SHORE - 2, SHORE) : area(q, -SHORE, SHORE, SHORE - 2, SHORE), ISLAND, 0.8); }
+  return { who, places, walls, levels, doors, open, size, ways };
 }
 
 /** How high the ground is, with stairs only where stairs are. */
