@@ -106,14 +106,14 @@ class Meeting:
         with self.lock:
             if not isinstance(me, str) or me not in self.people:
                 raise ValueError
-            person, known = self.people[me]["id"], {p["id"] for p in self.known.values()}
+            person, known, here = self.people[me]["id"], {p["id"] for p in self.known.values()}, {p["id"] for p in self.people.values()}
         match wish:
             case {"say": text, "room": room}:
                 self.rooms.say(person, room, text)
             case {"open": name, "with": others, "public": public}:
                 if not isinstance(others, list) or not all(other in known for other in others):
                     raise ValueError
-                return {"room": self.rooms.open(person, name, others, public)}
+                return {"room": self.rooms.open(person, name, others, public, here)}
             case {"join": room}:
                 self.rooms.join(person, room)
             case {"quit": room}:
@@ -232,7 +232,7 @@ def main() -> None:
         options.error("--at takes an address such as http://my-computer:8768, with nothing after it")
     server = hold(chosen.host, chosen.port, kept_key(new=chosen.new_key))
     at = (chosen.at or f"http://127.0.0.1:{chosen.port}").rstrip("/")
-    print(f"In the city, press Together, then Meet people on other computers, and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
+    print(f"In the city, press People, then Meet people on other computers, and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

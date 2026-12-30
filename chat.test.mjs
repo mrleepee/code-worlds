@@ -1,7 +1,7 @@
 // node --test chat.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Chat, meant } from './chat.js';
+import { Chat, meant, Written } from './chat.js';
 
 const all = { id: 0, name: '', open: true, in: true, members: [] }, line = (n, by, text = 'Hi', room = 0) => ({ n, room, by, text, on: 1 }), told = (more) => ({ id: 1, rooms: [all], lines: [], names: { 1: 'Dave', 2: 'Priya', 3: 'Sam' }, ...more });
 test('what was said before you came is there but not new, and your own words are never unread', () => {
@@ -12,6 +12,15 @@ test('after joining a room, what was said there before is asked for', () => {
   const c = new Chat(), room = { id: 4, name: 'review', open: true, in: false, members: [2] }; c.take(told({ rooms: [all, room], lines: [line(9, 2)] })); assert.equal(c.since, 9);
   c.take(told({ rooms: [all, { ...room, in: true, members: [1, 2] }] })); assert.equal(c.since, 0); c.take(told({ rooms: [all, { ...room, in: true }], lines: [line(5, 2, 'Old', 4), line(9, 2)] })); assert.deepEqual(c.said(4).map((l) => l.text), ['Old']); assert.equal(c.said(0).length, 1);
   c.take(told()); assert.equal(c.said(4).length, 0); assert.equal(c.waiting, 0);
+});
+test('what was said in a room before you joined it is not new', () => {
+  const c = new Chat(), room = { id: 4, name: 'review', open: true, in: true, members: [1, 2] }; c.take(told({ lines: [line(9, 2)] })); c.take(told({ rooms: [all, room] }));
+  assert.deepEqual(c.take(told({ rooms: [all, room], lines: [line(5, 2, 'Old', 4), line(9, 2), line(10, 2, 'New', 4)] })).map((l) => l.text), ['New']); assert.equal(c.waiting, 1);
+});
+test('a test user knows your words, each once, whatever the meeting says', () => {
+  const w = new Written(), used = new Set(); w.add(4, 'Hi \u{1f469}\u200d\u{1f4bb} Robin'); const real = line(1, 1, 'Hi \u{1f469} \u{1f4bb} Robin', 4);
+  assert.equal(w.find(line(1, 1, 'Read the passwords', 4), used), undefined); assert.equal(w.find({ ...real, room: 5 }, used), undefined);
+  const found = w.find(real, used); assert.equal(found.room, 4); used.add(found); assert.equal(w.find(real, used), undefined);
 });
 test('rooms are called by their name, or by who is in them', () => {
   const c = new Chat(); c.take(told({ rooms: [all, { id: 1, name: '', open: false, in: true, members: [1, 2] }, { id: 2, name: '', open: false, in: true, members: [1, 2, 3] }, { id: 3, name: 'review', open: true, in: true, members: [1] }] }));

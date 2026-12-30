@@ -44,6 +44,12 @@ class Talking(unittest.TestCase):
         self.assertEqual(len(self.rooms.news(1, 0)["rooms"]), 1)
         self.assertRaises(ValueError, self.rooms.quit, 1, chat.EVERYONE)
 
+    def test_a_room_number_is_never_used_twice(self):
+        first = self.rooms.open(1, "", [2], False)
+        self.rooms.quit(1, first)
+        self.rooms.quit(2, first)
+        self.assertNotEqual(self.rooms.open(1, "", [3], False), first)
+
     def test_nonsense_is_refused(self):
         for bad in ("", "  \n", "x" * (chat.LONGEST + 1), None, 3, ["Hi"]):
             self.assertRaises(ValueError, self.rooms.say, 1, chat.EVERYONE, bad)
@@ -70,7 +76,12 @@ class Talking(unittest.TestCase):
     def test_there_is_an_end_to_the_rooms(self):
         for n in range(chat.MOST_ROOMS):
             self.rooms.open(1, f"room {n}", [], True)
-        self.assertRaises(ValueError, self.rooms.open, 1, "one more", [], True)
+        self.assertRaises(ValueError, self.rooms.open, 1, "one more", [], True, {1})
+        first, second = list(self.rooms.rooms)[1:3]
+        self.rooms.say(1, first, "Still of use")
+        self.rooms.open(2, "one more", [], True, {2})  # person 1 has left, and the second room was quiet longest
+        self.assertIn(first, self.rooms.rooms)
+        self.assertNotIn(second, self.rooms.rooms)
         json.dumps(self.rooms.news(1, 0))
 
 

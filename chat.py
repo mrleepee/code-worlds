@@ -28,6 +28,7 @@ def words(value, most: int = LONGEST) -> str:
 class Rooms:
     def __init__(self, clock=time.time):
         self.clock, self.lock, self.count, self.said = clock, threading.Lock(), 0, {}
+        self.latest = EVERYONE  # numbers are never used twice, or a page could take a new room for one it was in
         self.rooms = {EVERYONE: {"name": "", "open": True, "members": None, "lines": deque(maxlen=KEEP)}}  # no members: everybody
 
     def room(self, person: int, id_) -> dict:
@@ -51,8 +52,9 @@ class Rooms:
             self.count += 1
             room["lines"].append({"n": self.count, "room": id_, "by": person, "text": text, "on": round(now)})
 
-    def open(self, person: int, name, others, public) -> int:
-        """Open a room and return its number. The same people without a name for it get the room they already have."""
+    def open(self, person: int, name, others, public, here=frozenset()) -> int:
+        """Open a room and return its number. The same people without a name for it get the room they already have.
+        When there are too many, the one that has been quiet longest goes, of those with nobody in it who is `here`."""
         if not isinstance(others, list) or len(others) > 50 or not all(type(o) is int and o > 0 for o in others) or type(public) is not bool:
             raise ValueError
         name = " ".join(words(name, 40).split()) if name else ""
@@ -65,8 +67,11 @@ class Rooms:
                     room["members"] |= members if public else set()
                     return id_
             if len(self.rooms) > MOST_ROOMS:
-                raise ValueError
-            id_ = max(self.rooms) + 1
+                empty = [n for n, room in self.rooms.items() if n != EVERYONE and not room["members"] & here]
+                if not empty:
+                    raise ValueError
+                del self.rooms[min(empty, key=lambda n: (self.rooms[n]["lines"][-1]["n"] if self.rooms[n]["lines"] else 0, n))]
+            id_ = self.latest = self.latest + 1
             self.rooms[id_] = {"name": name, "open": public, "members": members, "lines": deque(maxlen=KEEP)}
             return id_
 

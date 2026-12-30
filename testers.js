@@ -12,7 +12,7 @@ export class Tester {
   /** `team` is the Together of this page, `line` makes a line to its meeting. */
   constructor(team, line) {
     this.team = team; this.line = line; const taken = [...team.guests.values()].map((g) => g.told.name).concat(team.testers.map((t) => t.name)), i = Math.max(0, NAMES.findIndex((n) => !taken.includes(n)));
-    this.name = NAMES[i]; this.first = this.name.split(' ')[0]; this.stop = new AbortController(); this.asked = []; this.session = null;
+    this.name = NAMES[i]; this.first = this.name.split(' ')[0]; this.stop = new AbortController(); this.asked = []; this.heard = new Set(); this.sessions = new Map();     // a conversation for each room, so that nothing said in private comes up in another
     const { you: { position: { x, z } }, nav, modules, data } = team;
     this.near = new Surroundings(data.id, modules); this.body = new Visitor({ modules, nav, at: nav.centre(nav.open(x + 3 + i * 2, z - 3 - i)), name: this.name }); this.turn = i * 2;
   }
@@ -44,7 +44,10 @@ export class Tester {
   hear(news) {
     const { chat } = this.link, owner = this.team.line?.id; if (!owner) return;
     const alone = chat.with(owner); if (alone && !chat.said(alone.id).length && this.greeted !== alone.id) { this.greeted = alone.id; this.say(alone.id, this.hello()); }
-    for (const line of news) if (meant(line, chat.rooms.get(line.room), { owner, tester: this.id, name: this.first, present: this.present })) this.asked.push(line);
+    for (const line of news) {
+      const wrote = this.team.box.written.find(line, this.heard); if (!wrote) continue; this.heard.add(wrote);
+      if (meant(line, chat.rooms.get(line.room), { owner, tester: this.id, name: this.first, present: this.present })) this.asked.push(wrote);
+    }
     if (this.asked.length && !this.busy) this.answer();
   }
   get place() { const m = this.body.now?.m ?? this.near.last; return m ? this.team.short(m.id) : ''; }
@@ -56,9 +59,9 @@ export class Tester {
     while (this.asked.length && this.go) {
       const { room } = this.asked[0], lines = this.asked.filter((l) => l.room === room).slice(-20); this.asked = this.asked.filter((l) => l.room !== room); this.team.box.typing(room, this.first, true);
       const { now, path } = this.body, at = now ? `${now.m.id}${now.wonders && !path ? `, where you wondered: ${now.wonders}` : ''}`.slice(0, 280) : null;
-      const said = await ask1('visitor', { city: this.team.data.id, name: this.first, chat: lines.map((l) => l.text), at, session: this.session }, this.stop.signal);
+      const said = await ask1('visitor', { city: this.team.data.id, name: this.first, chat: lines.map((l) => l.text), at, session: this.sessions.get(room) ?? null }, this.stop.signal);
       this.team.box.typing(room, this.first, false); if (!this.go) return;
-      if (said.text && said.kind === 'done') { this.session = said.session ?? null; await this.say(room, said.text); } else { this.session = null; this.team.box.note(room, `${this.first} can’t write back: ${said.text ?? 'Claude had nothing to say.'}`); }
+      if (said.text && said.kind === 'done') { this.sessions.set(room, said.session ?? null); await this.say(room, said.text); } else { this.sessions.delete(room); this.team.box.note(room, `${this.first} can’t write back: ${said.text ?? 'Claude had nothing to say.'}`); }
     }
     this.busy = false;
   }

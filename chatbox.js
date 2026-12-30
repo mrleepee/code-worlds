@@ -1,4 +1,5 @@
 // The chat window: the rooms you are in, what is said there, and starting a new one. chat.js keeps track of it all, and together.js holds the line to the meeting.
+import { Written } from './chat.js';
 import { colourOf } from './company.js';
 
 const clock = (on) => new Date(on * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -6,7 +7,7 @@ const clock = (on) => new Date(on * 1000).toLocaleTimeString('en-GB', { hour: '2
 export class ChatBox {
   /** `team` is the Together of this page. */
   constructor(team) {
-    Object.assign(this, { team, $: team.$, el: team.el, room: 0, busy: new Map(), notes: new Map(), drafts: new Map() }); const { $, el } = this;
+    Object.assign(this, { team, $: team.$, el: team.el, room: 0, busy: new Map(), notes: new Map(), drafts: new Map(), written: new Written() }); const { $, el } = this;
     this.rooms = el('nav', { ariaLabel: 'Rooms' }); this.head = el('div', { className: 'head' }); this.log = el('div', { className: 'log', tabIndex: 0 }); this.log.setAttribute('role', 'log'); this.wait = el('p', { className: 'typing' }); this.foot = el('div');
     this.input = el('input', { type: 'text', maxLength: 1500, autocomplete: 'off', ariaLabel: 'Message' }); this.form = el('form', { onsubmit: (e) => { e.preventDefault(); this.send(); } }, this.input, el('button', { className: 'go', textContent: 'Send' })); this.foot.append(this.form);
     this.log.setAttribute('aria-label', 'Messages'); $('chat').querySelector('div').append(this.rooms, this.head, this.log, this.wait, this.foot);
@@ -20,7 +21,7 @@ export class ChatBox {
   }
   go(room) { this.drafts.set(this.room, this.input.value); this.room = room; this.input.value = this.drafts.get(room) ?? ''; this.shown = this.drawn = this.placed = null; this.choosing = null; }
   async send() {
-    const text = this.input.value.trim(), { room } = this; if (!text) return; this.input.value = ''; this.notes.delete(room);
+    const text = this.input.value.trim(), { room } = this; if (!text) return; this.input.value = ''; this.notes.delete(room); this.written.add(room, text);
     const { status } = await this.team.line?.act({ say: text, room }) ?? { status: 0 }; if (status === 200) return;
     this.note(room, status === 400 ? 'That wasn’t sent. Wait a moment, then try again.' : 'That wasn’t sent, because I can’t reach the meeting.'); if (this.room === room && !this.input.value) this.input.value = text; else this.drafts.set(room, text);
   }
