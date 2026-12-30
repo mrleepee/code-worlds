@@ -89,7 +89,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const ride = new Ride(scene, world.tall, { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm);
 
 // ---- panels ----
-const open = (id) => { $(id).hidden = false; };
+const open = (id) => { $('menu').hidden = id !== 'menu'; $(id).hidden = false; };          // the menu makes way for whatever is opened
 const shut = (id) => { $(id).hidden = true; if (id === 'talk') { question?.abort(); talkingTo = topic = null; if (journey.state === 'talk') journey.state = 'paused'; } if (id === 'card') { clearLinks(); } renderer.domElement.focus({ preventScroll: true }); };
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => shut(b.dataset.close); });
 
@@ -127,7 +127,7 @@ function talk({ who, of, title, text, options, person, voice, groups = [], form 
   if (person) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
-    el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' })), ...(title ? [el('h2', { textContent: title })] : []),
+    el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
     el('p', { textContent: text }), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
     el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
   $('talk').classList.toggle('wide', groups.length > 0); $('talk').scrollTop = 0;
@@ -369,7 +369,7 @@ const replay = new Replay({ $, el, scene, data, modules, courier, helpers: runne
   fade() { $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 120); },
   turn() { you.position.copy(courier.position); aim.set(you.position.x, 1.55, you.position.z); },
   look(at) { const close = at.startsWith('@'); if (close !== this.close) { this.close = close; look.want = close ? 9 : 17; look.pitch = close ? 0.3 : 0.5; } },
-  left() { this.close = null; $('bRide').hidden = $('bLevers').hidden = false; you.root.visible = true; you.path = null; look.want = 9; look.pitch = 0.36; const p = nav.centre(nav.open(courier.position.x, courier.position.z + 1.6)); you.position.set(p.x, 0, p.z); renderer.domElement.focus({ preventScroll: true }); } });
+  left() { this.close = null; $('bRide').hidden = false; $('bLevers').hidden = !data.levers.length; you.root.visible = true; you.path = null; look.want = 9; look.pitch = 0.36; const p = nav.centre(nav.open(courier.position.x, courier.position.z + 1.6)); you.position.set(p.x, 0, p.z); renderer.domElement.focus({ preventScroll: true }); } });
 async function startReplay(story) {
   const run = await fetch(`${home}/${story.replay.file}`).then((r) => { if (!r.ok) throw new Error(`${story.replay.file} is missing. Run extract.py again.`); return r.json(); });
   ['talk', 'card', 'help', 'map', 'levers', 'start', 'route', 'code'].forEach((id) => { $(id).hidden = true; });
@@ -463,7 +463,7 @@ let clock = 0, target = null;
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['menu', 'code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
@@ -474,7 +474,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
-  if (e.code === 'KeyV' && !e.repeat && voices.lines) { $('bSound').click(); return; }
+  if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
   if (e.code === 'KeyL' && data.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
   if (e.key === '/') { e.preventDefault(); $('find').querySelector('input').focus(); return; }
@@ -484,9 +484,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+$('prompt').onclick = () => target?.run();
 const drag = { on: false, moved: 0, x: 0, y: 0 };
 const canvas = renderer.domElement;
-canvas.addEventListener('pointerdown', (e) => { Object.assign(drag, { on: true, moved: 0, x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); });
+canvas.addEventListener('pointerdown', (e) => { $('menu').hidden = true; Object.assign(drag, { on: true, moved: 0, x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); });
 canvas.addEventListener('pointermove', (e) => {
   if (!drag.on) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -764,6 +765,21 @@ function updateWhere() {
   if (a + b !== shownWhere) { shownWhere = a + b; $('where').querySelector('b').textContent = a; $('where').querySelector('span').textContent = b; $('where').style.borderLeft = ward ? `8px solid ${ward.color}` : ''; }
 }
 
+/** What you can do with the building you are at, at the bottom of the screen. It stays a little longer than it takes to appear, so it doesn't flicker. */
+const touch = matchMedia('(hover: none)');                             // no E key there, and on a narrow screen the person may be out of the picture
+let hereAt = null, shownHere = '';
+function updateHere() {
+  const standing = (m) => (m && !m.absent ? m : null), close = inside ?? standing(nearestModule(4)); hereAt = close ?? (standing(nearestModule(7)) === hereAt ? hereAt : null);
+  const m = hereAt ?? linked, over = look.over && look.over !== linked;       // while connections show, they can be hidden from anywhere
+  const show = m && !over && !ride.on && !replay.on && !paths?.on && ['start', 'talk', 'card', 'code', 'map', 'levers', 'help'].every((id) => $(id).hidden), fn = show && paths?.within(m.id), asks = show && touch.matches && target?.text, state = show ? JSON.stringify([m.id, linked === m, fn, asks]) : '';
+  if (state === shownHere) return;
+  const box = $('here'), had = [...box.querySelectorAll('button')].indexOf(document.activeElement); shownHere = state; box.hidden = !show; if (!show) { if (had >= 0) canvas.focus({ preventScroll: true }); return; }
+  const does = (text, run, key) => el('button', { onclick: (e) => { if (e.detail) canvas.focus({ preventScroll: true }); run(); } }, text, ...(key ? [el('kbd', { textContent: key })] : []));       // after a click, the keys walk again
+  box.querySelector('b').textContent = m.name;
+  box.querySelector('.row').replaceChildren(...(asks ? [does(asks, () => target?.run())] : []), does('About it', () => showModule(m)), does(linked === m ? 'Hide connections' : 'Connections', () => showLinks(m), 'C'), does('Ask Claude', () => askClaude({ ref: { kind: 'module', id: m.id } })), ...(fn ? [does('What if', () => paths.begin(fn))] : []));
+  if (had >= 0) (box.querySelectorAll('button')[had] ?? box.querySelector('button')).focus({ preventScroll: true });
+}
+
 // ---- search and map ----
 const input = $('find').querySelector('input');
 const index = modules.flatMap((m) => [{ text: m.name, sub: districtOf.get(m.district).label, m, rank: 0 }, ...m.fns.map((f) => ({ text: f.o ? `${f.o}.${f.n}` : f.n, sub: m.id, m, f, rank: 1 }))]);
@@ -837,15 +853,24 @@ function showTogether() { if (replay.on) replay.leave(); for (const id of ['map'
 
 // ---- start ----
 $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
-$('bHelp').onclick = () => ($('help').hidden ? open('help') : shut('help'));
-for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#help') ? '' : 'go', onclick: () => startJourney(s) })),
+$('bHelp').onclick = () => open('help');
+// The menu goes away when something is chosen from it, but stays for the settings, and for a look at another panel from the bar.
+$('bMenu').onclick = () => {
+  if (!$('menu').hidden) { shut('menu'); return; }
+  for (const id of ['map', 'help', 'levers', 'history', 'pulls', 'plans', 'spec', 'together']) if (!$(id).hidden) shut(id);
+  open('menu'); $('menu').scrollTop = 0; $('bPlan').focus({ preventScroll: true });
+};
+$('menu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('.pick')) shut('menu'); }, true);
+$('tools').addEventListener('click', (e) => { if (!e.target.closest('#bMenu')) $('menu').hidden = true; }, true);
+new MutationObserver(() => $('bMenu').setAttribute('aria-expanded', !$('menu').hidden)).observe($('menu'), { attributeFilter: ['hidden'] });
+for (const box of document.querySelectorAll('.stories')) box.prepend(...data.stories.map((s, i) => el('button', { textContent: s.button, className: i || box.closest('#menu') ? '' : 'go', onclick: () => startJourney(s) })),
   ...data.stories.filter((s) => s.replay).map((s) => el('button', { textContent: s.replay.button, onclick: () => startReplay(s) })));
-for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; togglePulls(); } }));
-for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Plan a change with Claude', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; showPlans(); } }));
-for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree') ?? box.lastChild).before(el('button', { textContent: 'Watch the city grow, merge by merge', hidden: Boolean(changes && box.closest('#start')), onclick: () => { for (const id of ['start', 'help']) $(id).hidden = true; toggleHistory(); } }));
+$('bFree').before(el('button', { textContent: 'Walk through a pull request', hidden: Boolean(changes), onclick: () => { $('start').hidden = true; togglePulls(); } }));
+$('bFree').before(el('button', { textContent: 'Plan a change with Claude', hidden: Boolean(changes), onclick: () => { $('start').hidden = true; showPlans(); } }));
+$('bFree').before(el('button', { textContent: 'Watch the city grow, merge by merge', hidden: Boolean(changes), onclick: () => { $('start').hidden = true; toggleHistory(); } }));
 if (!data.stories.length) $('bFree').className = 'go';
 $('bLevers').hidden = $('leverHelp').hidden = $('leverKey').hidden = !data.levers.length;
-document.title = `${data.title} city`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
+document.title = `${data.title} city`; $('mCity').querySelector('p').textContent = `You are in ${data.title}.`; $('start').querySelector('h1').textContent = `Walk through ${data.title}`;
 if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; else $('invented').remove();
 for (const p of document.querySelectorAll('.others')) p.replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
@@ -855,17 +880,17 @@ $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${da
 
 // ---- time of day ----
 const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
-function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); $('bLight').textContent = name === 'day' ? 'Dusk' : 'Day'; }
+function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); }
 function changeMood(name) {
   if (name === light.name) return;
   remember('light', name); $('fade').style.opacity = 1;
   setTimeout(() => { setMood(name); $('fade').style.opacity = 0; }, 260);
 }
 function setQuality(name) { light.quality(name === 'best'); press('quality', name); }
-function setSound(on) { voices.on = on; if (!on) voices.stop(); $('bSound').textContent = on ? 'Mute' : 'Unmute'; }
-$('bSound').onclick = () => { setSound(!voices.on); remember('sound', voices.on ? 'on' : 'off'); };
-setSound(recall('sound') !== 'off'); voices.load().then((found) => { $('bSound').hidden = $('soundKey').hidden = $('soundHelp').hidden = !found; });
-$('bLight').onclick = () => changeMood(light.name === 'day' ? 'dusk' : 'day');
+function setSound(on) { voices.on = on; if (!on) voices.stop(); press('sound', on ? 'on' : 'off'); const hush = $('talk').querySelector('.hush'); if (hush) hush.textContent = on ? 'Mute' : 'Unmute'; }
+function chooseSound(on) { setSound(on); remember('sound', on ? 'on' : 'off'); }
+for (const b of document.querySelectorAll('[data-sound]')) b.onclick = () => chooseSound(b.dataset.sound === 'on');
+setSound(recall('sound') !== 'off'); voices.load().then((found) => { $('voicing').hidden = $('soundKey').hidden = $('soundHelp').hidden = !found; });
 for (const b of document.querySelectorAll('[data-light]')) b.onclick = () => changeMood(b.dataset.light);
 for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { pace.done = true; $('slow').hidden = true; remember('quality', b.dataset.quality); setQuality(b.dataset.quality); };
 // If the first seconds are slow and nobody has chosen, draw less.
@@ -913,7 +938,7 @@ function updateSteps() {
   $('steps').querySelector(':scope > p').hidden = !progress.finished; $('stepsClose').textContent = progress.finished ? 'Close' : 'Skip';
 }
 $('stepsClose').onclick = () => { progress.close(); thisTime.set(progress.keep); renderer.domElement.focus({ preventScroll: true }); };
-$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; thisTime.set(progress.keep); shut('help'); };
+$('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; thisTime.set(progress.keep); };
 
 function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
@@ -929,7 +954,7 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); updateWhere(); updateSteps();
+  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); updateWhere(); updateHere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
