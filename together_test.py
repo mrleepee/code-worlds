@@ -1,7 +1,9 @@
 import http.client
 import json
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 
 import together
 
@@ -53,6 +55,18 @@ class Passing(unittest.TestCase):
             self.meeting.exchange(None, SAID)
         with self.assertRaises(together.Full):
             self.meeting.exchange(None, SAID)
+
+
+class Keeping(unittest.TestCase):
+    def test_the_key_lasts_until_a_new_one_is_asked_for(self):
+        with tempfile.TemporaryDirectory() as room:
+            file = Path(room) / "deep" / "meeting.key"
+            first = together.kept_key(file)
+            self.assertEqual(file.stat().st_mode & 0o077, 0)
+            self.assertEqual(together.kept_key(file), first)
+            self.assertNotEqual(together.kept_key(file, new=True), first)
+            file.write_text("spoilt")
+            self.assertRegex(together.kept_key(file), r"^[\w-]{24}$")
 
 
 class Joining(unittest.TestCase):

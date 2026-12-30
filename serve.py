@@ -10,6 +10,7 @@ The timeline is read by timeline.py from the repository on this machine, and a m
 A plan for a change is made by the same Claude Code, still with only the tools that read files, and drawn by plan.py. Plans and the
 specifications made from them are kept in data/, never in the repository.
 People can see each other in the city through a meeting, which is a server of its own in together.py. It has no way to reach this one.
+A test user, who walks round as another person would, has Claude Code pick where to go.
 If the city has recorded voices, speak.py then records what its people say in the pull request or the plan and not otherwise.
 """
 import argparse
@@ -63,6 +64,13 @@ Write Markdown and nothing else, starting with a # title. Use these sections, an
 What must stay the same, Who is affected, Order of work, How to check it (tests to write or alter, and what to look at by hand), Not included, Open questions.
 Say which existing code to follow, as `path/from/the/repository.py:12`. Put every file and function name between backticks. Where the plan rests on an assumption, say so.
 Describe behaviour, not finished code. Be complete and brief: no praise, no filler, nothing said twice."""
+VISITOR = """You play a developer called NAME who has just joined the team and explores the codebase in the working directory by walking through a 3D city drawn from it. Each source file is a building there.
+You are curious and practical: you want to know how the main things work and what would trip you up. You only read files.
+Look at the code, then choose the six files you would visit, in the order you would go, so that each question follows from what you found at the last one.
+Give each file by its path from the working directory. "wonders" is what you ask your own Claude at its door, one short sentence in your own words.
+"finds" is what your Claude tells you after reading the code: one or two plain sentences, true of this code, without Markdown."""
+VISIT = {"type": "object", "additionalProperties": False, "required": ["stops"], "properties": {"stops": {"type": "array", "items": {
+    "type": "object", "additionalProperties": False, "required": ["file", "wonders", "finds"], "properties": {name: {"type": "string"} for name in ("file", "wonders", "finds")}}}}}
 PROBLEMS = {
     "authentication_failed": "Claude Code isn't signed in on this computer. Run `claude` in a terminal, sign in, then ask me again.",
     "oauth_org_not_allowed": "Your organisation doesn't allow this account to use Claude Code. Ask whoever looks after your Claude accounts.",
@@ -366,7 +374,29 @@ class Page(http.server.SimpleHTTPRequestHandler):
         with self.starting:
             if not self.meeting:
                 type(self).meeting = together.here()
-        self.answer(200, {"invitation": self.meeting})
+        try:
+            name = subprocess.run(["git", "config", "user.name"], cwd=HERE, capture_output=True, text=True, encoding="utf-8", timeout=5, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+            name = ""
+        self.answer(200, {"invitation": self.meeting, "name": name.strip()[:30]})
+
+    def visit(self, asked: dict):
+        """Have Claude play a test user: where they go in the city, what they ask there and what they are told."""
+        known, name = self.city(asked["city"]), asked["name"]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z]{1,20}", name):
+            raise ValueError
+        if not self.claude:
+            return self.answer(503, {"text": self.missing})
+        if "path" not in known:
+            return self.answer(503, {"text": OLD_CITY})
+        repo = Path(known["path"])
+        if not repo.is_dir():
+            return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            said = self.consult(repo, "Choose your six files.", None, manner=VISITOR.replace("NAME", name), schema=VISIT)
+            if said:
+                stops = [{key: str(stop[key])[:400] for key in ("file", "wonders", "finds")} for stop in (said.get("plan") or {}).get("stops", [])[:12]]
+                self.tell({"kind": "done", "text": "", "stops": stops} if stops else {"kind": "error", "text": "Claude didn't choose anywhere to go."})
 
     # ---- plans ----
     def plans(self, name: str):
@@ -516,7 +546,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         # A page elsewhere can't send this type without asking first, and it is never told yes.
         if not self.ours() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json":
             return self.send_error(403)
-        if self.path not in ("/ask", "/pulls", "/timeline", "/plan", "/plans", "/spec", "/together"):
+        if self.path not in ("/ask", "/pulls", "/timeline", "/plan", "/plans", "/spec", "/together", "/visitor"):
             return self.send_error(404)
         try:
             size = int(self.headers.get("Content-Length", 0))
@@ -525,6 +555,8 @@ class Page(http.server.SimpleHTTPRequestHandler):
             asked = json.loads(self.rfile.read(size))
             if self.path == "/together":
                 return self.meet()
+            if self.path == "/visitor":
+                return self.visit(asked)
             if self.path == "/pulls":
                 return self.read_pull(asked)
             if self.path == "/timeline":
