@@ -66,9 +66,14 @@ Say which existing code to follow, as `path/from/the/repository.py:12`. Put ever
 Describe behaviour, not finished code. Be complete and brief: no praise, no filler, nothing said twice."""
 VISITOR = """You play a developer called NAME who has just joined the team and explores the codebase in the working directory by walking through a 3D city drawn from it. Each source file is a building there.
 You are curious and practical: you want to know how the main things work and what would trip you up. You only read files.
-Look at the code, then choose the six files you would visit, in the order you would go, so that each question follows from what you found at the last one.
+Look at the code briefly, at eight files at most, then choose the six files you would visit, in the order you would go, so that each question follows from what you found at the last one.
 Give each file by its path from the working directory. "wonders" is what you ask your own Claude at its door, one short sentence in your own words.
 "finds" is what your Claude tells you after reading the code: one or two plain sentences, true of this code, without Markdown."""
+PERSON = """You play NAME, a developer who joined the team this week and is walking through a 3D city drawn from the codebase in the working directory. Each source file is a building there.
+A colleague is talking to you in the city's chat. Answer as a person would in a chat at work: one to three short sentences, plain and friendly, no Markdown and no lists.
+Talk about what they talk about. You have opinions, ask things back now and then, and say so when you don't know. Look in the code only when what they say needs it, and then name the file you mean.
+You can't change anything, open pull requests or run code. Say so if you are asked. If they ask whether you are real, say that you are a test user played by Claude.
+Write only what NAME says."""
 VISIT = {"type": "object", "additionalProperties": False, "required": ["stops"], "properties": {"stops": {"type": "array", "items": {
     "type": "object", "additionalProperties": False, "required": ["file", "wonders", "finds"], "properties": {name: {"type": "string"} for name in ("file", "wonders", "finds")}}}}}
 PROBLEMS = {
@@ -168,10 +173,10 @@ def surroundings(claude: str) -> dict[str, str]:
     return own if signed_in else dict(os.environ)
 
 
-def command(claude: str, repo: Path, session: str | None, model: str | None, rules_of: Path | None = None, manner: str = MANNER, schema: dict | None = None) -> list[str]:
+def command(claude: str, repo: Path, session: str | None, model: str | None, rules_of: Path | None = None, manner: str = MANNER, schema: dict | None = None, turns: int | None = None) -> list[str]:
     settings = {"permissions": {"deny": kept_private(rules_of, copy=repo) if rules_of else kept_private(repo)}}
     # --restricted leaves out the repository's own hooks and settings, and keeps file reading inside the repository.
-    return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", "40" if manner == MANNER else "100",
+    return [claude, "-p", "--restricted", "--strict-mcp-config", "--tools", TOOLS, "--permission-mode", "dontAsk", "--max-turns", str(turns or (40 if manner == MANNER else 100)),
             "--settings", json.dumps(settings), "--append-system-prompt", manner,
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             *(["--json-schema", json.dumps(schema)] if schema else []), *(["--model", model] if model else []), *(["--resume", session] if session else [])]
@@ -380,6 +385,18 @@ class Page(http.server.SimpleHTTPRequestHandler):
             name = ""
         self.answer(200, {"invitation": self.meeting, "name": name.strip()[:30]})
 
+    def reply(self, repo: Path, name: str, asked: dict):
+        """What the test user says back to whoever runs this. The page only passes on what that person wrote themselves, because a reply costs their tokens and may tell about their code."""
+        lines, at, session = asked["chat"], asked.get("at"), asked.get("session")
+        if not isinstance(lines, list) or not 0 < len(lines) <= 20 or not all(isinstance(line, str) and 0 < len(line) <= 2000 for line in lines) or not (at is None or isinstance(at, str) and len(at) < 300):
+            raise ValueError
+        if not (session is None or isinstance(session, str) and re.fullmatch(r"[0-9a-f-]{36}", session)):
+            raise ValueError
+        prompt = (f"You are standing by {at}.\n" if at else "") + "Your colleague says:\n" + "\n".join(lines)
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            if said := self.consult(repo, prompt, session, longest=LONGEST, turns=20, manner=PERSON.replace("NAME", name)):
+                self.tell(said)
+
     def visit(self, asked: dict):
         """Have Claude play a test user: where they go in the city, what they ask there and what they are told."""
         known, name = self.city(asked["city"]), asked["name"]
@@ -392,8 +409,10 @@ class Page(http.server.SimpleHTTPRequestHandler):
         repo = Path(known["path"])
         if not repo.is_dir():
             return self.answer(503, {"text": f"The code this city was built from is no longer at {repo}."})
+        if "chat" in asked:
+            return self.reply(repo, name, asked)
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-            said = self.consult(repo, "Choose your six files.", None, manner=VISITOR.replace("NAME", name), schema=VISIT)
+            said = self.consult(repo, "Choose your six files.", None, longest=LONGEST, turns=40, manner=VISITOR.replace("NAME", name), schema=VISIT)
             if said:
                 stops = [{key: str(stop[key])[:400] for key in ("file", "wonders", "finds")} for stop in (said.get("plan") or {}).get("stops", [])[:12]]
                 self.tell({"kind": "done", "text": "", "stops": stops} if stops else {"kind": "error", "text": "Claude didn't choose anywhere to go."})
@@ -471,11 +490,11 @@ class Page(http.server.SimpleHTTPRequestHandler):
         except (OSError, ValueError, KeyError):
             return "- Nothing to report."
 
-    def consult(self, repo: Path, prompt: str, session: str | None, **more) -> dict | None:
+    def consult(self, repo: Path, prompt: str, session: str | None, longest: int = PLANNING, **more) -> dict | None:
         """Tell the page how Claude is getting on, and return its last word, or None if it failed. An old conversation that is gone is no hindrance."""
         for resumed in ([session, None] if session else [None]):
             started = False
-            with contextlib.closing(self.listen(repo, prompt, resumed, longest=PLANNING, first=resumed == session, **more)) as said:
+            with contextlib.closing(self.listen(repo, prompt, resumed, longest=longest, first=resumed == session, **more)) as said:
                 for news in said:
                     if news["kind"] == "error" and resumed and not started:
                         break

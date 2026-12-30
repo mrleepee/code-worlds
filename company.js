@@ -70,3 +70,29 @@ export function noteOn(other, mine, known) {
   if (same && !['time', 'change', 'plan'].includes(mine.view) && !kind && long && other.commit.slice(0, long) !== mine.commit.slice(0, long)) parts.push(`has the city of commit ${other.commit}, yours is ${mine.commit}`);
   return parts.join('; ') || 'here with you';
 }
+
+const COLOURS = ['#146f82', '#b8143f', '#6a3fb5', '#8a5a00', '#17694a', '#a03a8c', '#2457c5', '#a8431c'];
+/** Someone's colour in the list, on the map, in the chat and in the air. White can be read on each. */
+export const colourOf = (id) => COLOURS[(id - 1) % COLOURS.length];
+export const howFar = (metres) => (metres < 6 ? 'right here' : metres < 995 ? `${metres < 100 ? Math.round(metres) : Math.round(metres / 10) * 10} m away` : `${(metres / 1000).toFixed(1)} km away`);
+
+/** Where a marker goes for a point as the camera projects it (x and y from -1 to 1, `behind` the camera or not): on the point, or at the edge nearest to it, with the way to point in radians. */
+export function marker({ x, y, behind }, { width, height, left = 0, right = 0, top = 0, bottom = 0 }) {
+  if (behind) { x = -x; y = -y; }
+  const px = ((x + 1) / 2) * width, py = ((1 - y) / 2) * height, x1 = width - right, y1 = height - bottom;
+  if (!behind && px >= left && px <= x1 && py >= top && py <= y1) return { x: px, y: py, turn: null };
+  const cx = (left + x1) / 2, cy = (top + y1) / 2; let dx = px - cx, dy = py - cy; if (behind && Math.hypot(dx, dy) < 1) dy = 1;
+  const k = Math.min(dx ? (x1 - left) / 2 / Math.abs(dx) : Infinity, dy ? (y1 - top) / 2 / Math.abs(dy) : Infinity);
+  return { x: cx + dx * k, y: cy + dy * k, turn: Math.atan2(dy, dx) };
+}
+/** Move markers that would cover each other apart, each up or down as little as it takes, within the screen. */
+export function spread(markers, wide, high, top, bottom) {
+  const done = [];
+  for (const m of [...markers].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const meets = (y) => done.find((d) => Math.abs(d.x - m.x) < wide && Math.abs(d.y - y) < high); let down = m.y, up = m.y, hit;
+    while ((hit = meets(down))) down = hit.y + high + 0.5;       // a little more, or rounding could make them meet for ever
+    while ((hit = meets(up))) up = hit.y - high - 0.5;
+    m.y = down <= bottom && (down - m.y <= m.y - up || up < top) ? down : up; done.push(m);
+  }
+  return markers;
+}

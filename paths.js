@@ -122,7 +122,7 @@ export class Paths {
   begin(fn = this.fn) {
     if (this.on) return;
     this.clear();
-    for (const id of ['talk', 'card', 'help', 'map', 'levers', 'start', 'code']) if (!this.$(id).hidden) this.shut(id);
+    for (const id of ['menu', 'talk', 'card', 'help', 'map', 'levers', 'start', 'code']) if (!this.$(id).hidden) this.shut(id);
     this.from = { x: this.you.position.x, z: this.you.position.z }; this.on = this.wantAbove = true; this.above = 1; document.body.classList.add('whatif'); this.panel.hidden = this.bar.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground);
     this.before = null; this.open(fn); this.panel.querySelector('button').focus({ preventScroll: true });
   }

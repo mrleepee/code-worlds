@@ -19,6 +19,7 @@ import { choosePull, TINT, Works } from './works.js';
 import { openPlans, Planned } from './planning.js';
 import { Plan } from './plans.js';
 import { openTimeline, TimeBar } from './timebar.js';
+import { colourOf as hueOf } from './company.js';
 import { Together } from './together.js';
 
 const $ = (id) => document.getElementById(id);
@@ -463,7 +464,7 @@ let clock = 0, target = null;
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['menu', 'code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['menu', 'code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card', 'chat']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
@@ -472,6 +473,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
+  if (e.code === 'KeyT' && !e.repeat && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
@@ -728,7 +730,7 @@ function findTarget() {
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
   for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
-  if (together.visiting) { const { person } = together.visiting; add(dist(p, person.position), 4, `Talk to ${together.visitor.name.split(' ')[0]}`, () => together.talkToVisitor(), person.position); }
+  for (const { name, position, g } of together.found) if (position.y < 1 && !together.writingTo(g)) add(dist(p, position), 4, `Talk to ${name.replace(' (test user)', '')}`, () => together.talkTo(g), position);
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
   if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
@@ -818,7 +820,7 @@ function drawMap(hover) {
   for (const { x, z, map: { text, dy } } of shown) mg.fillText(text, mx(z), my(x) + dy);
   const dot = (p, c) => { mg.fillStyle = '#fff'; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 17, 0, 7); mg.fill(); mg.fillStyle = c; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 12, 0, 7); mg.fill(); };
   if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
-  mg.textAlign = 'left'; for (const { person: p } of together.guests.values()) if (p.root.visible) { dot(p.position, '#146f82'); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(p.tag.textContent, mx(p.position.z) + 24, my(p.position.x)); mg.fillStyle = '#146f82'; mg.fillText(p.tag.textContent, mx(p.position.z) + 24, my(p.position.x)); }
+  mg.textAlign = 'left'; for (const { id, name, position: p } of together.found) { const colour = hueOf(id); dot(p, colour); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(name, mx(p.z) + 24, my(p.x)); mg.fillStyle = colour; mg.fillText(name, mx(p.z) + 24, my(p.x)); }
 }
 function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'card'].forEach((id) => { $(id).hidden = true; }); talkingTo = null; drawLevers(); open('levers'); $('levers').querySelector('li button').focus(); } else shut('levers'); }
 /** Load the page again: this city, a change in it, or its timeline at a commit ('' for the latest). */
@@ -848,8 +850,9 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
-const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, open: () => showTogether(), talk, shut, talkingTo: () => talkingTo, showModule, short: (id) => jobs.short(id) }), invited = together.invited();
-function showTogether() { if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start']) if (!$(id).hidden) shut(id); together.show(); }
+const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
+function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
+function showTogether() { clearFor('together'); together.show(); }
 
 // ---- start ----
 $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
@@ -954,7 +957,7 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); updateWhere(); updateHere(); updateSteps();
+  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); together.find(ride.on || look.rise > 0.3, $('start').hidden && !replay.on && shot.at < 0.2 && $('map').hidden); updateWhere(); updateHere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);

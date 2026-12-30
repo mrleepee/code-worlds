@@ -6,8 +6,8 @@
 It prints an invitation. Whoever has joined with it once is there each time they open the city. The invitation stays the same when this program is started
 again, and --new-key makes the old one worthless. serve.py holds a meeting of its own for the windows on this computer, which need no invitation.
 
-A meeting only passes on names and whereabouts. It has no files, can't start Claude and doesn't know serve.py. Every message is taken apart, and only
-the numbers and short words listed in cleaned() go on to the others. Buildings are told apart by a scrambled number that each page works out from its own
+A meeting passes on names, whereabouts and what people write to each other in chat.py. It has no files, can't start Claude and doesn't know serve.py.
+Every message about whereabouts is taken apart, and only the numbers and short words listed in cleaned() go on to the others. Buildings are told apart by a scrambled number that each page works out from its own
 city, so no name of a file reaches the meeting. Nothing is written down.
 What is said to it isn't encrypted. Between networks, put it behind an https address and give that address with --at.
 """
@@ -22,10 +22,13 @@ import threading
 import time
 from pathlib import Path
 
+import chat
+
 PORT = 8768
 KEPT = Path(__file__).resolve().parent / "data" / ".code-worlds" / "meeting.key"  # serve.py never serves a folder of that name, and git ignores data/
 MOST = 24        # people in one meeting
-LARGEST = 2000   # bytes in one message
+LARGEST = 8000   # bytes in one message, enough for the longest text in any script
+REMEMBERED = 1000  # people the meeting knows again when they come back
 GONE = 12        # seconds without a word before someone has left
 ASLEEP = 180     # the same for a window that is hidden, which browsers slow down
 VIEW = re.compile(r"|pr-\d{1,6}|merge-[0-9a-f]{12}|plan|time|change")
@@ -70,21 +73,54 @@ class Meeting:
 
     def __init__(self, clock=time.monotonic, key: str | None = None):
         self.key, self.clock, self.people, self.count, self.lock = key or secrets.token_urlsafe(18), clock, {}, 0, threading.Lock()
+        self.known, self.rooms = {}, chat.Rooms()  # everyone who has been here, by their secret
 
-    def exchange(self, me, said: dict) -> dict:
-        """Take in how someone is, and tell them about the others."""
+    def exchange(self, me, said: dict, since=0) -> dict:
+        """Take in how someone is, and tell them about the others and what was said since."""
         news = cleaned(said)
+        if type(since) is not int:
+            raise ValueError
         with self.lock:
             now = self.clock()
             self.people = {secret: p for secret, p in self.people.items() if now - p["heard"] < (ASLEEP if p["news"]["asleep"] else GONE)}
             if not isinstance(me, str) or me not in self.people:
                 if len(self.people) >= MOST:
                     raise Full
-                self.count += 1
-                me = secrets.token_urlsafe(18)
-                self.people[me] = {"id": self.count}
+                if not isinstance(me, str) or me not in self.known:
+                    self.count += 1
+                    me = secrets.token_urlsafe(18)
+                    self.known[me] = {"id": self.count}
+                    for old in [secret for secret in self.known if secret not in self.people and secret != me][:max(0, len(self.known) - REMEMBERED)]:
+                        del self.known[old]
+                self.people[me] = self.known[me]
             self.people[me].update(news=news, heard=now)
-            return {"me": me, "id": self.people[me]["id"], "others": [{"id": p["id"], **p["news"]} for secret, p in self.people.items() if secret != me]}
+            id_ = self.people[me]["id"]
+            told = {"me": me, "id": id_, "others": [{"id": p["id"], **p["news"]} for secret, p in self.people.items() if secret != me]}
+            names = {p["id"]: p["news"]["name"] for p in self.known.values() if "news" in p}
+        told.update(self.rooms.news(id_, since))
+        about = {line["by"] for line in told["lines"]} | {member for room in told["rooms"] for member in room["members"]}
+        return {**told, "names": {str(n): names[n] for n in about if n in names}}
+
+    def act(self, me, wish: dict) -> dict:
+        """Say something, or open, join or leave a room. Only for someone who is here."""
+        with self.lock:
+            if not isinstance(me, str) or me not in self.people:
+                raise ValueError
+            person, known, here = self.people[me]["id"], {p["id"] for p in self.known.values()}, {p["id"] for p in self.people.values()}
+        match wish:
+            case {"say": text, "room": room}:
+                self.rooms.say(person, room, text)
+            case {"open": name, "with": others, "public": public}:
+                if not isinstance(others, list) or not all(other in known for other in others):
+                    raise ValueError
+                return {"room": self.rooms.open(person, name, others, public, here)}
+            case {"join": room}:
+                self.rooms.join(person, room)
+            case {"quit": room}:
+                self.rooms.quit(person, room)
+            case _:
+                raise ValueError
+        return {}
 
     def leave(self, me) -> None:
         with self.lock:
@@ -140,7 +176,9 @@ class Door(http.server.BaseHTTPRequestHandler):
             if asked.get("leave") is True:
                 self.meeting.leave(asked.get("me"))
                 return self.answer(200, {})
-            self.answer(200, self.meeting.exchange(asked.get("me"), asked["said"]))
+            if "do" in asked:
+                return self.answer(200, self.meeting.act(asked.get("me"), asked["do"]))
+            self.answer(200, self.meeting.exchange(asked.get("me"), asked["said"], asked.get("since", 0)))
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             self.answer(400, {"text": "The meeting didn't understand that. Is everyone's copy of Code Worlds up to date?"})
         except Full:
@@ -194,7 +232,7 @@ def main() -> None:
         options.error("--at takes an address such as http://my-computer:8768, with nothing after it")
     server = hold(chosen.host, chosen.port, kept_key(new=chosen.new_key))
     at = (chosen.at or f"http://127.0.0.1:{chosen.port}").rstrip("/")
-    print(f"In the city, press Together, then Meet people on other computers, and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
+    print(f"In the city, press People, then Meet people on other computers, and give this invitation:\n  {at}/{server.RequestHandlerClass.meeting.key}\nThe meeting ends when this program stops.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

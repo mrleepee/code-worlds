@@ -3,9 +3,9 @@
 Code Worlds turns a codebase into a city you can walk around, so that you can understand a system by exploring it and asking the people in it.
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
 After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Three parts of that are here: walking through a pull request, moving through the history merge by merge, and planning a change with Claude and walking round it before it exists.
-Several developers can also be in the same city at once, each with their own Claude. So far they only see each other; talking, planning and reviewing there together come next.
+Several developers can also be in the same city at once, each with their own Claude. They see each other, find each other and chat; planning and reviewing there together come next.
 
-Status checked on 29 December 2026 against `main` at `01cd41a`, with joining without an invitation and the test user added. How to use what exists is in the [README](README.md).
+Status checked on 29 December 2026 against `main` at `0e5e72d`, with finding people and the chat added. How to use what exists is in the [README](README.md).
 
 ## What holds it together
 
@@ -37,7 +37,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Plan a change with Claude and walk round it before it exists | Done, in a first version |
 | Have Claude write a specification from the plan | Done, in a first version |
 | Have Claude build the planned change | Maybe |
-| Several developers, each with their own Claude, in one city | Started: they see each other, and a test user can join in |
+| Several developers, each with their own Claude, in one city | Started: they see and find each other and chat, and test users can join in |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
@@ -114,15 +114,15 @@ A plan is a proposal, not a fact about the code, so the city keeps the two apart
 
 **The aim:** several developers are in the same city at once, each with their own Claude. They see each other and look at the same code together.
 
-**What works now:** whoever opens the same city on one computer is in it together at once, and a team joins its own meeting once and is then there every time. You see the others walk and fly through the city with their Claudes. Everyone still runs the city on their own computer. The meeting is a small server that passes on names and whereabouts and nothing else. It works between different commits, because people are placed by the building they are near. To try it alone, you can add a test user, whom Claude plays, with a Claude of their own.
+**What works now:** whoever opens the same city on one computer is in it together at once, and a team joins its own meeting once and is then there every time. You see the others walk and fly through the city with their Claudes. Everyone still runs the city on their own computer. A list says who is there and takes you to them, and from the air everyone stands in a pillar of light. They chat with everyone, in private, or in rooms of their own. The meeting is a small server that passes on names, whereabouts and the chat, and nothing else. It works between different commits, because people are placed by the building they are near. To try it alone, you can add up to three test users, whom Claude plays and who write back.
 
 What they might do there next:
 
-- **Talk to each other** where the code they are talking about stands.
+- **Point at code** while they talk, so that a message can take you to the building it is about.
 - **Plan a change together**, with their Claudes, and walk round the same proposal.
 - **Review code together**, by going round a pull request as a group.
 
-**Still to settle:** where a meeting runs when people aren't on one network, and whether one invitation for a whole team is enough to decide who may join. A shared plan or review means passing on more than whereabouts, so what may leave someone's computer has to be decided then. It is also open whether the Claudes work together or each only answers its own developer, as now.
+**Still to settle:** where a meeting runs when people aren't on one network, and whether one invitation for a whole team is enough to decide who may join. A shared plan or review means passing on more than whereabouts and chat, so what may leave someone's computer has to be decided then. It is also open whether the Claudes work together or each only answers its own developer, as now.
 
 ## Also not started
 

@@ -5,7 +5,7 @@ export const NAMES = ['Robin', 'Sam', 'Alex', 'Kim'].map((n) => `${n} (test user
 
 export class Visitor {
   constructor({ modules, nav, at, name }) {
-    Object.assign(this, { modules, nav, name, position: { x: at.x, y: 0, z: at.z }, heading: 0, thinking: false, stops: [], seen: [], now: null, path: null, wait: 3, preparing: false });
+    Object.assign(this, { modules, nav, name, position: { x: at.x, y: 0, z: at.z }, heading: 0, thinking: false, stops: [], seen: [], now: null, path: null, wait: 3 });
     this.claude = { position: { x: at.x + 1.2, y: 0, z: at.z + 0.6 }, heading: 0 }; this.trail = [];
   }
   /** What Claude chose for them, as { file, wonders, finds }. Those the city has no building for are left out. Returns how many are left. */
@@ -47,10 +47,5 @@ export class Visitor {
     const to = trail[i], x = to.x - c.position.x, z = to.z - c.position.z, d = Math.hypot(x, z), most = 0.2;
     if (d > 0.01) c.heading = Math.atan2(x, z);
     const by = d > most ? most / d : 1; c.position.x += x * by; c.position.z += z * by; this.trail = trail.slice(i);
-  }
-  /** What they are up to, in a few words. */
-  note(short) {
-    if (!this.now) return this.preparing ? 'getting ready, Claude is reading the code' : 'looking round';
-    const to = short(this.now.m.id); return `${this.path ? 'going to' : 'at'} ${to}${this.now.wonders ? `: “${this.now.wonders}”` : ''}`;
   }
 }
