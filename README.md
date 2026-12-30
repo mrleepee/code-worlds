@@ -30,12 +30,12 @@ Everyone has a job. Ask any of them what they are responsible for, how it works,
 without them, then pick a colleague and you are taken there. `jobs.js` puts the answers together from the code: descriptions, imports,
 and which function calls which. A call that can't be read from the code for certain is left out, so a missing caller doesn't prove there is none.
 
-Everyone begins with what they do or are responsible for. That is taken from the description in the code, if there is one. For better first lines, and for the many functions without a description, have a model write them:
+Everyone begins with what they do or are responsible for. That is taken from the description in the code, if there is one. For better first lines, and for the many functions without a description, have Claude write them:
 
     python3 introduce.py <city> --try 40      a few from all over the city, printed so you can judge them
     python3 introduce.py <city>               everyone who has no line yet
 
-The code of each goes to your own Claude Code, which gets no tools and checks each line against the code in a second question. The program keeps the lines in `data/<city>/introductions.json`. `--count` says how many there are, `--bare` writes only for those without a description, and `--model` picks the model (Sonnet if left out). `--model ollama:<name>` uses one in [Ollama](https://ollama.com) on your own computer, so that the code stays there and no Claude allowance is spent; Ollama's cloud models are refused. Under such a line the page says which model wrote it, and whether from the authors' description or from the code alone.
+It sends the code of each to your own Claude Code, which gets no tools and checks each line against the code in a second question, and keeps the lines in `data/<city>/introductions.json`. `--count` says how many there are, `--bare` writes only for those without a description, and `--model` picks the model (Sonnet if left out). Under such a line the page says that Claude wrote it, and whether from the authors' description or from the code alone.
 `extract.py` puts the lines back when it builds the city again. Someone whose code has changed goes back to the description until you run `introduce.py` again. Run `speak.py` after it, because new words need a new recording.
 
 Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and type a question about that person, building or district.

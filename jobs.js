@@ -154,11 +154,8 @@ export class Jobs {
     const m = this.modules[id], rank = m.fns.map((f, i) => ({ i, f, by: new Set((this.callers.get(`${id}|${i}`) ?? []).filter(([c]) => c !== id).map(([c]) => c)).size }));
     return rank.sort((a, b) => b.by - a.by || Boolean(b.f.via) - Boolean(a.f.via) || (b.f.uses?.length ?? 0) - (a.f.uses?.length ?? 0) || b.f.b - b.f.a - (a.f.b - a.f.a));
   }
-  /** A line that introduce.py had a model write, which one, and what it was written from, so that nobody takes it for the authors' own words. */
-  written([text, from, by = 'Claude']) {
-    const who = /^claude/i.test(by) ? by : `${by}, a model on the computer that built this city,`;
-    return { text, note: from === 'doc' ? `The description in the code, reworded by ${who.replace(/,$/, '')}` : `Written by ${who} from the code. The authors left no description` };
-  }
+  /** A line that introduce.py had Claude write, and what it was written from, so that nobody takes it for the authors' own words. */
+  written([text, from]) { return { text, note: from === 'doc' ? 'Claude’s wording of the description in the code' : 'Written by Claude from the code. The authors left no description' }; }
   askModule(id, q) {
     const m = this.modules[id], front = this.front(id);
     if (q === JOB) {

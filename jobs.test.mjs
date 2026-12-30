@@ -97,9 +97,6 @@ test('a line written by Claude is used first, and says that Claude wrote it', ()
   assert.equal(queue.text, 'I put a job in line.'); assert.match(queue.note, /^Written by Claude from the code/); assert.equal(queue.code.a, 1);
   assert.equal(api.text, 'I take in uploads.'); assert.match(api.note, /description in the code/);
   assert.equal(all.ask(at('tasks.py', 1), JOB).note, undefined);
-  data.modules['tasks.py'].fns[0].says.push('qwen3:8b'); data.modules['api.py'].says.push('Claude Haiku'); const signed = new Jobs(data);
-  assert.equal(signed.ask(at('tasks.py', 0), JOB).note, 'Written by qwen3:8b, a model on the computer that built this city, from the code. The authors left no description');
-  assert.equal(signed.ask(at('api.py'), JOB).note, 'The description in the code, reworded by Claude Haiku');
 });
 test('someone whose description is only a note in a frame still says who they are', () => {
   const data = structuredClone(world); data.modules['tasks.py'].fns[1].d = '!!! warning "Deprecated"'; data.modules['tasks.py'].doc = '!!! note';
