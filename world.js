@@ -154,8 +154,11 @@ export function benchSpots(m) {
 /** Signs and labels, which have to stay readable after dark. */
 const shining = { signs: [], labels: [] };
 
+/** Signs and labels by day (0) and after dark (1). */
+export function lightSigns(k) { for (const m of shining.signs) m.emissiveIntensity = 0.5 * k; for (const m of shining.labels) m.color.setScalar(1 - 0.22 * k); }
+
 /** One texture holding many signs, and the quads that show them. A sign can have its own colour, and a second line in sub. */
-function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg = '#ffffff', font = 34 } = {}) {
+export function signBoards(entries, { cols = 4, cw = 512, ch = 64, bg = '#0a377d', fg = '#ffffff', font = 34 } = {}) {
   const canvas = document.createElement('canvas'), rows = Math.ceil(entries.length / cols);
   canvas.width = cols * cw; canvas.height = rows * ch;
   const g = canvas.getContext('2d');
@@ -198,6 +201,19 @@ export function label(text, { size = 1, color = '#0a377d', bg = '#ffffff' } = {}
   shining.labels.push(sprite.material); sprite.material.addEventListener('dispose', () => { map.dispose(); shining.labels = shining.labels.filter((m) => m !== sprite.material); });
   sprite.scale.set((canvas.width / 68) * size, size, 1);
   return sprite;
+}
+
+/** The pattern of small waves that the water uses. */
+export function ripples() {
+  const waves = document.createElement('canvas'); waves.width = waves.height = 256;
+  const wg = waves.getContext('2d'), img = wg.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const a = (x / 256) * Math.PI * 2, b = (y / 256) * Math.PI * 2, i = (y * 256 + x) * 4;
+    img.data[i] = 128 + 34 * (Math.sin(3 * a + 2 * b) + 0.6 * Math.sin(7 * a - 5 * b)); img.data[i + 1] = 128 + 34 * (Math.cos(4 * b - 2 * a) + 0.6 * Math.cos(9 * b + 4 * a)); img.data[i + 2] = 235; img.data[i + 3] = 255;
+  }
+  wg.putImageData(img, 0, 0);
+  const ripple = new THREE.CanvasTexture(waves); ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.anisotropy = 8;
+  return ripple;
 }
 
 export function buildWorld(scene, data, kit, colliders) {
@@ -256,14 +272,7 @@ export function buildWorld(scene, data, kit, colliders) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const waves = document.createElement('canvas'); waves.width = waves.height = 256;
-  const wg = waves.getContext('2d'), img = wg.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-    const a = (x / 256) * Math.PI * 2, b = (y / 256) * Math.PI * 2, i = (y * 256 + x) * 4;
-    img.data[i] = 128 + 34 * (Math.sin(3 * a + 2 * b) + 0.6 * Math.sin(7 * a - 5 * b)); img.data[i + 1] = 128 + 34 * (Math.cos(4 * b - 2 * a) + 0.6 * Math.cos(9 * b + 4 * a)); img.data[i + 2] = 235; img.data[i + 3] = 255;
-  }
-  wg.putImageData(img, 0, 0);
-  const ripple = new THREE.CanvasTexture(waves); ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping; ripple.anisotropy = 8;
+  const ripple = ripples();
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), float(new THREE.MeshStandardMaterial({ color: '#17698a', roughness: 0.14 }), ripple));
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, -1.1, 450); sea.receiveShadow = true;
   scene.add(sea);
@@ -496,8 +505,7 @@ export function buildWorld(scene, data, kit, colliders) {
     night = k; pools.visible = k > 0; pools.material.color.set('#ff9f45').multiplyScalar(0.55 * k);
     for (const [material, base] of shiny) material.emissiveIntensity = glowing(base);
     for (const l of levers) for (const [material, , base] of l.paints) material.emissiveIntensity = up[l.id] ? glowing(base) : 0;
-    for (const m of shining.signs) m.emissiveIntensity = 0.5 * k;
-    for (const m of shining.labels) m.color.setScalar(1 - 0.22 * k);
+    lightSigns(k);
   }
   const dark = new THREE.Color('#4c5566'), lit = new THREE.Color('#ffffff');
   function setPower(id, on) {

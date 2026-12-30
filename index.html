@@ -105,7 +105,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 .item em{font-style:normal;font-size:13px;font-weight:500;color:var(--teal-ink);flex:none}.item dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin:3px 0 0}.item dt{color:var(--soft)}.item dd{margin:0;overflow-wrap:anywhere}.item .fresh{font-weight:500;color:var(--teal-ink)}
 .state{font-weight:500}.state s{color:var(--soft);font-weight:400;margin-right:4px}.state.good{color:#17694a}.state.bad{color:var(--coral-ink)}.state.doubt{color:#7a5200}.item pre{white-space:pre-wrap;font:13px/1.45 "Ubuntu Mono",monospace;max-height:220px;overflow:auto;margin:6px 0 0}.item summary{cursor:pointer;color:var(--blue);font-weight:500}.rest{font-size:14px;color:var(--soft)}
 @media(max-width:820px){#replay{left:8px;right:8px;bottom:8px;padding:10px 12px;gap:7px}#rSay{font-size:14.5px;min-height:0;max-height:7.6em;overflow:auto}#rStops span,#rAbout{display:none}#replay .row{gap:6px}#replay button,#replay select{padding:7px 10px}.told{grid-template-columns:1fr}#chart{display:none}#rClock{position:absolute;right:14px;top:14px;flex:none;min-width:0;font-size:14px}#rCount,#rClock span+span{display:none}#replay h2{font-size:19px;padding-right:60px}#replay .row{gap:5px}#replay button,#replay select{padding:6px 8px;font-size:14.5px;min-height:40px}#rPlay{min-width:74px}#parcel{top:70px;left:8px;right:8px;width:auto}body.replaying :is(#where,#find),body.whatif #find{display:none}}
-</style>
+.only-temple,.temple .only-city{display:none}.temple .only-temple{display:block}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -128,8 +128,9 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="here" class="panel" aria-label="The building you are at" hidden><b></b><div class="row"></div></section>
 <section id="menu" class="panel" aria-label="Menu" hidden>
   <header><h2>Menu</h2><div class="row"><button id="bHelp">Help</button><button data-close="menu">Close</button></div></header>
-  <div id="mCity"><h3>City</h3><p></p><p class="others"></p></div>
-  <div><h3>Changes to the code</h3><div class="do">
+  <div id="mCity"><h3>City</h3><p></p><p class="others"></p>
+    <div class="row pick worlds" role="group" aria-label="World"></div></div>
+  <div class="only-city"><h3>Changes to the code</h3><div class="do">
     <button id="bPlan"><b>Plan a change</b><small>Say what you need, and Claude draws it in the city</small></button>
     <button id="bPulls"><b>Pull requests</b><small>Walk through what one changes</small></button>
     <button id="bTime"><b>Timeline</b><small>Watch the city grow, merge by merge</small></button></div></div>
@@ -181,12 +182,12 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
     <dt><b>What breaks if I change it?</b></dt><dd>Ask them “What breaks without you?”</dd>
     <dt><b>What is it connected to?</b></dt><dd>Stand by it and press <kbd>C</kbd>. Teal lines go to what it uses, pink lines to what uses it.</dd>
     <dt><b>Where is that function?</b></dt><dd>Press <kbd>/</kbd> and type its name. You are taken there and shown the code.</dd>
-    <dt><b>Where is everything?</b></dt><dd>Press <kbd>M</kbd> for the map, and click a place to go there</dd>
-    <dt><b>What does a pull request change?</b></dt><dd>Open the Menu, press Pull requests and pick one</dd>
-    <dt><b>What would it take to change it?</b></dt><dd>Open the Menu, press Plan a change and say what you need. Claude draws the change in the city.</dd>
-    <dt><b>How did it get like this?</b></dt><dd>Open the Menu, press Timeline and play the merges, or stop at one and ask at the doors</dd>
-    <dt><b>Who else is here?</b></dt><dd>Press People and pick someone to go to them, or fly up and look for their pillar of light. If you are alone, add a test user.</dd>
-    <dt><b>What do they think?</b></dt><dd>Press <kbd>T</kbd> for the chat, with everyone, one person or a room of your own</dd>
+    <dt class="only-city"><b>Where is everything?</b></dt><dd class="only-city">Press <kbd>M</kbd> for the map, and click a place to go there</dd>
+    <dt class="only-city"><b>What does a pull request change?</b></dt><dd class="only-city">Open the Menu, press Pull requests and pick one</dd>
+    <dt class="only-city"><b>What would it take to change it?</b></dt><dd class="only-city">Open the Menu, press Plan a change and say what you need. Claude draws the change in the city.</dd>
+    <dt class="only-city"><b>How did it get like this?</b></dt><dd class="only-city">Open the Menu, press Timeline and play the merges, or stop at one and ask at the doors</dd>
+    <dt class="only-city"><b>Who else is here?</b></dt><dd class="only-city">Press People and pick someone to go to them, or fly up and look for their pillar of light. If you are alone, add a test user.</dd>
+    <dt class="only-city"><b>What do they think?</b></dt><dd class="only-city">Press <kbd>T</kbd> for the chat, with everyone, one person or a room of your own</dd>
     <dt><b>Anything else</b></dt><dd>Press <kbd>Q</kbd> to ask Claude, who reads the code to answer</dd>
   </dl></div>
   <p id="commit" style="font-size:14.5px;color:var(--soft)"></p>
@@ -195,14 +196,25 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
   <dl class="keys">
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, or click where you want to go</dd>
     <dt><kbd>Shift</kbd></dt><dd>Hold to run</dd>
-    <dt><kbd>F</kbd></dt><dd>Ride the flying carpet, or land. It is the fast way round, and Claude flies with you.</dd>
+    <dt class="only-city"><kbd>F</kbd></dt><dd class="only-city">Ride the flying carpet, or land. It is the fast way round, and Claude flies with you.</dd>
     <dt>Drag, <kbd>←</kbd><kbd>→</kbd></dt><dd>Look around. Scroll to zoom.</dd>
-    <dt id="leverKey"><kbd>L</kbd></dt><dd id="leverHelp">Stop a service and see what goes wrong. The levers around the city do the same.</dd>
+    <dt id="leverKey" class="only-city"><kbd>L</kbd></dt><dd id="leverHelp" class="only-city">Stop a service and see what goes wrong. The levers around the city do the same.</dd>
     <dt><kbd>N</kbd></dt><dd>Switch between day and dusk</dd>
     <dt id="soundKey" hidden><kbd>V</kbd></dt><dd id="soundHelp" hidden>Turn the voices off or on</dd>
     <dt><kbd>Esc</kbd></dt><dd>Close whatever is open</dd>
   </dl></div>
-  <div><h3>Reading a building</h3>
+  <div class="only-temple"><h3>Reading the temple</h3>
+  <dl class="keys">
+    <dt><b>How far in</b></dt><dd>The longest chain of imports that leads there from a gate. No import leads outwards.</dd>
+    <dt><b>Gate</b></dt><dd>Nothing else imports it</dd>
+    <dt><b>Pillar</b></dt><dd>A function or class. Stand by one and press <kbd>E</kbd>.</dd>
+    <dt><b>Length</b></dt><dd>A module’s share of the lines in its gallery</dd>
+    <dt><b>Red, sandy stone</b></dt><dd>Python, and everything else</dd>
+    <dt><b>Tree on the roof</b></dt><dd>No test imports it</dd>
+    <dt><b>In the park</b></dt><dd>No import joins it to the rest</dd>
+    <dt><b>Watch post</b></dt><dd>A test file</dd>
+  </dl></div>
+  <div class="only-city"><h3>Reading a building</h3>
   <dl class="keys">
     <dt><b>Colour, roof</b></dt><dd>Its borough, which is a main part of the system or a technology</dd>
     <dt><b>Size</b></dt><dd>Lines of code. Each workbench is a function; if they don’t all fit, the longest are shown.</dd>
@@ -216,6 +228,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="start" class="panel" hidden><div>
   <h1></h1>
   <p id="intro"></p>
+  <div class="row pick worlds" role="group" aria-label="World"></div>
   <div class="row stories"><button id="bFree">Explore on my own</button></div>
   <p class="others"></p>
 </div></section>

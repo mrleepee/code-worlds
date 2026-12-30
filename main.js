@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections } from './world.js';
+import { buildTemple, sort } from './temple.js';
 import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
 import { NARRATOR, Voices, voiceOf } from './voices.js';
@@ -54,7 +55,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1300);
 const light = new Light(renderer, scene, camera);
 
-const world = buildWorld(scene, data, kit, colliders);
+// The same code can stand as a city or as a temple. What compares versions is only drawn in the city so far.
+const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past ? 'versions' : sort(data.modules).why;
+const invites = () => location.hash.includes('together=');              // nobody is met in the temple yet, so an invitation opens the city
+const temple = wantedWorld === TEMPLE && !noTemple && !invites(), world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
 const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
@@ -66,10 +70,10 @@ const colourOf = (m) => jobs.ward(m.id).color;
 
 // ---- people ----
 const you = people.make(ROLES.you, scene);
-you.position.set(1, 0, -5); you.heading = Math.PI;
+you.position.set(world.start?.x ?? 1, 0, world.start?.z ?? -5); you.heading = Math.PI;
 const cast = data.cast.map((c) => {
   const p = people.make(ROLES[c.role] ?? workerLook(c.id, jobs.boroughs.get(c.borough).color), scene);
-  p.position.set(c.at[0], 0, c.at[1]); p.heading = 0;
+  p.position.set(c.at[0], 0, c.at[1]); p.heading = c.turn ?? 0;
   p.root.rotation.y = p.heading; p.home = p.heading;
   nav.stand(...c.at);
   p.info = c; p.tag = el('span', { className: 'name', textContent: `${c.name} (${c.of})` }); $('names').append(p.tag);
@@ -83,7 +87,7 @@ const hands = Array.from({ length: 6 }, () => { const p = people.make(workerLook
 const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ...ROLES.courier, ...workerLook(`runner${i}`), parts: ['courier__kit'], hat: ROLES.courier.hat }, scene); p.carry(true); p.root.visible = false; return p; });
 
 const claude = makeClaude(people, scene, clawd);
-claude.position.set(2.4, 0, -5); claude.root.visible = false;
+claude.position.set(you.position.x + 1.4, 0, you.position.z); claude.root.visible = false;
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -161,6 +165,7 @@ let question = null, session = null;                                 // the ques
 /** What you are standing in: a building, a district, or else the city. */
 function around() {
   if (inside) return { kind: 'module', id: inside.id };
+  if (temple) return { kind: 'city' };                               // districts are only laid out in the city
   const { x, z } = you.position, d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1);
   return d ? { kind: 'district', id: d.id } : { kind: 'city' };
 }
@@ -202,13 +207,13 @@ function meet(to) {
   if (to.kind === 'step') { timebar.to(to.at); return; }
   const ref = to.kind === 'borough' ? { kind: 'cast', id: jobs.lead(to.id).id } : to, from = asked;
   shut('talk'); cameFrom = from && !same(from, ref) && ['module', 'fn', 'cast'].includes(from.kind) ? { from, to: ref } : null;
-  if (ref.kind === 'cast') { const c = castOf(ref.id); travel(nav.centre(nav.open(c.position.x, c.position.z + 2)), () => askCast(c)); return; }
+  if (ref.kind === 'cast') { const c = castOf(ref.id); const { turn = 0 } = c.info; travel({ ...nav.centre(nav.open(c.position.x + Math.sin(turn) * 2, c.position.z + Math.cos(turn) * 2)), turn }, () => askCast(c)); return; }
   const m = byId.get(ref.id), f = m.fns[ref.fn];
   if (f && !m.benches.some((b) => b.fn === f)) m.benches[m.benches.length - 1] = { ...m.benches.at(-1), fn: f };      // too many for the room, so the smallest makes way
   const bench = f && m.benches.find((b) => b.fn === f);
   if (!bench) { travel(m, () => { crowdAt = -9; updateCrowd(0); converse(ref, ref.kind === 'module' ? keepers.find((k) => k.module === m) : null); }); return; }
-  const x = bench.x + Math.sin(bench.r) * 2.1, z = bench.z + Math.cos(bench.r) * 2.1, within = (at, mid, size) => Math.max(mid - size / 2 + 0.7, Math.min(mid + size / 2 - 0.7, at));
-  travel({ x: within(x, m.x, m.w), z: within(z, m.z, m.d) }, () => { inside = m; wanted = bench; updateCrowd.room = null; updateCrowd(0); askBench(m, bench); });
+  const x = bench.x + Math.sin(bench.r) * 2.1, z = bench.z + Math.cos(bench.r) * 2.1, within = (at, mid, size) => (temple ? at : Math.max(mid - size / 2 + 0.7, Math.min(mid + size / 2 - 0.7, at)));
+  travel({ x: within(x, m.x, m.w), z: within(z, m.z, m.d), turn: temple ? bench.r : 0 }, () => { inside = m; wanted = bench; updateCrowd.room = null; updateCrowd(0); askBench(m, bench); });
 }
 function askCast(person) {
   const off = world.levers.find((l) => l.place === person.info.id && !sim.up[l.id]);
@@ -263,17 +268,17 @@ function trailTo(to) {
   const dots = [];
   for (let i = 1; i < path.length; i++) { const d = dist(path[i - 1], path[i]); for (let s = 0; s < d; s += 1.6) dots.push([path[i - 1].x + ((path[i].x - path[i - 1].x) * s) / d, path[i - 1].z + ((path[i].z - path[i - 1].z) * s) / d]); }
   const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14), new THREE.MeshBasicMaterial({ color: '#ff2e5f' }), dots.length);
-  dots.forEach(([x, z], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.03, z)));
+  dots.forEach(([x, z], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, groundAt(x, z) + 0.03, z)));
   mesh.computeBoundingSphere(); scene.add(mesh);
   trail = { mesh, to };
 }
 function travel(to, then = null) {
   if (replay.on) replay.leave();
   if (!linked) look.over = null;
-  const p = to.door ?? to;
-  if (ride.on && !then) { flyTo({ x: p.x, z: p.z + (to.door ? 1.6 : 0) }, true); return; }
+  const p = to.door?.visit ?? to.door ?? to, turn = to.door?.turn ?? to.turn ?? 0, on = to.door && !to.door.visit ? 1.6 : 0;
+  if (ride.on && !then) { flyTo({ x: p.x, z: p.z + on }, true); return; }
   $('fade').style.opacity = 1;
-  setTimeout(() => { hopOff(); journey.auto = false; you.path = null; you.position.set(p.x, 0, p.z + (to.door ? 1.6 : 0)); you.heading = Math.PI; you.root.rotation.y = Math.PI; look.yaw = 0; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
+  setTimeout(() => { hopOff(); journey.auto = false; you.path = null; you.position.set(p.x, groundAt(p.x, p.z + on), p.z + on); you.heading = you.root.rotation.y = Math.PI + turn; look.yaw = turn; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
 }
 
 // ---- the flying carpet ----
@@ -281,7 +286,7 @@ function flyTo(to, land = false) { look.over = null; journey.auto = false; ride.
 function hopOff() { if (!ride.on) return; ride.stop(you, claude); drawRide(); }
 /** On from anywhere. Off at the door of the building below, or on the nearest open ground. */
 function toggleRide() {
-  if (replay.on) return;
+  if (replay.on || temple) return;
   for (const id of ['talk', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
   if (!ride.on) { trailTo(null); you.path = null; you.trailing = journey.auto = false; ride.start(you); drawRide(); return; }
   const { x, z } = you.position, m = modules.find((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2);
@@ -430,13 +435,13 @@ function drawTraffic() {
 // People you can see: owners bringing work in, and the workers when a queue feeds them.
 const owners = Array.from({ length: 6 }, (_, i) => { const p = people.make(workerLook(`owner${i}`), scene); p.root.visible = false; return p; });
 const depot = first('queue'), counter = first('api');
-const workers = (depot && data.traffic?.workshop ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
+const workers = (depot && data.traffic?.workshop && !temple ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
 const [dx, dz] = counter?.counter ?? first('entrance').stop, DESK = { x: dx, z: dz }, shed = workers.length ? { ...byId.get(data.traffic.workshop).door } : null;
 let trafficAt = 0;
 /** Someone on the move stops while you talk to them. */
 function chatting(p) { if (talkingTo !== p) return false; p.play('Hold'); p.face(you.position.x, you.position.z); return true; }
 function updateTraffic(dt) {
-  if (replay.on) return;
+  if (replay.on || temple) return;
   sim.step(dt);
   for (const paper of sim.papers) {
     if (paper.state !== 'arriving' || paper.owner !== undefined) continue;
@@ -473,11 +478,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
-  if (e.code === 'KeyT' && !e.repeat && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
+  if (e.code === 'KeyT' && !e.repeat && !temple && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
-  if (e.code === 'KeyL' && data.levers.length) { toggleLevers(); return; }
+  if (e.code === 'KeyL' && world.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
   if (e.key === '/') { e.preventDefault(); $('find').querySelector('input').focus(); return; }
   if (e.code === 'Space' && document.activeElement?.tagName === 'BUTTON') return;                 // it presses the button
@@ -496,18 +501,20 @@ canvas.addEventListener('pointermove', (e) => {
   drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
   if (drag.moved > 5) { look.yaw -= dx * 0.005; look.pitch = Math.min(1.35, Math.max(0.05, look.pitch + dy * 0.004)); look.touched = clock; }
 });
+/** Where a line of sight meets ground that goes up and down. */
+function onGround({ origin, direction }) { const p = new THREE.Vector3(); for (let t = 1; t < 120; t += 0.4) if (p.copy(origin).addScaledVector(direction, t).y <= groundAt(p.x, p.z)) return p; return null; }
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 canvas.addEventListener('pointerup', (e) => {
   drag.on = false;
   if (drag.moved > 5) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-  const p = ray.ray.intersectPlane(plane, new THREE.Vector3());
+  const p = temple ? onGround(ray.ray) : ray.ray.intersectPlane(plane, new THREE.Vector3());
   if (p && !replay.on && ride.on && p.distanceTo(you.position) < 400) { if (talkingTo) shut('talk'); flyTo(p); } else if (p && !replay.on && p.distanceTo(you.position) < 90) { you.path = nav.path(you.position, { x: p.x, z: p.z }); journey.auto = false; }
 });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); look.want = Math.min(34, Math.max(3.5, look.want * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 
 let inside = null;
-const nearestModule = (max) => { let best = null, near = max; for (const m of modules) { const d = Math.hypot(Math.max(0, Math.abs(you.position.x - m.x) - m.w / 2), Math.max(0, Math.abs(you.position.z - m.z) - m.d / 2)); if (d < near) { near = d; best = m; } } return best; };
+const nearestModule = (max) => { if (temple) return inside; let best = null, near = max; for (const m of modules) { const d = Math.hypot(Math.max(0, Math.abs(you.position.x - m.x) - m.w / 2), Math.max(0, Math.abs(you.position.z - m.z) - m.d / 2)); if (d < near) { near = d; best = m; } } return best; };
 
 // People are solid: you slide round them, and step back if one walks into you.
 const ROOM = 0.95;
@@ -582,17 +589,22 @@ const easeBehind = (dt) => easeYaw(you.heading + Math.PI, dt);
 const eye = new THREE.Vector3(), aim2 = new THREE.Vector3(), aim = new THREE.Vector3(1, 1.5, -5);
 function clearDistance(from, dir, max) {
   let best = max;
-  const ci = Math.floor(from.x / 8), cj = Math.floor(from.z / 8), reach = Math.ceil(max / 8);
-  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const b of nav.near.get(`${ci + i},${cj + j}`) ?? []) {
-    if (b.owner === inside && inside) continue;
-    if (b.height < 3 || Math.min(b.x1 - b.x0, b.z1 - b.z0) < 1) continue;            // low things and posts are not worth moving for
+  const meets = (b) => {
     let near = 0, far = best;
-    for (const [o, d, lo, hi] of [[from.x, dir.x, b.x0 - 0.3, b.x1 + 0.3], [from.y, dir.y, 0, b.height + 0.4], [from.z, dir.z, b.z0 - 0.3, b.z1 + 0.3]]) {
-      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { near = 1; far = 0; break; } continue; }
+    for (const [o, d, lo, hi] of [[from.x, dir.x, b.x0 - 0.3, b.x1 + 0.3], [from.y, dir.y, b.base ?? 0, b.height + 0.4], [from.z, dir.z, b.z0 - 0.3, b.z1 + 0.3]]) {
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return; continue; }
       const t0 = (lo - o) / d, t1 = (hi - o) / d;
       near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1));
     }
     if (near < far && near > 0) best = Math.min(best, near);
+  };
+  for (const b of world.solids ?? []) meets(b);
+  if (world.solids) return best;
+  const ci = Math.floor(from.x / 8), cj = Math.floor(from.z / 8), reach = Math.ceil(max / 8);
+  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const b of nav.near.get(`${ci + i},${cj + j}`) ?? []) {
+    if (b.owner === inside && inside) continue;
+    if (b.height < 3 || Math.min(b.x1 - b.x0, b.z1 - b.z0) < 1) continue;            // low things and posts are not worth moving for
+    meets(b);
   }
   return best;
 }
@@ -632,35 +644,43 @@ function closeUp(dt) {
   camera.position.lerp(spot.copy(you.position).add(shot.rel), shot.at);
   camera.quaternion.slerp(level.setFromAxisAngle(UP, shot.from), shot.at);
 }
+/** How steeply to look down so that the ground behind you, as on the way down some stairs, doesn't hide you. */
+function overGround(pitch) {
+  const { x, y, z } = you.position, s = Math.sin(look.yaw), c = Math.cos(look.yaw); let up = Math.tan(pitch);
+  for (let t = 1; t <= Math.min(9, look.want); t++) up = Math.max(up, (groundAt(x + s * t, z + c * t) - y - 0.2) / t - 0.1);
+  return Math.min(1.25, Math.atan(up));
+}
+const above = { at: 0.36, v: 0 };
 const reach = { at: 9, v: 0, held: 0, near: 9 }, lift = { at: 0, v: 0 }, rise = { at: 0, v: 0 };
 function moveCamera(dt) {
   // The replay's panel covers the bottom, so the courier goes in the middle of what is left.
   const down = replay.on ? $('replay').offsetHeight / 2 : 0;
   if (down !== moveCamera.down) { moveCamera.down = down; if (down) camera.setViewOffset(innerWidth, innerHeight, 0, down, innerWidth, innerHeight); else camera.clearViewOffset(); }
-  look.lift = glide(lift, inside ? 1 : 0, 0.55, dt);
-  const pitch = look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift;
+  look.lift = glide(lift, inside && !temple ? 1 : 0, 0.55, dt);
+  const flat = look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift;
   aim.lerp(eye.set(you.position.x, you.position.y + 1.55, you.position.z), Math.min(1, dt * 12));
   if (aim.distanceTo(eye) > 12) aim.copy(eye);
-  const dir = new THREE.Vector3(Math.sin(look.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(look.yaw) * Math.cos(pitch));
+  const pitch = temple ? glide(above, overGround(flat), 0.5, dt) : flat, dir = new THREE.Vector3(Math.sin(look.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(look.yaw) * Math.cos(pitch));
   // Come in quickly for a wall, and stay in for a moment, so that passing a row of buildings does not pump the view.
   const want = Math.max(1.5, clearDistance(eye, dir, look.want + (ride.on ? 3 : 0) + ride.rush * 3) - 0.25);
   if (want <= reach.near + 0.05 || (reach.held -= dt) <= 0) { if (want <= reach.near + 0.05) reach.held = 0.45; reach.near = want; }
   look.d = glide(reach, reach.near, reach.near < reach.at ? 0.24 + 0.05 * (reach.at - reach.near) : 0.8, dt);
   camera.position.copy(aim).addScaledVector(dir, look.d);
+  if (temple) camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 1);       // going down the stairs, it stays above them
   // Showing connections lifts the view until you walk again.
   look.rise = glide(rise, look.over ? 1 : 0, 0.8, dt);
   if (look.over) look.from = look.over;
   if (look.rise > 0.002 && look.from) {
     const m = look.from, ends = [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], frame = timebar && !m.id ? timebar.frame(ends, camera) : null, mid = frame?.mid ?? ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
     const wide = frame?.wide ?? Math.min(170, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
-    const focus = new THREE.Vector3(mid[0], 0, mid[1]).addScaledVector(right, $('card').hidden ? 0 : wide * 0.24);
+    const focus = new THREE.Vector3(mid[0], temple ? groundAt(...mid) : 0, mid[1]).addScaledVector(right, $('card').hidden ? 0 : wide * 0.24);
     if (frame) focus.addScaledVector(right, -wide * frame.left).add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * frame.down)); else if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); }      // its panel is on the left, and what is said is below
-    camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
+    camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, focus.y + wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
   if ((voices.busy || voices.waiting) && !replay.on && $('talk').hidden) voices.stop();            // nobody goes on talking once you have left
   closeUp(dt);
-  light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, inside);
+  light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, temple ? null : inside);
 }
 
 // ---- the crowd ----
@@ -675,7 +695,7 @@ function updateCrowd(dt) {
       if (keepers.some((k) => k.module === m)) continue;
       const k = keepers.find((q) => !q.module);
       k.module = m; k.dress(workerLook(m.id, colourOf(m))); k.root.visible = true;
-      k.position.set(m.x + Math.min(2.2, m.w / 2 - 0.4), 0, m.z + m.d / 2 + 0.95); k.heading = k.home = 0; k.root.rotation.y = 0;
+      const { keeper: at, turn = 0 } = m.door; k.position.set(at?.x ?? m.x + Math.min(2.2, m.w / 2 - 0.4), 0, at?.z ?? m.z + m.d / 2 + 0.95); k.heading = k.home = k.root.rotation.y = turn;
     }
   }
   for (const k of keepers) { if (!k.module) continue; const d = dist(k.position, you.position); if (d < 5) k.face(you.position.x, you.position.z); else k.heading = k.home; k.play('Idle'); }
@@ -705,7 +725,8 @@ function updateCrowd(dt) {
   for (const c of cast) { const d = dist(c.position, you.position); if (d < 7) c.face(you.position.x, you.position.z); else c.heading = c.home; c.play('Idle'); }
   seen.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const p of people.all) {
-    const d = dist(p.position, you.position); body.center.copy(p.position).setY(1.2);
+    if (temple) p.position.y = groundAt(p.position.x, p.position.z);
+    const d = dist(p.position, you.position); body.center.copy(p.position).setY(p.position.y + 1.2);
     const far = p !== you && (d > 95 || (d > 14 && !seen.intersectsSphere(body)));       // those near you still cast a shadow into view
     p.detail(d < 30);
     if (p.far !== far) { p.far = far; p.root.children.forEach((c) => { c.visible = !far; }); }
@@ -732,7 +753,8 @@ function findTarget() {
   for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
   for (const { name, position, g } of together.found) if (position.y < 1 && !together.writingTo(g)) add(dist(p, position), 4, `Talk to ${name.replace(' (test user)', '')}`, () => together.talkTo(g), position);
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
-  if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); } else for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
+  if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); }
+  if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
   options.sort((a, b) => a.score - b.score);
@@ -752,13 +774,14 @@ function updateLabels() {
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
-    place($('prompt'), target.at, target.at.label ?? (target.at.fn ? 1.75 : 2.4));
+    place($('prompt'), target.at, (target.at.label ?? (target.at.fn ? 1.75 : 2.4)) + (temple ? groundAt(target.at.x, target.at.z) : 0));
   } else $('prompt').hidden = true;
 }
 const about = (p) => p.about || data.landmarks.filter((l) => l.z < p.z0 && l.z > p.z1).map((l) => l.of).join(', ');
 const PLACE_NAMES = Object.fromEntries([...data.landmarks.map((l) => [l.id, [l.title, l.of]]), ...data.plazas.map((p) => [`square ${p.id}`, [p.name, about(p)]])]), quay = first('entrance').id, gate = first('login')?.id;
 let shownWhere = '';
 function updateWhere() {
+  if (temple) { const [a, b, color] = world.where(you.position, inside); if (a + b !== shownWhere) { shownWhere = a + b; $('where').querySelector('b').textContent = a; $('where').querySelector('span').textContent = b; $('where').style.borderLeft = color ? `8px solid ${color}` : ''; } return; }
   const { x, z } = you.position; let a, b; const ward = inside ? jobs.ward(inside.id) : world.wardAt(x, z), sides = [-12, 12].map((s) => world.wardAt(s, z));
   if (inside) { a = inside.name; b = `${districtOf.get(inside.district).label}, ${ward.name}. ${num(inside.lines)} lines${inside.benches.length < inside.fns.length ? `, ${inside.benches.length} of ${inside.fns.length} functions and types on show` : ''}`; } else if (z > -22) [a, b] = PLACE_NAMES[quay]; else if (gate && z > -31) [a, b] = PLACE_NAMES[gate]; else {
     const d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1), s = data.plazas.find((q) => z < q.z0 && z > q.z1);
@@ -836,7 +859,7 @@ function showPlans(more = {}) {
   open('plans'); openPlans({ $, el, city: data.id, current: data.change?.id, ...more, go: (change) => { if (change === wantedChange) location.reload(); else goTo({ change }); } });
 }
 function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans', 'together']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
-function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
+function toggleMap() { if (temple) return; if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
   const m = modules.find((q) => Math.abs(q.x - x) < q.w / 2 + 0.6 && Math.abs(q.z - z) < q.d / 2 + 0.6);
@@ -850,6 +873,7 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
+if (temple) addEventListener('hashchange', (e) => { if (invites()) { e.stopImmediatePropagation(); location.reload(); } });
 const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
 function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
 function showTogether() { clearFor('together'); together.show(); }
@@ -861,7 +885,7 @@ $('bHelp').onclick = () => open('help');
 $('bMenu').onclick = () => {
   if (!$('menu').hidden) { shut('menu'); return; }
   for (const id of ['map', 'help', 'levers', 'history', 'pulls', 'plans', 'spec', 'together']) if (!$(id).hidden) shut(id);
-  open('menu'); $('menu').scrollTop = 0; $('bPlan').focus({ preventScroll: true });
+  open('menu'); $('menu').scrollTop = 0; $(temple ? 'bHelp' : 'bPlan').focus({ preventScroll: true });
 };
 $('menu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.closest('.pick')) shut('menu'); }, true);
 $('tools').addEventListener('click', (e) => { if (!e.target.closest('#bMenu')) $('menu').hidden = true; }, true);
@@ -877,8 +901,19 @@ document.title = `${data.title} city`; $('mCity').querySelector('p').textContent
 if (data.traffic) $('traffic').ariaLabel = `${data.traffic.many} in the city`; else $('invented').remove();
 for (const p of document.querySelectorAll('.others')) p.replaceChildren(...cities.filter((c) => c.id !== data.id).flatMap((c, i) => [i ? ', ' : 'Other cities: ', el('a', { href: `?city=${encodeURIComponent(c.id)}`, textContent: c.title })]));
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
+// ---- which world the code stands in ----
+for (const box of document.querySelectorAll('.worlds')) {
+  box.replaceChildren(...[['', 'City'], [TEMPLE, 'Temple']].map(([id, name]) => el('button', { textContent: name, ariaPressed: String((id === TEMPLE) === temple), disabled: id === TEMPLE && Boolean(noTemple), onclick: () => { if ((id === TEMPLE) === temple) return; const to = new URLSearchParams(location.search); if (id) to.set('world', id); else to.delete('world'); location.search = to; } })));
+  if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
+}
+if (temple) {
+  for (const id of ['bTogether', 'bRide', 'bMap', 'bLevers']) $(id).hidden = true;
+  for (const b of document.querySelectorAll('.stories button:not(#bFree):not(#stepsAgain)')) b.hidden = true;         // those lead to what is only in the city
+  document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
+  $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
+}
 $('bFree').onclick = () => { shut('start'); works?.summary(); };
-$('intro').textContent = data.change?.plan ? `This is the city with a plan in it: ${data.change.title}. None of it is built. What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out. Ask the people there what it would change for them.` : data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
+if (!temple) $('intro').textContent = data.change?.plan ? `This is the city with a plan in it: ${data.change.title}. None of it is built. What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out. Ask the people there what it would change for them.` : data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
@@ -952,20 +987,24 @@ function step(dt) {
   const p = you.position;
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;
   if (ride.on && (p.y > (inside?.h ?? 0) + 2 || !inside)) inside = null;                        // the roof shuts once you are out through it
+  else if (temple) inside = world.inside(p, inside);
   else if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
   updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
+  if (temple) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
   moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); together.find(ride.on || look.rise > 0.3, $('start').hidden && !replay.on && shot.at < 0.2 && $('map').hidden); updateWhere(); updateHere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
-    camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
-    light.follow(0, -50);
+    if (temple) { const { from, to } = world.view(clock); camera.position.copy(from); camera.lookAt(to); light.follow(0, 120); } else {
+      camera.position.set(-12 + 120 * Math.sin(a), 50, -40 + 120 * Math.cos(a)); camera.lookAt(-34, 6, -96);
+      light.follow(0, -50);
+    }
   }
 }
 if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, ghosts: world.ghosts, plans: showPlans, $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), back: wantedTime !== null ? 'Back to the timeline' : 'Leave', leave: () => goTo({ time: wantedTime }) });
-Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
+if (!temple) Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
 window.city = { together, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
@@ -982,5 +1021,5 @@ if (past) {
 }
 $('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past || invited;
 if (known && !past) works?.summary();
-if (invited) showTogether(); else together.resume();
-(known || past ? renderer.domElement : $('start').querySelector('button:not([hidden])')).focus({ preventScroll: true });
+if (temple) { /* others are told where you are by streets, so nobody is met here yet */ } else if (invited) showTogether(); else together.resume();
+(known || past ? renderer.domElement : $('start').querySelector('.stories button:not([hidden])')).focus({ preventScroll: true });
