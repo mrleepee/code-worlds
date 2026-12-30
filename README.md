@@ -127,6 +127,9 @@ A Python program can be recorded once and played back in its city: what ran when
 Press What if, in the Menu or at a building it was recorded for, to see the logic of one function as paths through a field north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
 Pick another input, and the bright path shows the way the program then goes, with its gates open. Earth paths were taken by other inputs only, and overgrown ones by none.
 
+A doorway stands where the function calls another one whose path the inputs change. Play goes in there, along the path inside, and comes out again where it left, so you follow the input from function to function and from file to file.
+Going the same way through the same function a second time is left out. Where this input goes lists the functions on the journey, each under the one that calls it. When you pick another input, the list marks the function where the two first part, and a button takes you to that gate.
+
 Play goes along the path and looks at each gate. Stop (P), Last gate (,) and Next gate (.) take you through it one decision at a time, from above or on foot. The bar says what each gate
 asked, what the answer was, and in which file and line. Click a gate for its code, how many runs go each way, and an input that goes the other way. Any other function that ran can be picked too. The example has one:
 
@@ -145,9 +148,13 @@ A run can still reach whatever its code reaches, such as a web service or a data
 | `needs` | Libraries that must be there, so that a missing one isn't recorded as the program's own doing |
 | `files` | The made-up files: a name, and its text, a list of lines, or JSON |
 | `inputs` | Each has an `id`, a question to `ask`, and `choices` with an `id`, a `label` and any of `files`, `put`, `without` (names to leave out) and `args`. `"earlier": true` runs the program once before, and `since` holds the `files`, `put` and `without` that changed after that |
-| `open` | The function to show first: `"file.py::Class.method"` |
+| `open` | The function to show first, where the journey starts: `"file.py::Class.method"` |
+| `aside` | Small helpers that Play goes past and the list leaves out, if you like, written the same way |
 | `put` | Text for the places marked `{{name}}` in the made-up files. A choice can have its own |
 | `words` | Plain words to show with a condition or a result, if you like: `"file.py::Class.method#code": "what it means"`, with the code written as in the file. Add `@2` for the second place with the same code |
+
+For more than one thing to follow, add `paths-<name>.json` files beside it. They are recorded together, and the page lets you choose between them by their titles.
+A package that imports itself by its own name, or with `..`, is recorded too: the copy keeps the folder's name.
 
 The recorder stops if `words` name something that is not in the code.
 A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.

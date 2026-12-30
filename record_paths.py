@@ -8,8 +8,9 @@ The project's paths.json says what to run and which inputs can change. README.md
 - From real runs, in a temporary copy of the code with made-up files: which way each call went, step by step.
 
 So the branches are all there, and nothing about the way is guessed. A branch that no input took is only "not seen".
+Which call was made from where is kept too, so a visitor can follow an input from one function into the next.
 The values the program worked with are not kept, only the way taken, the first lines it printed and how the run ended.
-The result goes to data/<project>/paths.json, for paths.js to show.
+The result goes to data/<project>/paths.json, for paths.js to show. A project can have more than one: paths-<name>.json is another set of runs.
 
 Not noted: which half of an "and" or "or" settled it, filters inside comprehensions, a "a if b else c" in the middle of a longer line,
 and choices made by looking something up in a table. Generators and other processes the program starts are not followed.
@@ -40,6 +41,7 @@ HERE = Path(__file__).parent
 MOST_RUNS = 64
 LONGEST = 60  # seconds for one run
 MOST_CALLS, LONGEST_WAY = 40, 400  # kept of one function in one run, and of one call
+MOST_STEPS = 2000  # calls kept of one run, for following it from function to function
 
 
 # ---- reading the logic ----
@@ -239,7 +241,7 @@ class Marked(SourceFileLoader):
 
 class Watch:
     def __init__(self, root: Path, out: Path):
-        self.root, self.out, self.end, self.calls, self.links = root, out, None, {}, Counter()
+        self.root, self.out, self.end, self.calls, self.links, self.trail = root, out, None, {}, Counter(), []
         self.here, self.lock = threading.local(), threading.Lock()
 
     def find_spec(self, name, path=None, target=None):
@@ -284,11 +286,17 @@ class Watch:
         frame = sys._getframe(2)
         while frame and not (where := self.within(frame.f_code.co_filename)):
             frame = frame.f_back
+        fn, above = f"{module}::{name}", self.stack[-1] if self.stack else None
         with self.lock:
             if frame:
-                self.links[where, frame.f_lineno, f"{module}::{name}"] += 1
+                self.links[where, frame.f_lineno, fn] += 1
+            step = None
+            if not pauses and len(self.trail) < MOST_STEPS:  # whom it was called by, after how many decisions there, on which line, and which of its calls it is
+                step = [fn, above["step"], len(above["went"]), above["frame"].f_lineno, None] if above else [fn, None, 0, 0, None]
+                self.trail.append(step)
+                step = len(self.trail) - 1
         if not pauses:
-            self.stack.append({"fn": f"{module}::{name}", "went": [], "before": sys.exc_info()[1]})
+            self.stack.append({"fn": fn, "went": [], "before": sys.exc_info()[1], "step": step, "frame": sys._getframe(1)})
 
     def leave(self):
         done, error = self.stack.pop(), sys.exc_info()[1]
@@ -298,6 +306,8 @@ class Watch:
         with self.lock:
             calls = self.calls.setdefault(done["fn"], [])
             if len(calls) < MOST_CALLS:
+                if done["step"] is not None:
+                    self.trail[done["step"]][4] = len(calls)
                 calls.append(note)
 
     def within(self, filename: str) -> str | None:
@@ -314,15 +324,17 @@ class Watch:
         return at
 
     def save(self):
-        self.out.write_text(json.dumps({"calls": self.calls, "links": [[*what, n] for what, n in self.links.items()], "end": self.end}))
+        self.out.write_text(json.dumps({"calls": self.calls, "links": [[*what, n] for what, n in self.links.items()], "trail": self.trail, "end": self.end}))
 
-    def run(self, module: str, args: list) -> None:
+    def run(self, module: str, args: list, package: bool) -> None:
         builtins._gate_, builtins._case_, builtins._enter_, builtins._leave_ = self.gate, self.note, self.enter, self.leave
         builtins._caught_, builtins._fell_ = self.caught, self.fell
         atexit.register(self.save)
         sys.meta_path.insert(0, self)
         sys.argv = [module, *args]
         sys.path[0] = str(self.root)  # what "python -m" would put there, in place of this file's own folder
+        if package:  # code that imports itself by the name of its package, or from ".."
+            sys.path.insert(1, str(self.root.parent))
         self.end = {"how": "finished", "text": ""}
         try:
             runpy.run_module(module, run_name="__main__", alter_sys=True)
@@ -364,7 +376,8 @@ def files_for(conf: dict, choices: tuple, earlier: bool = False) -> dict:
 def run_once(conf: dict, root: Path, choices: tuple) -> dict:
     with tempfile.TemporaryDirectory() as d:
         top = Path(d).resolve()
-        code, work, out = top / "code", top / "work", top / "seen.json"
+        code, work, out = top / "code" / (root.resolve().name or "root"), top / "work", top / "seen.json"
+        package = (root / "__init__.py").exists()
         for pattern in conf.get("copy", ["**/*.py"]):
             for path in root.glob(pattern):
                 to = code / path.relative_to(root)
@@ -387,7 +400,7 @@ def run_once(conf: dict, root: Path, choices: tuple) -> dict:
             for name in files:
                 (work / name).unlink()
         lay(work, files_for(conf, choices))
-        done = go([str(Path(__file__).resolve()), "--watch", str(code), str(out), conf["run"]])
+        done = go([str(Path(__file__).resolve()), "--watch", str(code), str(out), "package" if package else "folder", conf["run"]])
         if not out.exists():
             sys.exit(f"Nothing was recorded for {' + '.join(c['label'] for c in choices)}:\n{done.stderr[-1500:]}")
         found = json.loads(out.read_text())
@@ -431,26 +444,54 @@ def record(conf: dict, root: Path) -> dict:
                             step["calls"].append(to)
     runs = {}
     for choices, run in zip(combinations, found):
-        went = {}
+        went, kept = {}, {}
         for name, calls in run["calls"].items():
             about = maps[name]
             for one in calls:
-                one["went"] = [w for w in one["went"] if w[0] in about["keys"] or w[0] == -1]
+                one["kept"] = [w[0] in about["keys"] or w[0] == -1 for w in one["went"]]
+            kept[name] = [one.pop("kept") for one in calls]
+            for one, keep in zip(calls, kept[name]):
+                one["went"] = [w for w, stays in zip(one["went"], keep) if stays]
                 if one not in about["calls"]:
                     about["calls"].append(one)
                 went.setdefault(name, []).append(about["calls"].index(one))
-        runs["|".join(c["id"] for c in choices)] = {"calls": went, "end": run["end"], "printed": run["printed"]}
+        runs["|".join(c["id"] for c in choices)] = {"calls": went, "trail": trail_of(run["trail"], went, kept, maps), "end": run["end"], "printed": run["printed"]}
     first = conf.get("open")
-    if first and first not in maps:
-        sys.exit(f"paths.json opens with {first}, which no run went into.")
+    for name in [*([first] if first else []), *conf.get("aside", [])]:
+        if name not in maps:
+            sys.exit(f"paths.json names {name}, which no run went into.")
     for name in [n for n, about in maps.items() if not about["keys"]]:
         del maps[name]
         for run in runs.values():
             run["calls"].pop(name, None)
     for about in maps.values():
         del about["keys"]
-    return {"open": first or next(iter(maps)), "inputs": [{**{k: i[k] for k in ("id", "ask")}, "choices": [{k: c[k] for k in ("id", "label") if k in c} for c in i["choices"]]} for i in inputs],
+    return {"open": first or next(iter(maps)), "aside": conf.get("aside", []), "inputs": [{**{k: i[k] for k in ("id", "ask")}, "choices": [{k: c[k] for k in ("id", "label") if k in c} for c in i["choices"]]} for i in inputs],
             "maps": maps, "runs": runs}
+
+
+def trail_of(trail: list, went: dict, kept: dict, maps: dict) -> list:
+    """One run's calls in the order they were made: [function, which of its calls, the step that made it, after how many decisions there, on which line].
+
+    A function without a decision has no map, so whatever it called counts as called from where it was called itself.
+    """
+    out, place = [], {}  # place: where each step went, or for one that is left out, where it was called from
+    for n, (name, above, after, line, which) in enumerate(trail):
+        if above is None:
+            at = [None, 0, 0]
+        else:
+            there, parent = place[above]
+            if there is None:  # the caller is left out
+                at = parent
+            else:
+                calls = kept[trail[above][0]]
+                at = [there, sum(calls[trail[above][4]][:after]), line]
+        if which is None or not maps[name]["keys"]:
+            place[n] = (None, at)
+        else:
+            place[n] = (len(out), at)
+            out.append([name, went[name][which], *at])
+    return out
 
 
 def every(steps, what: str):
@@ -495,23 +536,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", type=Path, help="the project folder, with its city.json and paths.json")
     folder = parser.parse_args().project.resolve()
-    city, conf = (json.loads((folder / name).read_text()) for name in ("city.json", "paths.json"))
+    city = json.loads((folder / "city.json").read_text())
     from extract import languages  # here, not above: the program being watched may have an extract of its own
     if "python" not in languages(city):
         sys.exit("Only Python programs can be recorded so far, and \"language\" in city.json doesn't list Python.")
     root = ((folder / Path(city["repo"]).expanduser()).resolve() / city["root"]).resolve()
-    found = record(conf, root)
+    sets = []
+    for path in [folder / "paths.json", *sorted(folder.glob("paths-*.json"))]:
+        conf = json.loads(path.read_text())
+        found = record(conf, root)
+        about = {"title": conf["title"], "about": conf.get("about", ""),
+                 "commit": git(root, "rev-parse", "--short", "HEAD"), "on": date.today().isoformat()}
+        sets.append({**about, **found})
+        ends = Counter(run["end"]["how"] for run in found["runs"].values())
+        print(f"{conf['title']} {len(found['runs'])} runs: {', '.join(f'{n} {how}' for how, n in ends.items())}. The logic of {len(found['maps'])} functions.")
     out = HERE / "data" / folder.name
     out.mkdir(parents=True, exist_ok=True)
-    about = {"title": conf["title"], "about": conf.get("about", ""),
-             "commit": git(root, "rev-parse", "--short", "HEAD"), "on": date.today().isoformat()}
-    (out / "paths.json").write_text(json.dumps({**about, **found}, ensure_ascii=False, separators=(",", ":")))
-    ends = Counter(run["end"]["how"] for run in found["runs"].values())
-    print(f"{len(found['runs'])} runs: {', '.join(f'{n} {how}' for how, n in ends.items())}. The logic of {len(found['maps'])} functions.")
+    (out / "paths.json").write_text(json.dumps({"sets": sets}, ensure_ascii=False, separators=(",", ":")))
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--watch"]:  # the program being watched, started by run_once
-        Watch(Path(sys.argv[2]), Path(sys.argv[3])).run(sys.argv[4], sys.argv[5:])
+        Watch(Path(sys.argv[2]), Path(sys.argv[3])).run(sys.argv[5], sys.argv[6:], sys.argv[4] == "package")
     else:
         main()

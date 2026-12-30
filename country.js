@@ -26,6 +26,7 @@ const MODELS = {
   home: () => cottage('#fff6e2', '#b5532a', '#ffd76a'), cottage: () => cottage('#e6dcc8', '#a68c5b', '#7f8c8d'), empty: () => cottage('#c9ccc0', '#8f9686', '#7f8c8d'),
   post: () => mergeGeometries([box(0.2, 2.3, 0.2, 0, 1.15, 0, WOOD), box(1.5, 0.36, 0.1, 0.55, 1.95, 0, PALE), box(1.5, 0.36, 0.1, -0.55, 1.5, 0, PALE)]),
   flag: () => mergeGeometries([box(0.12, 3.6, 0.12, 0, 1.8, 0, '#ffffff'), box(1.6, 0.9, 0.06, 0.85, 3.1, 0, '#ff2e5f')]),
+  door: () => mergeGeometries([box(0.4, 2.9, 0.5, -1, 1.45, 0, '#f4ead2'), box(0.4, 2.9, 0.5, 1, 1.45, 0, '#f4ead2'), box(2.8, 0.45, 0.6, 0, 3.05, 0, '#2f6f9f'), box(1.6, 2.7, 0.08, 0, 1.35, -0.1, '#2b3d4a')]),
   tree: () => mergeGeometries([box(0.5, 2.2, 0.5, 0, 1.1, 0, WOOD), ball(1.9, 0, 3.4, 0, LEAF), ball(1.4, 1.1, 2.9, 0.5, LIGHT), ball(1.3, -1, 3, -0.4, '#5d9a4c')]),
   hedge: () => ball(1, 0, 0.6, 0, LEAF, 0.85),
   sheep: () => mergeGeometries([ball(0.75, 0, 0.95, 0, '#fffdf4', 0.8), ball(0.6, 0, 1, -0.55, '#fffdf4', 0.85), box(0.4, 0.45, 0.5, 0, 1.15, 0.85, '#4a4038'), ...[[-0.3, 0.4], [0.3, 0.4], [-0.3, -0.6], [0.3, -0.6]].map(([x, z]) => box(0.14, 0.6, 0.14, x, 0.3, z, '#4a4038'))]),

@@ -31,7 +31,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | A fast ride: a flying carpet, with Claude on jets beside you | Done |
 | Choose a pull request and walk through what it changes | Done for Python, Rust and JavaScript code |
 | A timeline of the city, merge by merge | Done, for the latest 100 merges |
-| **Different inputs, different code paths** | **In progress: one function's logic at a time, for recorded inputs** |
+| **Different inputs, different code paths** | **In progress: follow an input from function to function, for recorded inputs** |
 | Labels for what is read, simulated or recorded | Partly |
 | An example city that shows all of this | Partly |
 | Plan a change with Claude and walk round it before it exists | Done, in a first version |
@@ -66,7 +66,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 ## In progress
 
 - **Other worlds.** The same modules can stand as a temple inspired by Angkor Wat instead of a city, and you can switch between the two. There you can walk, fly, use the map, ask people and Claude, read the code, and meet and chat with others, whichever world they are in. Still to come are pull requests, plans, the timeline and What if there, room for larger codebases, and modules that keep their place.
-- **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
+- **Code paths**, described next. The What if button shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate and on into the functions it calls.
 
 ## The next big thing: inputs that change the story
 
@@ -84,9 +84,11 @@ What a visitor should be able to do:
 
 **What works now:** in the example city you can open any of the builder's functions that ran as a field with paths. An `if` splits the path into THEN and ELSE, loops go round, a decision inside another stands on that branch, and a `return` is a cottage where a path ends. You can play the path, stop, go back to the last gate or on to the next, and always see which file and line you are at. You change two inputs, and the bright path shows the way the program goes. All 32 combinations are real recorded runs. The paths that only other inputs took are bare earth, the ones nobody took are overgrown, and a decision can say which input goes the other way.
 
+An input is followed from one function into the next, also into other files. Doorways stand where that happens, and a list shows the whole journey. Pick another input, and the city says in which function and at which gate the two first part, and takes you there. It works on a codebase of your own once you describe a few inputs for a part that is safe to run.
+
 **Where the paths come from:** both the code and real runs. The code gives the paths, and the runs say which were taken. Nothing is simulated. An overgrown path only means that none of these runs took it, because a recording can't say whether some other input would.
 
-**What is missing:** typing an input of your own, since each combination is recorded beforehand. The map shows one function at a time, and you go from one to the next by hand. A choice made by looking something up in a table has no fork. Only Python programs can be recorded, and generators are drawn but not followed.
+**What is missing:** typing an input of your own, since each combination is recorded beforehand. The map shows one function at a time, never two journeys side by side. A choice made by looking something up in a table has no fork. Only Python programs can be recorded, and generators are drawn but not followed.
 
 ## Partly done
 
