@@ -12,7 +12,7 @@ export class Tester {
   /** `team` is the Together of this page, `line` makes a line to its meeting. */
   constructor(team, line) {
     this.team = team; this.line = line; const taken = [...team.guests.values()].map((g) => g.told.name).concat(team.testers.map((t) => t.name)), i = Math.max(0, NAMES.findIndex((n) => !taken.includes(n)));
-    this.name = NAMES[i]; this.first = this.name.split(' ')[0]; this.replies = new Replies({ first: this.first, body: () => this.brief(), say: (room, text) => this.say(room, text), tell: (news) => team.box.answering(this.id, this.first, news) });
+    this.name = NAMES[i]; this.first = this.name.split(' ')[0]; this.replies = new Replies({ first: this.first, body: () => this.brief(), say: (room, text, here) => this.say(room, text, here), who: () => this.link?.me, tell: (news) => team.box.answering(this.id, this.first, news) });
     const { you: { position: { x, z } }, nav, modules, data } = team;
     this.near = new Surroundings(data.id, modules); this.body = new Visitor({ modules, nav, at: nav.centre(nav.open(x + 3 + i * 2, z - 3 - i)), name: this.name }); this.turn = i * 2;
   }
@@ -50,7 +50,7 @@ export class Tester {
   hello() { const { at } = this; return `Hi, I’m ${this.first}. I’m new here and finding my way round${at ? `. I’m ${this.body.path ? 'heading for' : 'over by'} ${this.team.short(at.id)}` : ''}. What are you working on?`; }
   /** What Claude is told, to answer as them. */
   brief() { const { now, path } = this.body; return { city: this.team.data.id, name: this.first, at: this.at ? `${this.at.id}${now?.wonders && !path ? `, where you wondered: ${now.wonders}` : ''}`.slice(0, 280) : null }; }
-  async say(room, text) { for (let i = 0; i < 3 && this.go; i++) { if ((await this.link.act({ say: text.slice(0, 1500), room })).status === 200) return true; await wait(1500); } return false; }
+  async say(room, text, here = () => true) { for (let i = 0; i < 3 && this.go && here(); i++) { if ((await this.link.act({ say: text.slice(0, 1500), room })).status === 200) return true; await wait(1500); } return false; }
 }
 /** Ask serve.py for one thing and wait for how it ends. */
 async function ask1(where, body, signal) { let end = {}; await ask(body, (news) => { if (news.kind === 'done' || news.kind === 'error') end = news; }, signal, (_, how) => fetch(where, how)); return end; }

@@ -1,5 +1,6 @@
 // The chat window: the rooms you are in, what is said there, and starting a new one. chat.js keeps track of it all, and together.js holds the line to the meeting.
 import { colourOf } from './company.js';
+import { LONGEST } from './replies.js';
 
 const clock = (on) => new Date(on * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -23,18 +24,23 @@ export class ChatBox {
   go(room) { this.drafts.set(this.room, this.input.value); this.room = room; this.input.value = this.drafts.get(room) ?? ''; this.shown = this.drawn = this.placed = null; this.choosing = null; }
   async send() {
     const text = this.input.value.trim(), { room } = this; if (!text) return; this.input.value = ''; this.notes.delete(room);
-    const { status } = await this.team.line?.act({ say: text, room }) ?? { status: 0 }; if (status === 200) { this.team.call(room, text); return; }
+    const { line } = this.team, { status } = await line?.act({ say: text, room }) ?? { status: 0 }; if (status === 200) { this.team.call(line, room, text); return; }
     this.note(room, status === 400 ? 'That wasn’t sent. Wait a moment, then try again.' : 'That wasn’t sent, because I can’t reach the meeting.'); if (this.room === room && !this.input.value) this.input.value = text; else this.drafts.set(room, text);
   }
   /** Something only you see, below the messages. */
   note(room, text) { this.notes.set(room, text); this.draw(); }
   /** Someone whom Claude plays begins or stops writing, or can't answer. */
   answering(id, name, { room, on, text }) {
-    if (text) this.notes.set(room, text); else { const all = this.busy.get(room) ?? new Map(); if (on) { if (!all.has(id)) all.set(id, { name, since: Date.now() }); this.notes.delete(room); } else all.delete(id); this.busy.set(room, all); }
+    if (text) this.notes.set(room, text); else { const all = this.busy.get(room) ?? new Map(); if (on) { all.set(id, { name, since: Date.now() }); this.notes.delete(room); } else all.delete(id); this.busy.set(room, all); }
     this.draw();
   }
+  /** Someone whom Claude played has gone, or began afresh, so what they were writing won't come. */
+  gone(id) { for (const [room, all] of this.busy) { const was = all.get(id); if (was) { all.delete(id); this.notes.set(room, `${was.name} left before the answer was ready.`); } } }
+  /** In another meeting, the same number is another room. */
+  forget() { for (const kept of [this.busy, this.notes, this.drafts]) kept.clear(); this.go(0); }
   /** Who is writing, or why nobody will answer yet. */
   waitingFor(room, last) {
+    for (const [id, b] of this.busy.get(room.id) ?? []) if (Date.now() - b.since > (LONGEST + 10) * 1000) this.gone(id);
     const busy = [...(this.busy.get(room.id)?.values() ?? [])], { chat, team } = this, names = busy.map((b) => b.name).join(' and ');
     if (busy.length) return `${names} ${busy.length > 1 ? 'are' : 'is'} writing…${busy.some((b) => Date.now() - b.since > SLOW) ? ' Claude is taking its time, and may be reading the code.' : ''}`;
     if (last?.by !== chat.id) return '';

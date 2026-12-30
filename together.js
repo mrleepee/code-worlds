@@ -128,27 +128,29 @@ export class Together {
     const { x, z } = this.you.position, p = t.body.position; return Math.hypot(x - p.x, z - p.z) < 7 ? this.you.position : null;
   }
 
-  // ---- your own other windows, which are people in the meeting too, with nobody at them while you are here ----
+  // ---- your own other windows, which are people in the meeting too, with nobody at them while you write here ----
   toWindows(news) { this.windows.postMessage({ key: this.meeting?.key, from: this.line?.id, ...news }); }
   /** Once for each time you come into a meeting: the windows of this browser learn which people they are. */
-  greetWindows() { const as = `${this.meeting.key} ${this.line.id}`; if (this.greeted === as) return; this.greeted = as; this.own.clear(); this.toWindows({ kind: 'here', ask: true }); }
+  greetWindows() { const { me, id } = this.line; if (this.greeted === me) return; const was = this.greetedAs; if (this.greeted) this.box.forget(); this.greeted = me; this.greetedAs = id; this.own.clear(); this.toWindows({ kind: 'here', ask: true, was }); }
   /** What another window of this browser says. No other site can say anything here. */
-  fromWindow({ key, from, kind, ask, to, room, text, on, name }) {
+  fromWindow({ key, from, kind, ask, was, to, room, text, on, name }) {
     if (this.gone || !this.line?.id || key !== this.meeting?.key || from === this.line.id) return;
-    if (kind === 'here') { this.own.add(from); this.shown = ''; if (ask) this.toWindows({ kind: 'here' }); }
+    if (kind === 'here') { if (was !== from) this.own.delete(was); this.own.add(from); if (ask) this.quit(from); this.shown = ''; if (ask) this.toWindows({ kind: 'here' }); }
     if (kind === 'write' && to === this.line.id) {
-      this.standIn ??= new Replies({ first: `${this.name}’s Claude`, back: () => document.hasFocus(), body: () => ({ city: this.data.id, name: 'Claude', away: this.name, at: this.near.last?.id ?? null }), tell: (news) => this.toWindows({ kind: 'answer', name: `${this.name}’s Claude`, ...news }),
+      this.standIn ??= new Replies({ first: `${this.name}’s Claude`, who: () => this.line?.me, body: () => ({ city: this.data.id, name: 'Claude', away: this.name, at: this.near.last?.id ?? null }), tell: (news) => this.toWindows({ kind: 'answer', name: `${this.name}’s Claude`, ...news }),
         say: async (where, words) => (await this.line?.act({ say: words.slice(0, 1500), room: where }))?.status === 200 });
       this.standIn.hear(room, text);
     }
     if (kind === 'answer') { clearTimeout(this.stirs?.get(from)); this.box.answering(from, name, { room, on, text }); }
   }
+  /** They can't be writing any more. */
+  quit(id) { if (this.stirs?.has(id)) { clearTimeout(this.stirs.get(id)); this.stirs.delete(id); } this.box.gone(id); }
   playable(id) { return this.own.has(id) || this.testers.some((t) => t.id === id); }
 
   // ---- talking ----
   /** You wrote something here: have whoever Claude plays answer it, if it is for them. */
-  async call(id, text) {
-    const { line } = this; for (let i = 0; i < 20 && !line.chat.rooms.has(id); i++) await wait(100);       // a room that was just opened
+  async call(line, id, text) {
+    for (let i = 0; i < 20 && !line.chat.rooms.has(id); i++) await wait(100);       // a room that was just opened
     const room = line.chat.rooms.get(id), { x, z } = this.you.position, far = (g) => (g.at ? Math.hypot(g.at.x - x, g.at.z - z) : Infinity); if (!room || this.line !== line) return;
     const playable = [...this.guests.values()].filter((g) => this.playable(g.id)).sort((a, b) => far(a) - far(b)).map((g) => ({ id: g.id, first: g.told.name.replace(' (test user)', '') }));
     for (const { id: who, first } of answering(text, room, { playable, present: [...this.guests.values()].filter((g) => this.playable(g.id) || !g.told.away).map((g) => g.id) })) {
@@ -177,7 +179,7 @@ export class Together {
     for (const p of [person, claude]) { p.root.visible = false; p.shownFrom = FAR; p.tag = this.el('span', { className: 'name guest', hidden: true }); this.$('names').append(p.tag); }
     carpet.visible = false; return { person, claude, carpet };
   }
-  away(id) { const g = this.guests.get(id); this.guests.delete(id); this.hide(g); this.spare.push(g); }
+  away(id) { const g = this.guests.get(id); this.guests.delete(id); this.quit(id); this.hide(g); this.spare.push(g); }
   hide(g) { g.person.root.visible = g.claude.root.visible = g.carpet.visible = false; g.person.tag.hidden = g.claude.tag.hidden = true; }
   get labelled() { return [...this.guests.values()].flatMap((g) => [g.person, g.claude]); }
   /** Those you can bump into. */
