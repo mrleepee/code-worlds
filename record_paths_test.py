@@ -1,8 +1,12 @@
 """python3 -m unittest record_paths_test: a tiny program, run with every combination of its inputs."""
 import json
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 import record_paths
 
@@ -112,6 +116,32 @@ class Recording(unittest.TestCase):
         self.refuses("there 0 times", words={"main.py::main#gone": "?"})
         self.refuses("outside the made-up files", files={"in": "12", "../out": "x"})
         self.refuses("need the Python library", needs=["no_such_library"])
+
+
+class Cities(unittest.TestCase):
+    def main(self, language):
+        """What main writes for a city in this language, or in these."""
+        with tempfile.TemporaryDirectory() as d:
+            root, project = Path(d) / "code", Path(d) / "projects" / "tiny"
+            root.mkdir()
+            project.mkdir(parents=True)
+            for name, text in {"main.py": MAIN, "helper.py": HELPER, "page.js": "export const a = 1;\n"}.items():
+                (root / name).write_text(text)
+            (project / "city.json").write_text(json.dumps({"title": "T", "repo": "../../code", "root": ".", **({"language": language} if language else {})}))
+            (project / "paths.json").write_text(json.dumps({**CONF, "inputs": CONF["inputs"][:1]}))
+            with patch.object(record_paths, "HERE", Path(d)), patch.object(sys, "argv", ["record_paths.py", str(project)]), redirect_stdout(StringIO()):
+                record_paths.main()
+            return json.loads((Path(d) / "data" / "tiny" / "paths.json").read_text())
+
+    def test_the_python_in_a_city_that_has_it(self):
+        for language in (None, "python", ["python"], ["python", "javascript"], ["javascript", "python"]):
+            with self.subTest(language):
+                self.assertEqual({about["module"] for about in self.main(language)["maps"].values()}, {"main.py", "helper.py"})
+
+    def test_a_city_without_python(self):
+        for language in ("rust", ["javascript"]):
+            with self.subTest(language), self.assertRaisesRegex(SystemExit, "Only Python"):
+                self.main(language)
 
 
 class Example(unittest.TestCase):
