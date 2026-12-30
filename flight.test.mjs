@@ -78,3 +78,20 @@ test('it lands on open ground, not on a wall or under a roof', () => {
   const f = new Flight([{ x0: -6, z0: -6, x1: 6, z1: 6, height: 8 }], bounds), p = f.clearing(1, 0, nav);
   assert.ok(!nav.blocked[nav.cell(p.x, p.z)]); assert.equal(f.top(p.x, p.z), 0); assert.ok(Math.hypot(p.x - 1, p.z) < 9);
 });
+test('over ground that rises it keeps clear of it, and lands on it', () => {
+  const hill = (x, z) => (Math.abs(z - 60) < 20 ? 24 : 1.5), f = new Flight([], bounds, hill); f.start(0, 0, 0); assert.equal(f.y, 1.5);
+  for (let i = 0; i < 180; i++) f.step(DT); assert.ok(Math.abs(f.y - 11.5) < 0.3);
+  f.go({ x: 0, z: 60 }, true); let down = false; for (let i = 0; i < 1200 && !down; i++) { down = f.step(DT); if (f.on) assert.ok(f.y >= hill(f.x, f.z) - 0.01); }
+  assert.ok(down); assert.equal(f.y, 24);
+});
+test('it comes down through leaves, but never through a roof', () => {
+  const nav = new Nav(bounds), f = new Flight([{ ...block(0, 0, 20), soft: true }], bounds); assert.deepEqual(f.clearing(0, 0, nav), { x: 0, z: 0 });
+  f.tall.push(block(0, 0, 8, 2)); const p = f.clearing(0, 0, nav); assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) >= 2.8);
+});
+test('taking off right below something tall, or meeting it on the way up a slope, it never jumps', () => {
+  for (const base of [0, 15]) for (const fast of [false, true]) for (const near of [3, 8, 14, 25]) for (const dt of [1 / 60, 1 / 30]) {
+    const f = new Flight([block(0, near + 6, base + 34, 6)], bounds, (x, z) => base + (z > near - 2 ? 6 : 0)); f.start(0, 0, 0); let was = f.y;
+    for (let t = 0; t < 9; t += dt) { f.step(dt, { forward: 1, fast }); assert.ok(f.y - was < (dt > 0.02 ? 2 : 1), `${was} to ${f.y} at ${t.toFixed(2)}, ${base}, ${near}, ${fast}`); was = f.y; }
+    assert.ok(f.z > near + 20, `held up at ${f.z}`);
+  }
+});

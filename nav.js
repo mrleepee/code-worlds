@@ -1,4 +1,7 @@
 // Walls you cannot walk through, and routes around them.
+/** Where to stand at the door of a building. A world may say so; in the city every door is on the south side. */
+export const atDoor = ({ door }) => door.visit ?? { x: door.x, z: door.z + 1.6 };
+
 const CELL = 1, MARGIN = 0.42;
 
 export class Nav {
@@ -29,6 +32,16 @@ export class Nav {
         if (z >= z0 - MARGIN && z <= z1 + MARGIN) this.blocked[r * this.w + c] = 1;
       }
     }
+  }
+
+  /** Shut every place that can't be walked to from here, such as the far side of a moat, so that nobody is sent there. */
+  within(x, z) {
+    const seen = new Uint8Array(this.blocked.length), todo = [this.cell(x, z)]; seen[todo[0]] = 1;
+    while (todo.length) {
+      const i = todo.pop(), c = i % this.w;
+      for (const [j, ok] of [[i - 1, c > 0], [i + 1, c < this.w - 1], [i - this.w, i >= this.w], [i + this.w, i + this.w < seen.length]]) if (ok && !seen[j] && !this.blocked[j]) { seen[j] = 1; todo.push(j); }
+    }
+    for (let i = 0; i < seen.length; i++) if (!seen[i]) this.blocked[i] = 1;
   }
 
   /** Remember what is here now. back() clears away whatever is added after this. */

@@ -225,8 +225,8 @@ A codebase isn't tied to the city. Press Temple in the Menu, or on the start scr
 
 - **How far in** a module stands is the longest chain of imports that leads to it. What nothing else imports is a gate, and what lies deepest is at the summit, so no import ever leads outwards. Modules that import each other in a circle lie equally deep.
 - **A pillar** is a function or class. **A tree on the roof** means that no test imports the module. Test files are watch posts, and modules that no import joins to the rest stand in the park.
-- **What works there:** walking, the people at the doors and pillars, connections, search, the code, Claude, and day or dusk.
-- **What doesn't yet:** pull requests, plans, the timeline, What if, stories, levers, the carpet, the map and other people. Their buttons are hidden, and an address with a pull request, plan, moment or invitation in it opens the city.
+- **What works there:** walking, the people at the doors and pillars, connections, search, the code, Claude, the flying carpet, and day or dusk.
+- **What doesn't yet:** pull requests, plans, the timeline, What if, stories, levers, the map and other people. Their buttons are hidden, and an address with a pull request, plan, moment or invitation in it opens the city.
 
 The temple has room for only so much. A codebase that doesn't fit is told why, and its Temple button is off. A module can move to another gallery when imports change, because places aren't remembered there as they are in the city.
 `temple-plan.js` decides where everything stands and `temple.js` builds it, answering to the same names as `buildWorld` in `world.js`.

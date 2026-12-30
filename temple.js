@@ -94,6 +94,7 @@ export function buildTemple(scene, data) {
   // What the view must not go through or be stopped behind: thick things, and roofs, which begin above your head.
   const solids = [], solid = ([x0, z0, x1, z1], base, height) => solids.push({ x0, z0, x1, z1, base, height });
   for (const { box, y, height } of laid.walls) if (height >= 3 && Math.min(box[2] - box[0], box[3] - box[1]) >= 1) solid(box, y, y + height);
+  const tall = [], over = (x, z, half, height, soft = false) => tall.push({ x0: x - half, z0: z - half, x1: x + half, z1: z + half, height, soft });         // what the carpet flies over
   const random = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(4711), signs = [], lanterns = [], trees = [], posts = [];
   const put = (pile, material = hard, shadow = true) => { const m = new THREE.Mesh(pile.geometry(), material); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m; };
   const many = (geometry, material, list, place, shadow = true) => { const m = new THREE.InstancedMesh(geometry, material, list.length); list.forEach((p, i) => m.setMatrixAt(i, place(p))); m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m; };
@@ -143,6 +144,7 @@ export function buildTemple(scene, data) {
   for (const p of posts) p.tall = p.y === SUMMIT.y ? 0.96 : 1;
   const pillars = many(pillar(), soft, posts, (p) => M4.compose(V(p.x, p.y, p.z), Q.setFromAxisAngle(UP, p.r), V(p.size, p.tall, p.size)));
   pillars.frustumCulled = false; scene.add(signBoards(signs, { cols: 4, cw: 512, ch: 66 }));
+  for (const [x, y, z] of trees) over(x, z, 5.5, y + 23, true);
   if (trees.length) many(strangler(), soft, trees, ([x, y, z, turn]) => M4.compose(V(x, y, z), Q.setFromAxisAngle(UP, turn), V(0.9, 0.86 + random() * 0.25, 0.9)));
 
   // ---- what no module owns: platforms, stairs, the gates between galleries, corner towers and the outer wall ----
@@ -178,6 +180,9 @@ export function buildTemple(scene, data) {
   const palms = [], bushes = []; for (const s of [-1, 1]) for (const [x, z] of [[14, 121], [36, 87], [61, 87], [88, 112], [112, 112], [112, 60], [112, 0], [112, -60], [88, -112], [36, -87]]) { palms.push([s * x, ISLAND, z, 0.6 + random() * 0.25]); nav.add([s * x - 0.4, z - 0.4, s * x + 0.4, z + 0.4], 0.5); }
   for (let i = 0; i < 90; i++) { const a = random() * 6.283, r = 212 + random() * 120, x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r * 1.2; if (Math.max(Math.abs(x), Math.abs(z)) > 206 && !(z > 0 && Math.abs(x) < 60)) palms.push([x, 1.2, z, 0.7 + random() * 0.5]); }
   for (let i = 0; i < 330; i++) { const q = Math.floor(random() * 4), r = 214 + random() ** 1.6 * 200, p = V((random() * 2 - 1) * r, 0, r).applyMatrix4(side(q)); if (!(p.z > 180 && Math.abs(p.x) < 60)) bushes.push([p.x, 0.6, p.z, 0.9 + random() * 1.5]); }
+  for (const [x, y, z, s] of palms) over(x, z, 4 * s, y + 21 * s, true);
+  for (const [x, y, z, s] of bushes) if (Math.max(Math.abs(x), Math.abs(z)) < BANK + 34) over(x, z, 7 * s, y + 10.5 * s, true);
+  nav.within(laid.start.x, laid.start.z);
   const plant = ([x, y, z, s]) => M4.compose(V(x, y, z), Q.setFromAxisAngle(UP, x * 7), V(s, s, s)); many(palm(), soft, palms, plant); many(bush(), soft, bushes, plant, false);
   const flame = new THREE.MeshStandardMaterial({ color: '#ffcf86', emissive: '#ffa23d', emissiveIntensity: 0.3, roughness: 0.5 }); many(new THREE.IcosahedronGeometry(1, 2), flame, lanterns, ([x, y, z, r]) => M4.compose(V(x, y, z), Q.identity(), V(r, r, r)), false);
 
@@ -186,9 +191,12 @@ export function buildTemple(scene, data) {
   for (const c of data.cast) { const m = c.module && data.modules[c.module]; if (m) { const { door } = m, s = Math.sin(door.turn), k = Math.cos(door.turn); c.at = [door.keeper.x - k * 3.2, door.keeper.z + s * 3.2]; c.turn = door.turn; } else { c.at = [gx + (n % 2 ? 6 : -6), gz - Math.floor(n / 2) * 4]; c.turn = n % 2 ? -Math.PI / 2 : Math.PI / 2; n++; } }
 
   const KIND = { gate: () => 'A gate: nothing here imports it', gallery: (p) => `${['Outer', 'Middle', 'Inner'][p.gallery - 1]} gallery, ${p.depth} ${p.depth === 1 ? 'import' : 'imports'} deep`, summit: (p) => `The summit, ${p.depth} imports deep`, park: () => 'In the park: no import joins it to the rest', test: () => 'A watch post: it holds tests' };
+  for (const [x, y, z, r] of lanterns) if (y > 20 || r >= 0.8) over(x, z, r > 1 ? 5.6 : 4, y + 3);
+  for (const { x0, z0, x1, z1, height } of solids) tall.push({ x0, z0, x1, z1, height });
+  for (const m of modules) if (m.place.kind === 'test') over(m.x, m.z, 2.4, m.h);
   const holds = ([x0, z0, x1, z1], { x, z }, by) => x > x0 - by && x < x1 + by && z > z0 - by && z < z1 + by;
   return {
-    name: 'temple', solids, nav, tall: [], modules, ground: laid.ground, start: laid.start, landmarks: {}, ships: {}, levers: [], ghosts: new THREE.Group(), lamps: lanterns.filter(([, y]) => y < 25).map(([x, y, z]) => [x, z, laid.ground(x, z)]),
+    name: 'temple', solids, nav, tall, air: { x0: -BANK, x1: BANK, z0: -BANK, z1: BANK + 18 }, levels, modules, ground: laid.ground, start: laid.start, landmarks: {}, ships: {}, levers: [], ghosts: new THREE.Group(), lamps: lanterns.filter(([, y]) => y < 25).map(([x, y, z]) => [x, z, laid.ground(x, z)]),
     surfaces: { ground, sea, byWater: (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > 112 || p.y > 22 },
     tick() {}, setPower() {}, showPapers() {}, openRoof() {}, stand() {}, wardAt: () => null,
     setNight(k) { flame.emissiveIntensity = 0.3 + 3.2 * k; lightSigns(k); },
@@ -197,7 +205,7 @@ export function buildTemple(scene, data) {
     /** What to call the place you are at: a name, more about it, and a colour. */
     where({ x, z }, m) {
       if (m) return [m.name, KIND[m.place.kind](m.place), m.roof];
-      const a = Math.max(Math.abs(x), Math.abs(z)); if (a > SHORE - 3) return ['The causeway', `${data.title}, seen from outside`, '']; if (a > WALL) return ['Outside the wall', 'The gates are the modules that nothing imports', ''];
+      const a = Math.max(Math.abs(x), Math.abs(z)); if (a > SHORE - 3) return [z > 0 && Math.abs(x) < 40 ? 'The causeway' : a > BANK ? 'The forest' : 'The moat', `${data.title}, seen from outside`, '']; if (a > WALL) return ['Outside the wall', 'The gates are the modules that nothing imports', ''];
       const k = levels.filter((R) => a <= R.p).length; return k ? [levels[k - 1] === SUMMIT ? 'The summit' : `The ${['outer', 'middle', 'inner'][k - 1]} court`, 'Further in is what more of the code rests on', ''] : ['The park', 'Watch posts on the wall are test files. Shrines on the grass are modules on their own', ''];
     },
     view(t) { const a = 0.35 + 0.08 * Math.sin(t * 0.1); return { from: V(230 * Math.sin(a), 74, 230 * Math.cos(a)), to: V(-24, 10, 0) }; },

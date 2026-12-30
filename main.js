@@ -21,6 +21,7 @@ import { openPlans, Planned } from './planning.js';
 import { Plan } from './plans.js';
 import { openTimeline, TimeBar } from './timebar.js';
 import { colourOf as hueOf } from './company.js';
+import { atDoor } from './nav.js';
 import { Together } from './together.js';
 
 const $ = (id) => document.getElementById(id);
@@ -91,7 +92,7 @@ claude.position.set(you.position.x + 1.4, 0, you.position.z); claude.root.visibl
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const ride = new Ride(scene, world.tall, { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm);
+const ride = new Ride(scene, world.tall, world.air ?? { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm, groundAt);
 
 // ---- panels ----
 const open = (id) => { $('menu').hidden = id !== 'menu'; $(id).hidden = false; };          // the menu makes way for whatever is opened
@@ -286,11 +287,11 @@ function flyTo(to, land = false) { look.over = null; journey.auto = false; ride.
 function hopOff() { if (!ride.on) return; ride.stop(you, claude); drawRide(); }
 /** On from anywhere. Off at the door of the building below, or on the nearest open ground. */
 function toggleRide() {
-  if (replay.on || temple) return;
+  if (replay.on) return;
   for (const id of ['talk', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
   if (!ride.on) { trailTo(null); you.path = null; you.trailing = journey.auto = false; ride.start(you); drawRide(); return; }
-  const { x, z } = you.position, m = modules.find((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2);
-  ride.flight.land(m ? ride.flight.clearing(m.door.x, m.door.z + 1.6, nav) : ride.flight.clearing(x, z, nav));
+  const { x, z } = you.position, m = temple ? world.inside(you.position, null) : modules.find((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2), door = m && atDoor(m);
+  ride.flight.land(m ? ride.flight.clearing(door.x, door.z, nav) : ride.flight.clearing(x, z, nav));
 }
 function drawRide() { $('riding').hidden = !ride.on; $('bRide').textContent = ride.on ? 'Land' : 'Fly'; $('bRide').setAttribute('aria-pressed', ride.on); }
 function steerRide(dt) {
@@ -502,7 +503,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.moved > 5) { look.yaw -= dx * 0.005; look.pitch = Math.min(1.35, Math.max(0.05, look.pitch + dy * 0.004)); look.touched = clock; }
 });
 /** Where a line of sight meets ground that goes up and down. */
-function onGround({ origin, direction }) { const p = new THREE.Vector3(); for (let t = 1; t < 120; t += 0.4) if (p.copy(origin).addScaledVector(direction, t).y <= groundAt(p.x, p.z)) return p; return null; }
+function onGround({ origin, direction }) { const p = new THREE.Vector3(); for (let t = 1, by = 0.4; t < 400; t += by, by = t < 120 ? 0.4 : 1.2) if (p.copy(origin).addScaledVector(direction, t).y <= groundAt(p.x, p.z)) return p; return null; }
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 canvas.addEventListener('pointerup', (e) => {
   drag.on = false;
@@ -725,7 +726,7 @@ function updateCrowd(dt) {
   for (const c of cast) { const d = dist(c.position, you.position); if (d < 7) c.face(you.position.x, you.position.z); else c.heading = c.home; c.play('Idle'); }
   seen.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const p of people.all) {
-    if (temple) p.position.y = groundAt(p.position.x, p.position.z);
+    if (temple && !(ride.on && (p === you || p === claude))) p.position.y = groundAt(p.position.x, p.position.z);
     const d = dist(p.position, you.position); body.center.copy(p.position).setY(p.position.y + 1.2);
     const far = p !== you && (d > 95 || (d > 14 && !seen.intersectsSphere(body)));       // those near you still cast a shadow into view
     p.detail(d < 30);
@@ -907,7 +908,7 @@ for (const box of document.querySelectorAll('.worlds')) {
   if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
 }
 if (temple) {
-  for (const id of ['bTogether', 'bRide', 'bMap', 'bLevers']) $(id).hidden = true;
+  for (const id of ['bTogether', 'bMap', 'bLevers']) $(id).hidden = true;
   for (const b of document.querySelectorAll('.stories button:not(#bFree):not(#stepsAgain)')) b.hidden = true;         // those lead to what is only in the city
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
   $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
@@ -993,7 +994,7 @@ function step(dt) {
   updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
-  if (temple) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
+  if (temple && !ride.on) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
   moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); together.find(ride.on || look.rise > 0.3, $('start').hidden && !replay.on && shot.at < 0.2 && $('map').hidden); updateWhere(); updateHere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
