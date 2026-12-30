@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="timeline.css">
 <link rel="stylesheet" href="planning.css">
 <link rel="stylesheet" href="together.css">
+<link rel="stylesheet" href="chat.css">
 <style>
 :root{color-scheme:light;--blue:#0a377d;--ink:#33405a;--soft:#5a6780;--tint:#edf3fc;--coral:#ff2e5f;--coral-ink:#b8143f;--teal-ink:#146f82}
 *{box-sizing:border-box}
@@ -113,6 +114,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <div id="view"></div>
 <div id="fade"></div>
 <div id="names" aria-hidden="true"></div>
+<div id="finder" aria-hidden="true"></div>
 <div id="prompt" hidden></div>
 <p id="riding" hidden><span><kbd>W</kbd><kbd>S</kbd>Forward, back</span><span><kbd>A</kbd><kbd>D</kbd>Turn</span><span><kbd>Shift</kbd>Faster</span><span><kbd>Space</kbd>Up</span><span><kbd>X</kbd>Down</span><span>Click to fly there</span><span><kbd>F</kbd>Land</span></p>
 <div id="left"><div id="where" class="panel" role="status" hidden><b></b><span></span></div>
@@ -143,7 +145,8 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="pulls" class="panel" aria-label="Pull requests" hidden><header><h2>Walk through a pull request</h2><button data-close="pulls">Close</button></header><div aria-live="polite"></div></section>
 <section id="plans" class="panel" aria-label="Plans" hidden><header><h2>Plan a change</h2><button data-close="plans">Close</button></header><div aria-live="polite"></div></section>
 <section id="spec" class="panel" aria-label="Specification" hidden><header><h2>Specification</h2><button data-close="spec">Close</button></header><div></div></section>
-<section id="together" class="panel" aria-label="Together" hidden><header><h2>Together in the city</h2><button data-close="together">Close</button></header><div></div></section>
+<section id="chat" class="panel" aria-label="Chat" hidden><header><h2>Chat</h2><button data-close="chat">Close</button></header><div></div></section>
+<section id="together" class="panel" aria-label="People" hidden><header><h2>People in the city</h2><button data-close="together">Close</button></header><div></div></section>
 <section id="history" class="panel" aria-label="Timeline" hidden><header><h2>The city, merge by merge</h2><button data-close="history">Close</button></header><div aria-live="polite"></div></section>
 <section id="time" class="panel" aria-label="Timeline" hidden>
   <header><h2 id="tTitle"></h2><span id="tCount"></span></header>
@@ -167,7 +170,8 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
     <dt><b>What does a pull request change?</b></dt><dd>Press Pull requests at the top and pick one</dd>
     <dt><b>What would it take to change it?</b></dt><dd>Press Plan at the top and say what you need. Claude draws the change in the city.</dd>
     <dt><b>How did it get like this?</b></dt><dd>Press Timeline at the top and play the merges, or stop at one and ask at the doors</dd>
-    <dt><b>Who else is here?</b></dt><dd>Press Together at the top. You can go to them, or add a test user if you are alone.</dd>
+    <dt><b>Who else is here?</b></dt><dd>Press People and pick someone to go to them, or fly up and look for their pillar of light. If you are alone, add a test user.</dd>
+    <dt><b>What do they think?</b></dt><dd>Press <kbd>T</kbd> for the chat, with everyone, one person or a room of your own</dd>
     <dt><b>Anything else</b></dt><dd>Press <kbd>Q</kbd> to ask Claude, who reads the code to answer</dd>
   </dl></div>
   <div><h3>Picture</h3>

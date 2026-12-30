@@ -1,7 +1,7 @@
 // node --test company.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { heard, linkTo, noteOn, readInvitation, Surroundings, viewOf, Walk } from './company.js';
+import { colourOf, heard, howFar, linkTo, marker, noteOn, readInvitation, spread, Surroundings, viewOf, Walk } from './company.js';
 
 const KEY = 'abcdefghijklmnopqrstuvwx', block = (id, x, z) => ({ id, x, z, w: 10, d: 10 });
 test('an invitation can be pasted bare or as a link, and anything else is refused', () => {
@@ -43,3 +43,12 @@ test('the list says why someone looks different or can’t be seen', () => {
   assert.match(noteOn(o({ commit: 'fff0000' }), mine, true), /fff0000, yours is abc1234/); assert.match(noteOn(o({ view: 'pr-18' }), mine, true), /^in pull request #18$/);
   assert.equal(noteOn(o({ view: 'pr-18' }), { ...mine, view: 'pr-18' }, true), 'here with you'); assert.match(noteOn(o(), { ...mine, view: 'pr-18' }, true), /city as it is/); assert.match(noteOn(o(), mine, false), /can’t see them/);
 });
+test('a marker is on whoever is in view, and otherwise at the edge on their side', () => {
+  const screen = { width: 1000, height: 600, left: 50, right: 50, top: 100, bottom: 50 }; assert.deepEqual(marker({ x: 0, y: 0, behind: false }, screen), { x: 500, y: 300, turn: null });
+  const right = marker({ x: 3, y: 0, behind: false }, screen); assert.equal(right.x, 950); assert.ok(Math.abs(right.turn) < 0.2); assert.equal(marker({ x: 0, y: 5, behind: false }, screen).y, 100); assert.equal(marker({ x: -0.5, y: 0, behind: true }, screen).x, 950);
+  for (let i = 0; i < 500; i++) { const m = marker({ x: Math.random() * 8 - 4, y: Math.random() * 8 - 4, behind: i % 2 > 0 }, screen); assert.ok(m.x >= 49.9 && m.x <= 950.1 && m.y >= 99.9 && m.y <= 550.1); }
+});
+test('markers are moved apart, whatever the rounding', () => {
+  for (let i = 0; i < 2000; i++) { const all = spread(Array.from({ length: 8 }, () => ({ x: Math.random() * 300, y: 100 + Math.random() * 90 })), 170, 38, 96, 676); for (const a of all) for (const b of all) assert.ok(a === b || Math.abs(a.x - b.x) >= 170 || Math.abs(a.y - b.y) >= 37.9); }
+});
+test('colours differ between people near in number, and distances are short to read', () => { assert.notEqual(colourOf(1), colourOf(2)); assert.equal(colourOf(1), colourOf(9)); assert.deepEqual([3, 42.4, 128, 1500].map(howFar), ['right here', '42 m away', '130 m away', '1.5 km away']); });

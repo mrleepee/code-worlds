@@ -50,6 +50,31 @@ class Passing(unittest.TestCase):
         self.now = together.GONE + 1
         self.assertEqual([o["name"] for o in self.meeting.exchange(None, SAID)["others"]], ["Sam"])
 
+    def test_whoever_comes_back_is_the_same_person(self):
+        a = self.meeting.exchange(None, SAID)
+        self.meeting.exchange(None, SAID)
+        self.now = 1000
+        again = self.meeting.exchange(a["me"], SAID)
+        self.assertEqual((again["me"], again["id"]), (a["me"], a["id"]))
+        self.assertNotIn(self.meeting.exchange("made up", SAID)["id"], (a["id"], 2))
+
+    def test_people_talk_and_know_each_others_names(self):
+        a, b = self.meeting.exchange(None, SAID), self.meeting.exchange(None, {**SAID, "name": "Sam"})
+        room = self.meeting.act(a["me"], {"open": "", "with": [b["id"]], "public": False})["room"]
+        self.meeting.act(b["me"], {"say": "Hi", "room": room})
+        told = self.meeting.exchange(a["me"], SAID, 0)
+        self.assertEqual([(line["text"], told["names"][str(line["by"])]) for line in told["lines"]], [("Hi", "Sam")])
+        self.assertEqual(self.meeting.exchange(a["me"], SAID, told["lines"][-1]["n"])["lines"], [])
+        for text in (a["me"], b["me"]):
+            self.assertNotIn(text, json.dumps({**told, "me": ""}))
+
+    def test_only_those_who_are_here_can_act(self):
+        a = self.meeting.exchange(None, SAID)
+        for me in (None, "made up", a["id"]):
+            self.assertRaises(ValueError, self.meeting.act, me, {"say": "Hi", "room": 0})
+        for wish in (None, {}, {"say": "Hi"}, {"open": "", "with": [77], "public": False}, {"open": "", "with": 2, "public": False}, {"join": 5}, {"quit": 0}):
+            self.assertRaises(ValueError, self.meeting.act, a["me"], wish)
+
     def test_a_meeting_has_an_end_to_its_room(self):
         for _ in range(together.MOST):
             self.meeting.exchange(None, SAID)
