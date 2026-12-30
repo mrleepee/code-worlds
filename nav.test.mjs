@@ -25,3 +25,7 @@ test('someone standing in the only doorway does not shut it', () => {
   nav.stand(0, 0);
   assert.ok(nav.path({ x: 0, z: -6 }, { x: 0, z: 6 }));
 });
+test('what can’t be walked to is shut', () => {
+  const nav = new Nav({ x0: -20, x1: 20, z0: -20, z1: 20 }); nav.add([4, -20, 5, 20]); nav.within(-10, 0);
+  assert.equal(nav.blocked[nav.cell(-10, 5)], 0); assert.equal(nav.blocked[nav.cell(12, 5)], 1); assert.ok(nav.centre(nav.open(12, 5)).x < 4);
+});
