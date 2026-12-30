@@ -5,7 +5,7 @@ What is built today explains how the code is put together. The next big thing is
 After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Three parts of that are here: walking through a pull request, moving through the history merge by merge, and planning a change with Claude and walking round it before it exists.
 Several developers can also be in the same city at once, each with their own Claude. They see each other, find each other and chat; planning and reviewing there together come next.
 
-Status checked on 29 December 2026 against `main` at `c8ffa65`, with finding people and the chat added. How to use what exists is in the [README](README.md).
+Status checked on 29 December 2026 against `main` at `0e5e72d`, with finding people and the chat added. How to use what exists is in the [README](README.md).
 
 ## What holds it together
 
