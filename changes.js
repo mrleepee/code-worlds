@@ -2,7 +2,7 @@
 // code. Nothing here draws anything; works.js does that.
 //
 // A person is a ref, as in jobs.js. ask(ref) gives { q, text, groups, code }. Code that changed is { diff, path, a, b, was }.
-import { count, ended, listed, nameOf, opening, some } from './jobs.js';
+import { JOB, count, listed, nameOf, opening, some } from './jobs.js';
 
 export const CHANGE = 'What does this change for you?', SUMMARY = 'What is this pull request for, what does it change overall, and where should I look first?';
 export const KINDS = { new: 'New', gone: 'Removed', changed: 'Changed' };
@@ -134,8 +134,8 @@ export class Changes {
     if (m.status === 'words') return { text: 'Only words change in here: comments, descriptions or layout. What I do stays the same.', code: this.code(id) };
     const routes = [[ends('from', 'new'), (l) => `I start using ${l}.`], [ends('from', 'gone'), (l) => `I stop using ${l}.`]];
     if (m.status === 'new' && !m.was) {
-      const users = ends('to', 'new'), doc = ended(opening(this.world.modules[id].doc, 200));
-      return { text: [`I am new. Nothing stood here before.`, doc, ...routes.flatMap(([l, say]) => (l.length ? [say(some(l, 5))] : [])), users.length ? `${some(users, 5)} will use me.` : 'No other building uses me.'].filter(Boolean).join(' '), code: this.code(id), groups: others };
+      const users = ends('to', 'new'), job = this.jobs.brief(this.world.modules[id], 260);
+      return { text: [`I am new. Nothing stood here before.`, job, ...routes.flatMap(([l, say]) => (l.length ? [say(some(l, 5))] : [])), users.length ? `${some(users, 5)} will use me.` : 'No other building uses me.'].filter(Boolean).join(' '), code: this.code(id), groups: others };
     }
     const named = (status) => m.fns.filter((f) => f.status === status).map((f) => f.name ?? this.name(id, f.i)), lines = [];
     if (m.was) lines.push(`I used to be ${m.was}.`);
@@ -177,7 +177,7 @@ export class Changes {
     if (m?.status === 'gone') return { text: `This ${this.noun} takes me out, together with the whole building.`, code: this.code(id) };
     if (m?.status === 'unread' || m?.unread) return { text: this.askModule(id).text, code: this.code(id) };
     const leaning = Object.entries(this.touched).flatMap(([other, all]) => all.filter((t) => t.end?.[0] === id && t.end[1] === i).map((t) => this.person(other, t.fn, this.chain(other, t)))), groups = this.jobs.group('They rely on me, and stay the same', leaning);
-    if (f?.status === 'new') return { text: `I am new. ${entry.d ? opening(entry.d, 240) : ''}`.trim(), code: this.code(id, { ...f, i }), groups };
+    if (f?.status === 'new') return { text: `I am new. ${this.jobs.ask({ kind: 'fn', id, fn: i }, JOB).text}`, code: this.code(id, { ...f, i }), groups };
     if (f?.status === 'words') return { text: 'Only words change: my comments, description or layout. What I do stays the same.', code: this.code(id, f) };
     if (f) {
       const lines = [], now = entry.p ?? [];

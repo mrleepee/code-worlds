@@ -67,6 +67,15 @@ const markOf = new Map(data.landmarks.map((l) => [l.id, l])), first = (kind) => 
 const people = new People(cast3d); people.camera = camera;
 let changes = null;                                                   // what a pull request changes, or the merge that the timeline is at
 const jobs = new Jobs(data); if (data.change) changes = new (data.change.plan ? Plan : Changes)(data, jobs);
+if (data.change && !data.change.plan) listen();
+/** What people say in a pull request is written while you look round it, which can take minutes, so ask for it now and then during the first half hour. */
+async function listen(built = null) {
+  for (let n = 0; n < 40; n++) {
+    const r = await fetch(`${home}/world.json`, { method: n ? 'HEAD' : 'GET' }).catch(() => null), now = r?.ok ? r.headers.get('last-modified') : null;
+    if (now && now !== built) { const world = n ? await fetch(`${home}/world.json`).then((q) => (q.ok ? q.json() : null)).catch(() => null) : await r.json().catch(() => null); if (world?.change.head === data.change.head) { built = now; jobs.hear(world.modules); } }
+    await new Promise((done) => { setTimeout(done, Math.min(60, 15 + 3 * n) * 1000); });
+  }
+}
 const colourOf = (m) => jobs.ward(m.id).color;
 
 // ---- people ----

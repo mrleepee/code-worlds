@@ -20,7 +20,7 @@ const jobs = new Jobs(world), lines = script(jobs), of = (text) => lines.filter(
 test('what is recorded is what the page will ask for', () => {
   const keys = new Set(lines.map((l) => l.key)), refs = [{ kind: 'cast', id: 'desk' }, { kind: 'module', id: 'a.py' }, { kind: 'guide', id: 's' }, { kind: 'crew', id: 'worker' }];
   for (const ref of refs) for (const q of jobs.questions(ref)) assert.ok(keys.has(keyOf(voiceOf(ref, jobs), jobs.ask(ref, q).text)), `${ref.kind}: ${q}`);
-  assert.deepEqual(of('I am responsible for this: Goes.'), [voiceOf({ kind: 'fn', id: 'a.py', fn: 0 }, jobs)]);
+  assert.deepEqual(of('I am responsible for go. I take nothing.'), [voiceOf({ kind: 'fn', id: 'a.py', fn: 0 }, jobs)]);
   assert.deepEqual(of('Off we go.'), [ROLES.courier.voice]); assert.equal(of('Because.').length, 1);
 });
 test('everyone at a bench and every runner is heard, whatever they are asked, and in a pull request too', () => {
@@ -48,7 +48,7 @@ test('what you hear first is recorded first: what a pull request changes, then h
   const change = { modules: {}, touched: {}, routes: [] }, turns = (city) => new Map(script(new Jobs(city)).map((l) => [l.text, l.turn])), pull = turns({ ...world, change });
   assert.equal(pull.get('Nothing. My code stays the same, and so does everything I call, as far as the code shows.'), 0);
   assert.equal(pull.get('Nothing. My code stays the same, and so does everyone I call, as far as the code shows.'), 1);
-  assert.equal(pull.get('I make things.'), 3); assert.equal(turns(world).get('I make things.'), 2);
+  const first = 'I am responsible for go. I take nothing.'; assert.equal(pull.get(first), 3); assert.equal(turns(world).get(first), 2);
 });
 test('a line that is being recorded starts when it is ready, unless you have left', async (t) => {
   const v = new Voices('data/x'), key = keyOf('a', 'Hi'); let ready = false, late = 0; v.lines = {}; v.audio = { paused: false, currentTime: 0, play: async () => {}, pause() {} };
