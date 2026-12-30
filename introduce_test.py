@@ -230,6 +230,13 @@ class Changing(compare_test.Shop):
         self.assertIsNone(self.says(self.city)["pay.py total"])
         self.assertIn("order", self.asked)
 
+    def test_nothing_is_sent_if_reading_is_denied_altogether(self):
+        self.build()
+        (self.repo / ".claude").mkdir()
+        for rule in ("Read", "Read()", "Read(*)", "Read(**)", "*", f"Read(/{self.repo}/**)"):
+            (self.repo / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": [rule]}}))
+            self.assertEqual(self.run_it(), [], rule)
+
 
 if __name__ == "__main__":
     unittest.main()

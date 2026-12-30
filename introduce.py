@@ -206,7 +206,7 @@ class Writer:
 
 def save(path: Path, what) -> None:
     """All of it or nothing, because the page or another program may be reading."""
-    made = path.with_name(path.name + ".new")
+    made = path.with_name(f"{path.name}.{os.getpid()}.new")  # a build and an opened pull request can be writing at once
     made.write_text(json.dumps(what, ensure_ascii=False, separators=(",", ":")) if path.name == "world.json" else json.dumps(what, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
     os.replace(made, path)
 
@@ -294,7 +294,9 @@ def private(home: Path, root: str, keys) -> set[str]:
     place = json.loads((home / "repo.json").read_text(encoding="utf-8"))
     repo, rules, out = Path(place.get("of") or place["path"]), [], set()
     for rule in serve.kept_private(repo):
-        if found := re.fullmatch(r"Read\(([^!].*)\)", rule):
+        if re.fullmatch(r"\*|Read(\(\s*\))?", rule.strip()):  # nothing may be read at all
+            return set(keys)
+        if found := re.fullmatch(r"Read\(([^!].*)\)", rule.strip()):
             path = found[1].rstrip("/")
             rules.append(f"{Path.home().as_posix()}{path[1:]}" if path.startswith("~/") else path[1:] if path.startswith("//") else f"{repo.as_posix()}/{path.removeprefix('./')}" if "/" in path else f"**/{path}")
     for key in keys:
