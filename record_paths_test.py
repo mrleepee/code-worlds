@@ -75,6 +75,37 @@ class Recording(unittest.TestCase):
         self.assertEqual([w["text"] for w in steps[3]["ways"]], ['"secret"', "_"])
         self.assertEqual((steps[4]["caught"][0]["text"], steps[4]["caught"][0]["body"][0]["how"]), ("ValueError", "raise"))
 
+    def one(self, files, **more):
+        """One run of these files."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "shop"
+            root.mkdir()
+            for name, text in files.items():
+                (root / name).write_text(text)
+            found = record_paths.record({**CONF, "words": {}, "inputs": [{"id": "a", "ask": "?", "choices": [{"id": "x", "label": "X"}]}], **more}, root)
+        return found, found["runs"]["x"]["trail"]
+
+    def test_who_called_whom_and_when(self):
+        source = "from helper import size\n\n\ndef pass_on(t):\n    return size(t)\n\n\ndef f(xs):\n    for x in xs:\n        if size(x) == 'long':\n            size(x + 'y')\n    pass_on('ab')\n    return [x for x in xs if x]\n\n\nf(['a', 'abcd'])\n"
+        found, trail = self.one({"main.py": source, "helper.py": HELPER})
+        f, size = "main.py::f", "helper.py::size"
+        self.assertEqual(sorted(found["maps"]), [size, f])
+        self.assertEqual([[fn, above, after, line] for fn, _, above, after, line in trail],
+                         [[f, None, 0, 0], [size, 0, 1, 10], [size, 0, 3, 10], [size, 0, 4, 11], [size, 0, 5, 12]])  # the last one through pass_on, which decides nothing
+        self.assertEqual([found["maps"][size]["calls"][call]["went"] for _, call, *_ in trail[1:]], [[[0, 0]], [[0, 1]], [[0, 1]], [[0, 0]]])
+
+    def test_calls_left_out_are_counted(self):
+        source = "from helper import size\n\n\ndef f(x):\n    return size('a') if x else size('b')\n\n\ndef g():\n    for i in range(43):\n        f(1)\n\n\ng()\n"
+        found, trail = self.one({"main.py": source, "helper.py": HELPER})
+        self.assertEqual(found["runs"]["x"]["missed"], {"main.py::f": 3, "helper.py::size": 3})
+        self.assertEqual({trail[above][0] for fn, _, above, *_ in trail if fn == "helper.py::size"}, {"main.py::f"})  # none is handed to g
+        self.assertNotIn("missed", self.one({"main.py": source.replace("43", "3"), "helper.py": HELPER})[0]["runs"]["x"])
+
+    def test_a_package_that_calls_itself_by_name(self):
+        found, _ = self.one({"__init__.py": "", "main.py": "import timeit\n", "till.py": "from shop.helper import size\n\n\ndef pay(x):\n    return size(x) if x else 0\n", "helper.py": HELPER},
+                            run="timeit", args=["-n1", "-r1", "-s", "from shop.till import pay", "pay('a')"])
+        self.assertEqual(sorted(found["maps"]), ["helper.py::size", "till.py::pay"])
+
     def test_errors_say_which_line_they_came_through(self):
         source = "def f():\n    try:\n        try:\n            int('1')\n            int('x')\n        finally:\n            y = 1\n    except ValueError:\n        return y\n\n\nf()\n"
         with tempfile.TemporaryDirectory() as d:
@@ -114,6 +145,7 @@ class Recording(unittest.TestCase):
 
     def test_words_about_code_that_is_not_there(self):
         self.refuses("there 0 times", words={"main.py::main#gone": "?"})
+        self.refuses("which no run went into", aside=["helper.py::unused"])
         self.refuses("outside the made-up files", files={"in": "12", "../out": "x"})
         self.refuses("need the Python library", needs=["no_such_library"])
 
@@ -131,12 +163,25 @@ class Cities(unittest.TestCase):
             (project / "paths.json").write_text(json.dumps({**CONF, "inputs": CONF["inputs"][:1]}))
             with patch.object(record_paths, "HERE", Path(d)), patch.object(sys, "argv", ["record_paths.py", str(project)]), redirect_stdout(StringIO()):
                 record_paths.main()
-            return json.loads((Path(d) / "data" / "tiny" / "paths.json").read_text())
+            return json.loads((Path(d) / "data" / "tiny" / "paths.json").read_text())["sets"][0]
 
     def test_the_python_in_a_city_that_has_it(self):
         for language in (None, "python", ["python"], ["python", "javascript"], ["javascript", "python"]):
             with self.subTest(language):
                 self.assertEqual({about["module"] for about in self.main(language)["maps"].values()}, {"main.py", "helper.py"})
+
+    def test_more_than_one_set_of_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            project = Path(d) / "projects" / "tiny"
+            project.mkdir(parents=True)
+            (Path(d) / "main.py").write_text(MAIN)
+            (Path(d) / "helper.py").write_text(HELPER)
+            (project / "city.json").write_text(json.dumps({"title": "T", "repo": "../..", "root": "."}))
+            for name, title in {"paths-b.json": "B", "paths-a.json": "A", "paths.json": "Z"}.items():
+                (project / name).write_text(json.dumps({**CONF, "title": title, "copy": ["*.py"], "inputs": CONF["inputs"][:1]}))
+            with patch.object(record_paths, "HERE", Path(d)), patch.object(sys, "argv", ["record_paths.py", str(project)]), redirect_stdout(StringIO()):
+                record_paths.main()
+            self.assertEqual([s["title"] for s in json.loads((Path(d) / "data" / "tiny" / "paths.json").read_text())["sets"]], ["Z", "A", "B"])
 
     def test_a_city_without_python(self):
         for language in ("rust", ["javascript"]):

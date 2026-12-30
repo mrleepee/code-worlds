@@ -1,6 +1,6 @@
 #tools button[aria-pressed=true]{background:var(--blue)}
 #paths{left:18px;top:16px;width:min(352px,calc(100vw - 36px));max-height:calc(100vh - 36px);padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:13px;z-index:1}
-#paths header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#paths h2{font-size:21px;overflow-wrap:anywhere}#paths h3{font-size:15.5px;margin-bottom:6px}#paths p{font-size:14.5px;line-height:1.42}
+#paths>*{flex:none}#paths header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#paths h2{font-size:21px;overflow-wrap:anywhere}#paths h3{font-size:15.5px;margin-bottom:6px}#paths p{font-size:14.5px;line-height:1.42}
 #paths .choices{display:flex;flex-wrap:wrap;gap:6px}#paths .choices button{padding:4px 10px;min-height:34px;font-size:14.5px;overflow-wrap:anywhere}
 #paths .result{background:var(--tint);border-radius:8px;padding:9px 12px;color:var(--ink)}#paths .result b{color:var(--blue);overflow-wrap:anywhere}#paths code{font:500 14px "Ubuntu Mono",monospace;color:var(--blue);overflow-wrap:anywhere}
 #paths .warn{color:var(--coral-ink);font-weight:500}#paths .small{font-size:13.5px;color:var(--soft)}
@@ -9,11 +9,15 @@
 #pathbar{left:388px;right:18px;bottom:18px;padding:12px 16px;display:grid;gap:6px;z-index:1}#pathbar .now{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;font-size:15.5px}#pathbar .now b{color:var(--blue);font-size:17px}#pathbar .row{display:flex;flex-wrap:wrap;gap:8px}#pathbar button:disabled{opacity:.45;cursor:default}#pathbar .go{min-width:76px;text-align:center}
 body:has(#talk:not([hidden])) #pathbar{visibility:hidden}
 #paths .other{display:grid;gap:5px;font-size:14.5px;color:var(--soft)}#paths select{font:inherit;color:var(--blue);min-height:38px;width:100%;border:0;border-radius:8px;background:var(--tint);padding:0 8px}
+#paths .goes ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}#paths .goes ul ul{margin:3px 0 0 9px;padding-left:9px;border-left:2px solid var(--tint)}
+#paths .goes li button{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;width:100%;text-align:left;padding:4px 9px;min-height:32px;font-size:14.5px;overflow-wrap:anywhere}#paths .goes li b{font-weight:500}#paths .goes small{font-size:13px;opacity:.8}#paths .goes i{font-style:normal;font-size:12.5px;background:var(--coral-ink);color:#fff;border-radius:4px;padding:0 6px}
+#paths .goes button[aria-current]{background:var(--blue);color:#fff}#paths .goes>.file{margin-top:6px}
 #paths details{font-size:14.5px}#paths details>div{margin-top:9px}#paths summary{cursor:pointer;color:var(--blue);font-weight:500}
 .mark{position:fixed;left:0;top:0;pointer-events:none;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 6px;width:max-content;max-width:260px;text-align:center;background:#fffaec;color:#4a3410;border-radius:7px;padding:3px 8px;font-size:13px;line-height:1.25;box-shadow:0 2px 8px #2b3d1c59}
 .mark code{font:500 13px/1.25 "Ubuntu Mono",monospace;overflow-wrap:anywhere;min-width:0}.mark small{flex-basis:100%;font-size:12.5px;color:#6b5a3c}.mark b{font-size:11.5px;letter-spacing:.03em}
 .mark.fork.now{background:#2f5a34;color:#fff}.mark.fork.now small{color:#dcebcf}.mark.brief code,.mark.brief small{display:none}.mark.at{outline:4px solid #ffc93c;outline-offset:1px}.mark.part{box-shadow:0 0 0 3px var(--coral)}
 .mark.way{padding:1px 6px;border-radius:4px}.mark.way.now{background:#2f5a34;color:#fff}.mark.never{background:#e3ecd3;color:#55643f;box-shadow:0 0 0 1px #a9bd8c}
+.mark.door{background:#2f6f9f;color:#fff}
 .mark.end.here{background:#9c4220;color:#fff}.mark.end.bad{background:var(--coral-ink);color:#fff}
 body.overhead .name,body.overhead #prompt,body.whatif #steps,body.whatif #left{display:none}
 @media(min-width:821px){body.whatif #talk{left:388px;right:18px;width:auto;transform:none;bottom:18px}}
