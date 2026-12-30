@@ -8,4 +8,4 @@
 #spec .item_{display:grid;grid-template-columns:22px minmax(0,1fr)}#spec .table{overflow:auto;max-width:none}#spec table{border-collapse:collapse;font-size:15px}#spec :is(td,th){text-align:left;vertical-align:top;padding:6px 10px;border-bottom:1px solid #dbe5f3}
 #works .state.planned{background:none;border:2px dashed #3a63c8;color:#26489a}#works .asked{display:grid;gap:8px}#works .asked[open]>summary{margin-bottom:6px}#works .asked p{font-size:15px;line-height:1.4;overflow-wrap:anywhere}#works .asked .small{color:var(--soft);font-size:14px;margin-top:2px}#works .asked>div{margin-bottom:10px}#works .asked .row{margin-top:6px}
 #works .asked .row button{font-weight:400}#works .asked .row button[aria-pressed=true]{background:var(--blue);color:#fff}
-@media(max-width:820px){#bPlan{display:none}}
+
