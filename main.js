@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections } from './world.js';
 import { buildTemple, sort } from './temple.js';
+import { TempleMap } from './temple-map.js';
 import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
 import { NARRATOR, Voices, voiceOf } from './voices.js';
@@ -58,8 +59,7 @@ const light = new Light(renderer, scene, camera);
 
 // The same code can stand as a city or as a temple. What compares versions is only drawn in the city so far.
 const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past ? 'versions' : sort(data.modules).why;
-const invites = () => location.hash.includes('together=');              // nobody is met in the temple yet, so an invitation opens the city
-const temple = wantedWorld === TEMPLE && !noTemple && !invites(), world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
+const temple = wantedWorld === TEMPLE && !noTemple, world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
 const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
@@ -479,7 +479,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat && target && $('code').hidden) { target.run(); return; }
   if (e.code === 'KeyQ' && !e.repeat && $('code').hidden) { e.preventDefault(); askClaude(); return; }
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
-  if (e.code === 'KeyT' && !e.repeat && !temple && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
+  if (e.code === 'KeyT' && !e.repeat && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
   if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
@@ -726,7 +726,7 @@ function updateCrowd(dt) {
   for (const c of cast) { const d = dist(c.position, you.position); if (d < 7) c.face(you.position.x, you.position.z); else c.heading = c.home; c.play('Idle'); }
   seen.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const p of people.all) {
-    if (temple && !(ride.on && (p === you || p === claude))) p.position.y = groundAt(p.position.x, p.position.z);
+    if (temple && !p.aloft && !(ride.on && (p === you || p === claude))) p.position.y = groundAt(p.position.x, p.position.z);
     const d = dist(p.position, you.position); body.center.copy(p.position).setY(p.position.y + 1.2);
     const far = p !== you && (d > 95 || (d > 14 && !seen.intersectsSphere(body)));       // those near you still cast a shadow into view
     p.detail(d < 30);
@@ -752,7 +752,7 @@ function findTarget() {
   if (journey.state === 'paused' && courier.root.visible) add(dist(p, courier.position), 6, `Carry on with the ${journey.story.guide.name.toLowerCase()}`, tellStop, courier.position);
   for (const l of world.levers) add(dist(p, l.position), 2.7, `${sim.up[l.id] ? 'Stop' : 'Start'} ${l.name}`, () => pull(l), l.position);
   for (const c of cast) if (c.root.visible) add(dist(p, c.position), 4.4, `Talk to the ${c.info.name.toLowerCase()}`, () => askCast(c), c.position);
-  for (const { name, position, g } of together.found) if (position.y < 1 && !together.writingTo(g)) add(dist(p, position), 4, `Talk to ${name.replace(' (test user)', '')}`, () => together.talkTo(g), position);
+  for (const { name, position, g } of together.found) if (!g.person.aloft && !together.writingTo(g)) add(dist(p, position), 4, `Talk to ${name.replace(' (test user)', '')}`, () => together.talkTo(g), position);
   if (paths?.on) for (const g of paths.near()) add(dist(p, g.at), 3.4, g.text, g.run, g.at);
   if (inside) { for (const b of inside.benches) add(dist(p, b), 1.9, hands.some((h) => h.bench === b) ? `Talk to ${nameOf(b.fn)}` : nameOf(b.fn), () => askBench(inside, b), b); }
   if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
@@ -819,9 +819,17 @@ input.oninput = search;
 input.onkeydown = (e) => { if (e.key === 'Enter') $('hits').querySelector('button')?.click(); };
 
 const map = $('map').querySelector('canvas'), mg = map.getContext('2d'), scale = Math.min(map.width / (62 - data.north), 4.4), full = map.width;
-map.width = Math.round((62 - data.north) * scale); $('map').style.maxWidth = `${(1192 * map.width) / full}px`;   // a short city gets a narrower map
+map.width = Math.round((62 - data.north) * scale); const chart = temple ? new TempleMap(map, world, colourOf) : null; $('map').style.maxWidth = `${(1192 * map.width) / full}px`;   // a short city gets a narrower map
 const mx = (z) => (-z + 4) * scale, my = (x) => map.height / 2 + x * scale;
+/** Where someone goes on the map. */
+const onMap = (p) => (chart ? chart.to(p) : [mx(p.z), my(p.x)]);
 function drawMap(hover) {
+  if (chart) chart.draw(hover); else drawStreets(hover);
+  const dot = (p, c) => { const [x, y] = onMap(p); mg.fillStyle = '#fff'; mg.beginPath(); mg.arc(x, y, 17, 0, 7); mg.fill(); mg.fillStyle = c; mg.beginPath(); mg.arc(x, y, 12, 0, 7); mg.fill(); };
+  if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
+  mg.textAlign = 'left'; mg.textBaseline = 'middle'; mg.font = '700 23px Ubuntu, sans-serif'; for (const { id, name, position: p } of together.found) { const colour = hueOf(id), [x, y] = onMap(p); dot(p, colour); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(name, x + 24, y); mg.fillStyle = colour; mg.fillText(name, x + 24, y); }
+}
+function drawStreets(hover) {
   mg.fillStyle = '#dde6f2'; mg.fillRect(0, 0, map.width, map.height);
   mg.fillStyle = '#f7f9fd'; mg.fillRect(0, my(-7), map.width, 14 * scale);
   mg.fillStyle = '#2f9fc0'; mg.fillRect(0, 0, mx(0), map.height);
@@ -842,9 +850,6 @@ function drawMap(hover) {
   mg.fillStyle = '#0a377d';
   mg.textAlign = 'center'; mg.font = '700 23px Ubuntu, sans-serif';
   for (const { x, z, map: { text, dy } } of shown) mg.fillText(text, mx(z), my(x) + dy);
-  const dot = (p, c) => { mg.fillStyle = '#fff'; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 17, 0, 7); mg.fill(); mg.fillStyle = c; mg.beginPath(); mg.arc(mx(p.z), my(p.x), 12, 0, 7); mg.fill(); };
-  if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
-  mg.textAlign = 'left'; for (const { id, name, position: p } of together.found) { const colour = hueOf(id); dot(p, colour); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(name, mx(p.z) + 24, my(p.x)); mg.fillStyle = colour; mg.fillText(name, mx(p.z) + 24, my(p.x)); }
 }
 function toggleLevers() { if ($('levers').hidden) { ['map', 'help', 'talk', 'card'].forEach((id) => { $(id).hidden = true; }); talkingTo = null; drawLevers(); open('levers'); $('levers').querySelector('li button').focus(); } else shut('levers'); }
 /** Load the page again: this city, a change in it, or its timeline at a commit ('' for the latest). */
@@ -860,9 +865,11 @@ function showPlans(more = {}) {
   open('plans'); openPlans({ $, el, city: data.id, current: data.change?.id, ...more, go: (change) => { if (change === wantedChange) location.reload(); else goTo({ change }); } });
 }
 function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans', 'together']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
-function toggleMap() { if (temple) return; if ($('map').hidden) { drawMap(); $('mapname').textContent = 'The harbour is on the left. You are the red dot.'; open('map'); } else shut('map'); }
+function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = `${temple ? 'The front gate is at the bottom.' : 'The harbour is on the left.'} You are the red dot.`; open('map'); } else shut('map'); }
 function atMap(e) {
-  const b = map.getBoundingClientRect(), z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
+  const b = map.getBoundingClientRect();
+  if (chart) { const { p, m } = chart.at(((e.clientX - b.left) / b.width) * map.width, ((e.clientY - b.top) / b.height) * map.height), [name, more] = world.where(p, m); return { m, name: `${name}. ${more}`, to: m ?? p }; }
+  const z = -(((e.clientX - b.left) / b.width) * map.width) / scale + 4, x = (((e.clientY - b.top) / b.height) * map.height - map.height / 2) / scale;
   const m = modules.find((q) => Math.abs(q.x - x) < q.w / 2 + 0.6 && Math.abs(q.z - z) < q.d / 2 + 0.6);
   if (m) return { m, name: `${m.name}. ${districtOf.get(m.district).label}, ${jobs.ward(m.id).name}`, to: m };
   const d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1), ward = world.wardAt(x, z), l = data.landmarks.find((q) => Math.hypot(q.x - x, q.z - z) < 16);
@@ -874,8 +881,7 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
-if (temple) addEventListener('hashchange', (e) => { if (invites()) { e.stopImmediatePropagation(); location.reload(); } });
-const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
+const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, ground: groundAt, world: temple ? TEMPLE : '', open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
 function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
 function showTogether() { clearFor('together'); together.show(); }
 
@@ -908,7 +914,7 @@ for (const box of document.querySelectorAll('.worlds')) {
   if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
 }
 if (temple) {
-  for (const id of ['bTogether', 'bMap', 'bLevers']) $(id).hidden = true;
+  $('bLevers').hidden = true;
   for (const b of document.querySelectorAll('.stories button:not(#bFree):not(#stepsAgain)')) b.hidden = true;         // those lead to what is only in the city
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
   $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
@@ -1022,5 +1028,5 @@ if (past) {
 }
 $('load').remove(); $('tools').hidden = $('where').hidden = false; $('start').hidden = known || past || invited;
 if (known && !past) works?.summary();
-if (temple) { /* others are told where you are by streets, so nobody is met here yet */ } else if (invited) showTogether(); else together.resume();
+if (invited) showTogether(); else together.resume();
 (known || past ? renderer.domElement : $('start').querySelector('.stories button:not([hidden])')).focus({ preventScroll: true });

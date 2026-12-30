@@ -25,13 +25,14 @@ export class Surroundings {
   constructor(city, modules) { this.modules = modules; this.names = new Map(modules.map((m) => [m, keyOf(city, m.id)])); this.known = new Map([...this.names].map(([m, name]) => [name, m])); }
   /** Standing buildings only. A building keeps its place while it is about as near as any, so walking down a street doesn't flit between two. */
   nearest(p) {
-    const far = (m) => Math.hypot(Math.max(0, Math.abs(p.x - m.x) - m.w / 2), Math.max(0, Math.abs(p.z - m.z) - m.d / 2)); let best = null, near = Infinity;
+    const out = (x0, z0, x1, z1) => Math.hypot(Math.max(0, x0 - p.x, p.x - x1), Math.max(0, z0 - p.z, p.z - z1)), far = (m) => (m.areas ? Math.min(...m.areas.map((a) => out(...a))) : out(m.x - m.w / 2, m.z - m.d / 2, m.x + m.w / 2, m.z + m.d / 2)); let best = null, near = Infinity;
     for (const m of this.modules) { if (m.absent) continue; const d = far(m); if (d < near) { near = d; best = m; } }
     if (this.last && !this.last.absent && far(this.last) < near + 2) return this.last;
     return (this.last = best);
   }
-  tell(m, { position: p, heading }) { return [p.x - m.x, p.y, p.z - m.z, Math.atan2(Math.sin(heading), Math.cos(heading))].map((v) => Math.round(v * 1000) / 1000); }
-  find(m, [x, y, z, heading]) { return { x: m.x + x, y, z: m.z + z, heading }; }
+  /** Metres from the middle of the building, and up from its floor. */
+  tell(m, { position: p, heading }) { return [p.x - m.x, p.y - (m.y ?? 0), p.z - m.z, Math.atan2(Math.sin(heading), Math.cos(heading))].map((v) => Math.round(v * 1000) / 1000); }
+  find(m, [x, y, z, heading]) { return { x: m.x + x, y: (m.y ?? 0) + y, z: m.z + z, heading }; }
 }
 
 const fine = (at) => Array.isArray(at) && at.length === 4 && at.every((v) => Number.isFinite(v) && Math.abs(v) <= 5000);
@@ -39,7 +40,7 @@ const fine = (at) => Array.isArray(at) && at.length === 4 && at.every((v) => Num
 export function heard(o) {
   if (!Number.isSafeInteger(o?.id) || typeof o.name !== 'string' || !o.name.trim() || typeof o.by !== 'string' || !Number.isFinite(o.t) || !fine(o.at) || (o.claude && !fine(o.claude))) return null;
   const text = (v) => (typeof v === 'string' ? v : '');
-  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40) };
+  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40), world: /^[a-z]{1,12}$/.test(o.world) ? o.world : '' };
 }
 
 /** Moments of someone's walk. They arrive a few times a second and unevenly, so they are shown a little late, evenly, by the clock of whoever sent them. */
@@ -56,7 +57,7 @@ export class Walk {
     const i = all.findIndex((m) => m.t > t), a = all[i - 1], b = all[i]; if (i < 0) return all.at(-1).at; if (i === 0) return b.at;
     const far = Math.hypot(b.at.x - a.at.x, b.at.z - a.at.z); if (far > 3 && far / (b.t - a.t) > JUMP) return a.at;
     const k = (t - a.t) / (b.t - a.t), mix = (from, to) => from + (to - from) * k, turn = b.at.heading - a.at.heading;
-    return { x: mix(a.at.x, b.at.x), y: mix(a.at.y, b.at.y), z: mix(a.at.z, b.at.z), heading: a.at.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * k };
+    return { x: mix(a.at.x, b.at.x), y: mix(a.at.y, b.at.y), z: mix(a.at.z, b.at.z), heading: a.at.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * k, up: Boolean(a.at.up || b.at.up) };
   }
 }
 
@@ -66,6 +67,7 @@ export function noteOn(other, mine, known) {
   const same = other.view === mine.view, long = Math.min(other.commit.length, mine.commit.length), parts = [];
   if (other.asleep) parts.push('has the window hidden');
   if (!known) parts.push('in another city, or at a building yours doesn’t have, so you can’t see them');
+  if ((other.world ?? '') !== (mine.world ?? '')) parts.push(`in the ${other.world || 'city'}`);
   if (there && !(same && kind)) parts.push(there); else if (!there && mine.view) parts.push('in the city as it is');
   if (same && !['time', 'change', 'plan'].includes(mine.view) && !kind && long && other.commit.slice(0, long) !== mine.commit.slice(0, long)) parts.push(`has the city of commit ${other.commit}, yours is ${mine.commit}`);
   return parts.join('; ') || 'here with you';

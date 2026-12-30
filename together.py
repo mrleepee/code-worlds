@@ -32,6 +32,7 @@ REMEMBERED = 1000  # people the meeting knows again when they come back
 GONE = 12        # seconds without a word before someone has left
 ASLEEP = 180     # the same for a window that is hidden, which browsers slow down
 VIEW = re.compile(r"|pr-\d{1,6}|merge-[0-9a-f]{12}|plan|time|change")
+WORLD = re.compile(r"|[a-z]{1,12}")  # what the code is shown as: "" for the city
 PAGE = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d{1,5})?")
 
 
@@ -58,9 +59,12 @@ def cleaned(said: dict) -> dict:
         raise ValueError
     if not isinstance(said["view"], str) or not VIEW.fullmatch(said["view"]):
         raise ValueError
+    world = said.get("world", "")
+    if not isinstance(world, str) or not WORLD.fullmatch(world):
+        raise ValueError
     where = lambda at: [number(v, most) for v, most in zip(at, (5000, 500, 5000, 100), strict=True)]  # east, up, south of that building, and the way they face
     claude = said.get("claude")
-    return {"name": name_of(said["name"]), "commit": said["commit"], "view": said["view"], "by": said["by"], "t": number(said["t"], 1e13), "at": where(said["at"]),
+    return {"name": name_of(said["name"]), "commit": said["commit"], "view": said["view"], "world": world, "by": said["by"], "t": number(said["t"], 1e13), "at": where(said["at"]),
             "flying": said.get("flying") is True, "asleep": said.get("asleep") is True, "claude": where(claude) if claude is not None else None, "thinking": said.get("thinking") is True}
 
 

@@ -65,7 +65,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 ## In progress
 
-- **Other worlds.** The same modules can stand as a temple inspired by Angkor Wat instead of a city, and you can switch between the two. There you can walk, fly, ask people and Claude, and read the code. Still to come are the other tools, meeting people there, room for larger codebases, and modules that keep their place.
+- **Other worlds.** The same modules can stand as a temple inspired by Angkor Wat instead of a city, and you can switch between the two. There you can walk, fly, use the map, ask people and Claude, read the code, and meet and chat with others, whichever world they are in. Still to come are pull requests, plans, the timeline and What if there, room for larger codebases, and modules that keep their place.
 - **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
 
 ## The next big thing: inputs that change the story
