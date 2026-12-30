@@ -19,6 +19,7 @@ class Line {
   send(body, more = {}) { return fetch(`${this.meeting.at}/meeting`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.meeting.key}` }, body: JSON.stringify({ me: this.me, ...body }), ...more }); }
   /** Tell how someone is, and hear about the others. The status is 0 if the meeting can't be reached. */
   async exchange(said) {
+    if (this.over) return { status: 0, said: null };                   // or they would come in again as someone new
     try { const r = await this.send({ said }, { signal: AbortSignal.timeout(8000) }), told = await r.json(); if (r.ok && !this.over) { this.me = told.me; this.id = told.id; } return { status: r.status, said: told }; } catch { return { status: 0, said: null }; }
   }
   bye() { this.over = true; if (this.me) this.send({ leave: true }, { keepalive: true }).catch(() => {}); this.me = null; }
@@ -29,8 +30,8 @@ export class Together {
     Object.assign(this, world);                                       // $, el, scene, people, clawd, you, claude, ride, data, change, past, modules, travel, nav, recall, remember, open, talk, shut, talkingTo, showModule, short
     this.near = new Surroundings(this.data.id, this.modules); this.guests = new Map(); this.spare = []; this.meeting = null; this.trouble = ''; this.saved = `together ${this.data.id}`;
     this.mine = { view: viewOf(this.change, this.past), commit: /^[0-9a-f]{1,40}$/.test(this.data.commit ?? '') ? this.data.commit : '' };
-    addEventListener('pagehide', () => { this.line?.bye(); this.visitor?.line?.bye(); }); addEventListener('hashchange', () => { if (this.invited()) this.open(); });
-    addEventListener('pageshow', (e) => { if (e.persisted && this.meeting) this.start(); });
+    addEventListener('pagehide', () => { this.gone = true; this.run = null; this.line?.bye(); this.visitor?.line?.bye(); }); addEventListener('hashchange', () => { if (this.invited()) this.open(); });
+    addEventListener('pageshow', (e) => { this.gone = false; if (e.persisted && this.meeting) this.start(); });
     document.addEventListener('visibilitychange', () => { if (this.meeting) this.start(); });
   }
 
@@ -59,6 +60,7 @@ export class Together {
   }
   join(meeting, local = false) {
     if (this.meeting) this.leave();
+    if (!local && !this.recall('name') && this.known) this.name = this.known;     // serve.py isn't asked again when you come back to a team's meeting
     Object.assign(this, { meeting, local, trouble: '', offered: null }); if (!local) this.remember(this.saved, JSON.stringify({ invitation: invitation(meeting) }));
     this.start();
   }
@@ -69,6 +71,7 @@ export class Together {
   beAlone() { this.leave(); this.remember(this.saved, JSON.stringify({ alone: true })); }
   /** Tell how you are and hear about the others, again and again. Starting afresh ends an older round, which may be asleep. */
   async start() {
+    if (this.gone) return;                                             // the browser may keep the page for when you come back to it
     const mine = this.run = {}; let failed = 0; if (!this.line || this.line.over || this.line.meeting !== this.meeting) this.line = new Line(this.meeting); this.draw();
     while (this.run === mine) {
       const began = performance.now(), { status, said } = await this.line.exchange(this.tell());
@@ -107,7 +110,8 @@ export class Together {
     const v = this.visitor = new Visitor({ modules: this.modules, nav: this.nav, at: this.nav.centre(this.nav.open(x + 3, z - 3)), name }), near = new Surroundings(this.data.id, this.modules), stop = v.stop = new AbortController();
     this.draw(); this.prepare(v, stop.signal);
     while (this.visitor === v && this.meeting) {
-      if (v.line?.meeting !== this.meeting) v.line = new Line(this.meeting);
+      if (this.gone) { await wait(EACH); continue; }
+      if (!v.line || v.line.over || v.line.meeting !== this.meeting) v.line = new Line(this.meeting);
       const m = near.nearest(v.position), { status } = await v.line.exchange({ name, ...this.mine, by: near.names.get(m), t: Math.round(performance.now()), at: near.tell(m, v), flying: false, asleep: document.hidden, claude: near.tell(m, v.claude), thinking: v.thinking });
       if (this.visitor !== v) { v.line.bye(); return; }
       await wait(status === 200 ? EACH : 2000);
