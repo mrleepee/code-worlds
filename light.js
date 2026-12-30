@@ -174,7 +174,7 @@ export class Light {
     this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2;
     Object.assign(this.sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 230 });
     this.sun.shadow.mapSize.set(4096, 4096);
-    scene.fog = new THREE.Fog('#ffffff', 1, 2);
+    scene.fog = new THREE.Fog('#ffffff', 1, 2); this.clear = 1;                   // how much further than usual one can see through the haze
     // Real light from the lamps near you and in the room you are in. The other lamps only paint a pool on the ground.
     this.lamps = Array.from({ length: 5 }, () => new THREE.PointLight('#ffb563', 0, 17, 1.6));
     this.room = new THREE.PointLight('#ffe2b4', 0, 16, 1.4);
@@ -235,7 +235,7 @@ export class Light {
       this.around[name] = oven.fromScene(room, 0, 1, 1000).texture; oven.dispose(); dome.material.dispose();
     }
     this.scene.environment = this.around[name]; this.scene.environmentIntensity = m.sky;
-    this.scene.fog.color.copy(m.low); [this.scene.fog.near, this.scene.fog.far] = m.fog;
+    this.scene.fog.color.copy(m.low); [this.scene.fog.near, this.scene.fog.far] = m.fog.map((metres) => metres * this.clear);
     this.sun.color.set(m.sunColor); this.sun.intensity = m.sunPower;
     this.renderer.toneMappingExposure = m.exposure;
     this.bloom.strength = m.bloom; this.bloom.threshold = m.threshold;

@@ -38,7 +38,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Have Claude write a specification from the plan | Done, in a first version |
 | Have Claude build the planned change | Maybe |
 | Several developers, each with their own Claude, in one city | Started: they see and find each other and chat, and test users can join in |
-| The same codebase in different worlds | Started: a temple you can walk, for codebases that fit; most tools are still only in the city |
+| The same codebase in different worlds | Started: a temple you can walk, and several on islands for a big codebase; most tools are still only in the city |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
@@ -65,7 +65,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 
 ## In progress
 
-- **Other worlds.** The same modules can stand as a temple inspired by Angkor Wat instead of a city, and you can switch between the two. There you can walk, fly, use the map, ask people and Claude, read the code, and meet and chat with others, whichever world they are in. Still to come are pull requests, plans, the timeline and What if there, room for larger codebases, and modules that keep their place.
+- **Other worlds.** The same modules can stand as a temple inspired by Angkor Wat instead of a city, and you can switch between the two. There you can walk, fly, use the map, ask people and Claude, read the code, and meet and chat with others, whichever world they are in. A codebase that is too big for one temple gets one for each borough, on islands that causeways join. Still to come are pull requests, plans, the timeline and What if there, and modules that keep their place.
 - **Code paths**, described next. The What if button in the example city shows the logic of a function as paths through a field, and the way an input goes through it, gate by gate.
 
 ## The next big thing: inputs that change the story

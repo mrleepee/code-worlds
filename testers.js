@@ -58,7 +58,7 @@ export class Tester {
     this.busy = true;
     while (this.asked.length && this.go) {
       const { room } = this.asked[0], lines = this.asked.filter((l) => l.room === room).slice(-20); this.asked = this.asked.filter((l) => l.room !== room); this.team.box.typing(room, this.first, true);
-      const { now, path } = this.body, at = now ? `${now.m.id}${now.wonders && !path ? `, where you wondered: ${now.wonders}` : ''}`.slice(0, 280) : null;
+      const { now, path } = this.body, m = now?.m ?? this.near.last, at = m ? `${m.id}${now?.wonders && !path ? `, where you wondered: ${now.wonders}` : ''}`.slice(0, 280) : null;
       const said = await ask1('visitor', { city: this.team.data.id, name: this.first, chat: lines.map((l) => l.text), at, session: this.sessions.get(room) ?? null }, this.stop.signal);
       this.team.box.typing(room, this.first, false); if (!this.go) return;
       if (said.text && said.kind === 'done') { this.sessions.set(room, said.session ?? null); await this.say(room, said.text); } else { this.sessions.delete(room); this.team.box.note(room, `${this.first} can’t write back: ${said.text ?? 'Claude had nothing to say.'}`); }
