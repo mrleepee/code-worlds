@@ -244,8 +244,12 @@ def put_in(home: Path, fresh: dict, tidy: bool = True, city: Path | None = None)
 
 
 def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
-    """Fill in `lines` for all of these. What can't be used is asked for once more, with what was wrong. Returns what is still missing, and why."""
-    lock, left, in_a_row, changed, stop, before = threading.Lock(), [], [0], [0], threading.Event(), {}
+    """Fill in `lines` for all of these. What can't be used is asked for once more, with what was wrong. A line that is only
+    too close to the comment is kept for then, because some things can hardly be said in other words, and a close line is better than none. Returns what is still missing, and why."""
+    lock, left, in_a_row, changed, stop, refused, close = threading.Lock(), [], [0], [0], threading.Event(), {}, {}
+
+    def entry(one, line):
+        return {"mark": one["mark"], "line": line, "from": "doc" if one["doc"] else "code"}
 
     def one_batch(batch):
         if stop.is_set():
@@ -255,7 +259,7 @@ def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
             if told := [f"{n}: {before[one['key']]}" for n, one in enumerate(batch, 1) if one["key"] in before]:
                 text += "\nEarlier lines were refused. By number, what was wrong:\n" + "\n".join(told) + "\n"
             said, _ = sorted_out(batch, ask(text + f"\nWrite the {len(batch)} lines."))
-            written = {n: line for n, line in said.items() if wrong(line, batch[n - 1]) in fine}
+            written = {n: line for n, line in said.items() if wrong(line, batch[n - 1]) in ("", COPIED)}
             better = ask(f"{text}\n{CHECK}\n\n" + "\n".join(f"{n}: {called(batch[n - 1])}: {line}" for n, line in written.items())) if written else []
             better, doubt = sorted_out(batch, better)
             better = {n: line for n, line in better.items() if n in written and line != written[n]}
@@ -272,25 +276,32 @@ def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
             said = {n: line for n, line in {**said, **better}.items() if n not in doubt}  # one that can't be used is asked for again, because its first version was found wrong
             changed[0] += len(better)
             for n, one in enumerate(batch, 1):
-                if (problem := wrong(said.get(n), one)) not in fine:
+                if problem := wrong(said.get(n), one):
                     bad.append((one, problem))
+                    if n in said:
+                        refused[one["key"]] = problem
+                    if problem == COPIED:
+                        close[one["key"]] = entry(one, said[n])
                 else:
-                    lines[one.get("under", one["key"])] = {"mark": one["mark"], "line": said[n], "from": "doc" if one["doc"] else "code"}
+                    lines[one.get("under", one["key"])] = entry(one, said[n])
             keep()
         return bad
 
     for again in (False, True):
-        fine = ("", COPIED) if again else ("",)  # some things can hardly be said in other words, and then a close line is better than none
+        before, refused = refused, {}
         work, left, done = batches(todo), [], 0
         with ThreadPoolExecutor(AT_ONCE) as pool:
             for batch, bad in zip(work, pool.map(one_batch, work)):
                 left += bad
                 done += len(batch)
                 print(f"{done} of {len(todo)}{' again' if again else ''}, {changed[0]} changed when checked, {len(left)} not good yet", flush=True)
-        todo, before = [one for one, _ in left], {one["key"]: problem for one, problem in left if problem != wrong(None)}
+        todo = [one for one, _ in left]
         if not todo or stop.is_set():
             break
-    return [f"{one['key']}: {problem}" for one, problem in left]
+    if close := {one.get("under", one["key"]): close[one["key"]] for one in todo if one["key"] in close}:
+        lines.update(close)
+        keep()
+    return [f"{one['key']}: {problem}" for one, problem in left if one.get("under", one["key"]) not in close]
 
 
 def altered(change: dict, people: list[dict], modules: dict) -> list[dict]:

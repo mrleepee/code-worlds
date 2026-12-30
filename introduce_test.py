@@ -65,21 +65,38 @@ class Introduce(unittest.TestCase):
         self.assertEqual(sorted(lines), ["shop.py", "shop.py::Till", "shop.py::Till.add"])
         self.assertEqual(self.missed, ["shop.py::total: doesn't begin with what they do"])
 
-    def test_a_line_that_repeats_the_comment_is_asked_for_again_with_the_reason(self):
-        modules, asked = {"till.py": {"doc": "", "source": "def total(p):\n    return sum(p)\n", "fns": [{"n": "total", "k": "function", "o": "", "a": 1, "b": 2, "d": "Return the sum of all the prices that are in the till."}]}}, []
-        close, own = "I return the sum of all the prices that are in the till.", "I add up what is in the till."
-        for second in (own, close):  # a close one is taken if the second is close too
-            lines, answers = {}, iter([close, None, second, None])
+    def asked_twice(self, *answers):
+        """What someone with a comment gets when Claude answers these, line by line. None corrects nothing, and Trouble is raised. Returns the line, what is missing and the questions."""
+        modules, asked, lines, answers = {"till.py": {"doc": "", "source": "def total(p):\n    return sum(p)\n", "fns": [{"n": "total", "k": "function", "o": "", "a": 1, "b": 2, "d": "Return the sum of all the prices that are in the till."}]}}, [], {}, iter(answers)
 
-            def ask(text):
-                asked.append(text)
-                line = next(answers)
-                return [(n, name, line) for n, name in ((1, "till.py"), (2, "total")) if f"--- {n}: {name}" in text] or [(1, "total", line)] if line else []
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
-            self.assertEqual(lines["till.py::total"]["line"], second)
+        def ask(text):
+            asked.append(text)
+            line = next(answers)
+            if isinstance(line, Exception):
+                raise line
+            return [(1, "total", line)] if line else []
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            missed = introduce.write(ready(modules)[1:], modules, lines, ask, lambda: None)
+        return lines.get("till.py::total", {}).get("line"), missed, asked
+
+    CLOSE, OWN = "I return the sum of all the prices that are in the till.", "I add up what is in the till."
+
+    def test_a_line_that_repeats_the_comment_is_asked_for_again_with_the_reason(self):
+        line, missed, asked = self.asked_twice(self.CLOSE, None, self.OWN, None)
+        self.assertEqual((line, missed), (self.OWN, []))
         self.assertNotIn("were refused", asked[0])
         self.assertIn("1: repeats the comment", asked[2])
+
+    def test_a_close_line_is_kept_if_nothing_better_comes(self):
+        for second in ([self.CLOSE, None], ["I add " + "more " * 80, None], ["Nothing", None], [introduce.Trouble("limit")]):
+            self.assertEqual(self.asked_twice(self.CLOSE, None, *second)[:2], (self.CLOSE, []), second)
+        self.assertEqual(self.asked_twice(self.CLOSE, "I take the prices of all.", None)[0], "I take the prices of all.")  # it is checked too
+
+    def test_only_lines_that_were_refused_are_said_to_be(self):
+        line, _, asked = self.asked_twice(introduce.Trouble("connection reset by peer"), self.OWN, None)
+        self.assertEqual(line, self.OWN)
+        self.assertNotIn("refused", asked[1] + asked[2])
+        self.assertNotIn("refused", self.asked_twice(None, self.OWN, None)[2][1])  # there was no line at all
 
     def test_only_someone_whose_code_is_about_claude_may_name_it(self):
         one = {"key": "a.py::ask", "doc": "", "code": "run('claude')"}
