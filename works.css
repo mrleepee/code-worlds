@@ -14,4 +14,4 @@
 body.whatif #works,body:has(#start:not([hidden])) #works{display:none}
 @media(min-width:821px){body:has(#works:not([hidden])):not(.whatif) #talk{left:376px;right:18px;width:auto;max-width:900px;transform:none}}
 @media(min-width:821px){body:has(#works:not([hidden])):not(.whatif) #talk .options{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 18px;background:#fff;border-top:1px solid #dbe5f3}}
-@media(max-width:820px){#bPulls{display:none}#works{max-height:44vh}body:has(#talk:not([hidden])) #works{display:none}}
+@media(max-width:820px){#works{max-height:44vh}body:has(#talk:not([hidden])) #works{display:none}}
