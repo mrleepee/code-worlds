@@ -28,3 +28,8 @@ test('someone in another world stands at the door of the same building, and walk
   d.be(b, true); go(3); assert.equal(last.up, true); assert.equal(last.high, 1); d.be(a, false); go(6); assert.equal(last.up, false); assert.ok(gap(a) < 1.4);
 });
 test('two people at one door don’t stand in each other', () => { const m = { ...block('a', 0, 0), h: 9 }, [p, q] = [1, 2].map((id) => { const d = new Double(nav, id); d.be(m, false); d.step(0.1); return d.position; }); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 0.9); });
+test('someone who flies past one building after another in another world is kept up with', () => {
+  const all = Array.from({ length: 12 }, (_, i) => ({ ...block(`m${i}`, i * 20, 0), h: 9 })), d = new Double(nav, 1); d.be(all[0], false); d.step(0.1);
+  for (const m of all) { d.be(m, true); for (let i = 0; i < 18; i++) d.step(1 / 30); assert.ok(Math.abs(d.position.x - m.door.x) < 6, `${d.position.x} at ${m.id}`); }
+  assert.equal(d.up, true);
+});

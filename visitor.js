@@ -2,7 +2,7 @@
 // Claude picks where they go and what they wonder there, once, through serve.py. The walking is done here. together.js lets them join the meeting like anyone else.
 import { atDoor } from './nav.js';
 
-const STROLL = 2.4, JOG = 5, BEHIND = 1.5, LOOK = 6, READ = 9, REST = 4, FLY = 22, SETTLED = 1;   // metres a second, metres, and seconds
+const STROLL = 2.4, JOG = 5, BEHIND = 1.5, LOOK = 6, READ = 9, REST = 4, FLY = 48, SETTLED = 1;   // metres a second, metres, and seconds
 export const NAMES = ['Robin', 'Sam', 'Alex', 'Kim'].map((n) => `${n} (test user)`);
 
 /** Someone on foot, with their Claude a few steps behind. */
@@ -35,7 +35,7 @@ export class Double extends Stroller {
   be(m, flying) { if (this.next?.m !== m || this.next.flying !== flying) this.next = { m, flying, for: 0 }; }
   step(dt) {
     const { next, position: p, nav } = this;
-    if (next && (next.for += dt) > (this.m ? SETTLED : 0) && (this.m !== next.m || this.flying !== next.flying)) {
+    if (next && ((next.for += dt) > SETTLED || next.flying || !this.m) && (this.m !== next.m || this.flying !== next.flying)) {
       const at = atDoor(next.m), to = nav.centre(nav.open(at.x + Math.cos(this.turn) * 1.3, at.z + Math.sin(this.turn) * 1.3)), far = Math.hypot(to.x - p.x, to.z - p.z), fresh = !this.m;
       Object.assign(this, { m: next.m, flying: next.flying, to, path: null }); if (fresh) this.high = next.flying ? 1 : 0;
       if (!this.up && !this.flying && !fresh && far < 250) this.path = nav.path(p, to);

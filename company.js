@@ -67,8 +67,8 @@ export function noteOn(other, mine, known) {
   const same = other.view === mine.view, long = Math.min(other.commit.length, mine.commit.length), parts = [];
   if (other.asleep) parts.push('has the window hidden');
   if (!known) parts.push('in another city, or at a building yours doesn’t have, so you can’t see them');
-  if ((other.world ?? '') !== (mine.world ?? '')) parts.push(`in the ${other.world || 'city'}`);
-  if (there && !(same && kind)) parts.push(there); else if (!there && mine.view) parts.push('in the city as it is');
+  const apart = (other.world ?? '') !== (mine.world ?? ''); if (apart) parts.push(`in the ${other.world || 'city'}`);
+  if (there && !(same && kind)) parts.push(there); else if (!there && mine.view && !apart) parts.push('in the city as it is');
   if (same && !['time', 'change', 'plan'].includes(mine.view) && !kind && long && other.commit.slice(0, long) !== mine.commit.slice(0, long)) parts.push(`has the city of commit ${other.commit}, yours is ${mine.commit}`);
   return parts.join('; ') || 'here with you';
 }
