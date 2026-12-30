@@ -3,10 +3,10 @@
 export const GALLERIES = [{ h: 67, y: 4, p: 72, run: 4, from: 1.5 }, { h: 47, y: 9, p: 52, run: 7, from: 4 }, { h: 31, y: 15, p: 36, run: 6, from: 9 }];     // h: how far out it stands, p: its platform, run: the length of its stairs
 export const SUMMIT = { y: 24, p: 20, run: 7, from: 15 }, ISLAND = 1.5, WALL = 128, SHORE = 150, BANK = 190, STAIR = 3.5, YARD = 101;
 export const GAP = 4, CORNER = 3.6;                                    // left free in a gallery for its gates and corner towers
-/** The size of a temple that stands alone: its levels, and how far out its shrines, wall and shore are. temple-isles.js makes others. */
-export const GREAT = { galleries: GALLERIES, summit: SUMMIT, wall: WALL, shore: SHORE, yard: YARD, shrines: [22, 48, 74] };
+/** The size of a temple that stands alone: its levels, how far out its wall and shore are, and the rows of shrines in its park. temple-isles.js makes others. */
+export const GREAT = { galleries: GALLERIES, summit: SUMMIT, wall: WALL, shore: SHORE, park: [{ yard: YARD, shrines: [22, 48, 74] }] };
 export const LEAST = 5.5;
-const TOWERS = 5, SHRINES = GREAT.shrines, POSTS = 30;      // LEAST is the shortest stretch of gallery a module can have. POSTS is how many watch posts fit on a side of the wall
+const TOWERS = 5, SHRINES = GREAT.park[0].shrines, POSTS = 30;      // LEAST is the shortest stretch of gallery a module can have. POSTS is how many watch posts fit on a side of the wall
 const TEST = /(^|[/_.])tests?([/_.]|$)/i;
 export const isTest = (id) => TEST.test(id);
 
@@ -92,9 +92,12 @@ export function plan(modules) {
   return { ...laid, start: { x: 0, z: 176 }, ground: (x, z) => groundAt(laid.levels, x, z), bounds: { x0: -SHORE - 4, x1: SHORE + 4, z0: -SHORE - 4, z1: BANK + 20 } };
 }
 
+/** Where shrines can stand in the park, in the order in which they are used: [side, along, out]. */
+export const lawnsOf = ({ park }) => park.flatMap(({ yard, shrines }) => [0, 1, 3, 2].flatMap((q) => shrines.flatMap((a) => [[q, -a, yard], [q, a, yard]])));
+
 /** One temple on its island, around the middle. `size` is made like GREAT, and `ways` lists the sides that a causeway comes in on, each with half its width. */
 export function lay(modules, who, size, ways) {
-  const { wall: WALL, shore: SHORE, yard: YARD } = size, places = new Map(), walls = [], doors = [[], [], [], []], cut = [[], [], [], []];
+  const { wall: WALL, shore: SHORE } = size, places = new Map(), walls = [], doors = [[], [], [], []], cut = [[], [], [], []];
   const levels = size.galleries.filter((_, i) => who.galleries[i].length || who.galleries.slice(i).some((g) => g.length) || who.summit.length); if (who.summit.length) levels.push(size.summit);
   const block = (box, y, height) => walls.push({ box, y, height });
   /** `front` lists the lines the functions stand along: [side, from, to, out]. */
@@ -158,11 +161,11 @@ export function lay(modules, who, size, ways) {
   });
 
   // The park: what nothing imports and which imports nothing.
-  const lawns = [0, 1, 3, 2].flatMap((q) => size.shrines.flatMap((a) => [[q, -a], [q, a]]));
+  const lawns = lawnsOf(size);
   who.park.forEach((id, i) => {
-    const [q, along] = lawns[i], half = Math.min(9.5, 3 + Math.sqrt(modules[id].lines) * 0.33), p = spot(q, along, YARD), deep = 3.2, turned = (k) => (q + k) % 4;
+    const [q, along, YARD] = lawns[i], half = Math.min(9.5, 3 + Math.sqrt(modules[id].lines) * 0.33), p = spot(q, along, YARD), deep = 3.2, turned = (k) => (q + k) % 4;
     block(area(q, along - half + 1.2, along + half - 1.2, YARD - deep + 1.3, YARD + deep - 1.3), ISLAND, 6);
-    settle(id, 'park', ISLAND, ISLAND + 9, [[turned(0), -half, half, deep, p.x, p.z], [turned(1), -deep, deep, half, p.x, p.z], [turned(2), -half, half, deep, p.x, p.z], [turned(3), -deep, deep, half, p.x, p.z]], [area(q, along - half - 2, along + half + 2, YARD - deep - 2, YARD + deep + 2)], doorAt(q, along, YARD + deep + 0.5, 1.2), { q, along, half, deep, middle: p });
+    settle(id, 'park', ISLAND, ISLAND + 9, [[turned(0), -half, half, deep, p.x, p.z], [turned(1), -deep, deep, half, p.x, p.z], [turned(2), -half, half, deep, p.x, p.z], [turned(3), -deep, deep, half, p.x, p.z]], [area(q, along - half - 2, along + half + 2, YARD - deep - 2, YARD + deep + 2)], doorAt(q, along, YARD + deep + 0.5, 1.2), { q, along, out: YARD, half, deep, middle: p });
   });
 
   // The shore, open where a causeway comes in.

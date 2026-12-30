@@ -22,13 +22,13 @@ export function measure(who, modules) {
   }
   let y = ISLAND; rings.forEach((R, i) => { R.from = y; R.y = y += RISES[i][0]; });
   const summit = { y: y + (top > 1 ? 9 : 6), p: top > 1 ? 20 : 12, run: 7, from: y };
-  const slots = (yard) => { const at = []; for (let a = 15; a <= yard - 17; a += 26) at.push(a); return at; };
-  let least = foot + 10; if (who.park.length) while (slots(least).length * 8 < who.park.length) least++;
+  const rows = (out) => { const all = []; for (let yard = out; yard >= Math.max(foot + 10, 32); yard -= 14) { const shrines = []; for (let a = 15; a <= yard - 17; a += 26) shrines.push(a); all.push({ yard, shrines }); } return all; };
+  const room = (out) => sum(rows(out).map((r) => r.shrines.length * 8)); let least = foot + 10; while (room(least) < who.park.length) least++;
   let wall = Math.max(24, who.park.length ? least + 14 : foot + 14);
   const long = () => 8 * (wall - 10) - sum(gatesOn(who.gates, modules, wall).gates.map((g) => g.long + 6));
   while (gatesOn(who.gates, modules, wall).tight || long() < who.tests.length * 8) wall += 2;
   const yard = Math.max(least, Math.min(wall - 14, (foot + wall) / 2));
-  return { galleries: rings, summit, wall, shore: wall + 14, yard, shrines: slots(yard) };
+  return { galleries: rings, summit, wall, shore: wall + 14, park: rows(yard) };
 }
 
 /** Where the islands lie: on a grid, the one that imports most from the others in the middle of the front, and those that import each other close together. */

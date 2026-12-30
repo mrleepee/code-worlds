@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections } from './world.js';
-import { buildTemple, sort } from './temple.js';
+import { buildTemple } from './temple.js';
 import { TempleMap } from './temple-map.js';
 import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
@@ -58,7 +58,7 @@ const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1300);
 const light = new Light(renderer, scene, camera);
 
 // The same code can stand as a city or as a temple. What compares versions is only drawn in the city so far.
-const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past ? 'versions' : sort(data.modules).why;
+const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past;
 const temple = wantedWorld === TEMPLE && !noTemple, world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
 const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
@@ -911,13 +911,13 @@ if (!data.stories.length) $('bFree').textContent = 'Start exploring';
 // ---- which world the code stands in ----
 for (const box of document.querySelectorAll('.worlds')) {
   box.replaceChildren(...[['', 'City'], [TEMPLE, 'Temple']].map(([id, name]) => el('button', { textContent: name, ariaPressed: String((id === TEMPLE) === temple), disabled: id === TEMPLE && Boolean(noTemple), onclick: () => { if ((id === TEMPLE) === temple) return; const to = new URLSearchParams(location.search); if (id) to.set('world', id); else to.delete('world'); location.search = to; } })));
-  if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
+  if (noTemple) box.after(el('p', { className: 'small', textContent: 'Pull requests, plans and the timeline are only drawn in the city so far.' }));
 }
 if (temple) {
   $('bLevers').hidden = true;
   for (const b of document.querySelectorAll('.stories button:not(#bFree):not(#stepsAgain)')) b.hidden = true;         // those lead to what is only in the city
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
-  $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
+  $('intro').textContent = `The same ${modules.length} modules, standing as ${world.isles.length > 1 ? `${world.isles.length} temples, one for each borough, on islands that causeways join` : 'a temple'}. The gates are what nothing else ${world.isles.length > 1 ? 'in the borough ' : ''}imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
 }
 $('bFree').onclick = () => { shut('start'); works?.summary(); };
 if (!temple) $('intro').textContent = data.change?.plan ? `This is the city with a plan in it: ${data.change.title}. None of it is built. What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out. Ask the people there what it would change for them.` : data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
@@ -925,6 +925,7 @@ $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${da
 
 // ---- time of day ----
 const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
+if (world.isles?.length > 1) light.clear = 1.6;                                                              // so that from one island you see the next ones
 function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); }
 function changeMood(name) {
   if (name === light.name) return;

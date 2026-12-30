@@ -230,8 +230,10 @@ A codebase isn't tied to the city. Press Temple in the Menu, or on the start scr
 
 You also meet people who have the other world open. Metres mean nothing between the two, so someone in the city stands at the door of the same module in your temple, walks to the next one when they do, and hovers over its roof when they fly. The list says which world they are in.
 
-The temple has room for only so much. A codebase that doesn't fit is told why, and its Temple button is off. A module can move to another gallery when imports change, because places aren't remembered there as they are in the city.
-`temple-plan.js` decides where everything stands and `temple.js` builds it, answering to the same names as `buildWorld` in `world.js`.
+A codebase that is too big for one temple gets several. Each borough has a temple on an island of its own, as big as its code needs, and causeways join the islands. You can walk to every door, or fly over the water. Inside a temple the galleries follow the imports within that borough. Imports between boroughs take the shortest way over the causeways, and the more of them use one, the wider it is. The island that imports most from the others is where you arrive, islands that import each other lie close together, and the map shows them all. Boroughs come from `city.json`, or are the packages if it names none. A big codebase with a single borough has one large temple.
+
+A module can move to another gallery, and an island to another place, when imports change, because places aren't remembered there as they are in the city.
+`temple-plan.js` decides where everything stands in a temple, `temple-isles.js` how big each one is and where the islands lie, and `temple.js` builds them, answering to the same names as `buildWorld` in `world.js`.
 
 ## Moving through the history
 
