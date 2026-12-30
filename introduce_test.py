@@ -10,7 +10,10 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
+import compare_test
+import extract
 import introduce
+import serve
 
 SOURCE = '"""Selling."""\n\n\nclass Till:\n    size = 3\n\n    def add(self, n):\n        return n + 1\n\n\ndef total(prices):\n    """The sum."""\n    return sum(prices)\n'
 
@@ -82,8 +85,8 @@ class Introduce(unittest.TestCase):
         self.assertIn("Its methods:\nadd)", short)
         self.assertIn("return n + 1", add["code"])
         text = introduce.question(ready(shop()), shop())
-        self.assertIn("It has no description.", text)
-        self.assertIn("Its authors' description: The sum.", text)
+        self.assertIn("No comment describes it.", text)
+        self.assertIn("Comment in the code: The sum.", text)
 
     def test_two_of_one_name_are_told_apart(self):
         modules = shop()
@@ -155,3 +158,78 @@ class Introduce(unittest.TestCase):
         said = [(1, "shop.py (the module as a whole)", "A"), (3, "`Till.add`", "B"), (4, "total (a function)", "C"), (5, "total", "D"), (6, "Till.'use it'", "E")]
         self.assertEqual(introduce.sorted_out(batch, said), ({1: "A", 3: "B", 4: "C", 6: "E"}, {4, 5}))
         self.assertIn("--- 5: total@2 (a function)", introduce.question(batch, modules))
+
+
+class Changing(compare_test.Shop):
+    """The city of a small shop, and a pull request in it, with a made-up Claude."""
+
+    def setUp(self):
+        super().setUp()
+        self.city, self.asked, self.count = self.room / "data/shop", [], 0
+        for patch in (unittest.mock.patch.object(introduce, "HERE", self.room), unittest.mock.patch.object(extract, "HERE", self.room), unittest.mock.patch.object(introduce.Writer, "ask", lambda _, text, room: self.answer(text)),
+                      unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda _: {}), unittest.mock.patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.room / "own")})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def answer(self, text):
+        if "A colleague wrote" in text:
+            return []
+        people = re.findall(r"^--- (\d+): (.+) \(.+\)$", text, re.M)
+        self.count += 1
+        self.asked += [name for _, name in people]
+        return [(int(n), name, f"I speak line {n} of question {self.count}.") for n, name in people]
+
+    def build(self):
+        """As extract.py does."""
+        city = extract.City(self.folder)
+        (self.city / "src").mkdir(parents=True, exist_ok=True)
+        (self.city / "world.json").write_text(json.dumps(city.build()))
+        (self.city / "repo.json").write_text(json.dumps({"path": str(self.repo), "project": str(self.folder)}))
+        for key, module in city.modules.items():
+            (self.city / "src" / (key.replace("/", "__") + ".txt")).write_text(module["source"])
+
+    def run_it(self, *args):
+        """Who was asked about."""
+        self.asked, out = [], io.StringIO()
+        with unittest.mock.patch("sys.argv", ["introduce.py", "shop", *args]), contextlib.redirect_stdout(out):
+            introduce.main()
+        self.said = out.getvalue()
+        return sorted(self.asked)
+
+    def says(self, at):
+        world = json.loads((at / "world.json").read_text())
+        return {key: m.get("says", [None])[0] for key, m in world["modules"].items()} | {f"{key} {f['n']}": f.get("says", [None])[0] for key, m in world["modules"].items() for f in m["fns"]}
+
+    def test_a_pull_request_has_lines_written_only_for_what_it_changes_and_a_merge_keeps_them(self):
+        self.build()
+        self.assertEqual(len(self.run_it()), len(self.says(self.city)))
+        self.assertEqual(self.run_it(), [])  # nothing has changed
+        before, first = self.says(self.city), introduce.kept(self.city)
+        head = self.commit(compare_test.AFTER)
+        change = compare_test.compare.build(self.folder, {"id": "pr-7", "title": "Work", "state": "open", "body": ""}, self.first, head, self.room / "data")
+        self.assertIsNone(self.says(change)["pay.py total"])
+        self.run_it("pr-7")
+        self.assertLessEqual({"Label", "Label.__init__", "label.py", "send", "total"}, set(self.asked))
+        self.assertFalse({"kept.py", "alone", "order", "quote", "stamp", "hello"} & set(self.asked))
+        there = self.says(change)
+        self.assertEqual((there["kept.py alone"], there["pay.py total"] != before["pay.py total"]), (before["kept.py alone"], True))
+        self.assertEqual({k: v for k, v in introduce.kept(self.city).items() if "|" not in k}, first)  # the city's own are as they were
+        self.assertEqual(self.says(self.city), before)
+        self.assertEqual(self.run_it("pr-7"), [])
+        self.build()  # it is merged
+        self.assertEqual(self.says(self.city)["pay.py total"], there["pay.py total"])
+        self.assertEqual(self.run_it(), ["hello"])  # only its words changed there, which doesn't count in a pull request
+        self.assertEqual((self.says(self.city)["pay.py total"], [k for k in introduce.kept(self.city) if "|" in k]), (there["pay.py total"], []))
+
+    def test_private_files_are_not_sent(self):
+        self.build()
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": ["Read(./shop/pay.py)", "Read(old.py)", "Read(//elsewhere/**)", "Bash(ls)"]}}))
+        self.assertFalse({"pay.py", "total", "refund", "old.py", "stamp"} & set(self.run_it()))
+        self.assertIn("2 files are not sent", self.said)
+        self.assertIsNone(self.says(self.city)["pay.py total"])
+        self.assertIn("order", self.asked)
+
+
+if __name__ == "__main__":
+    unittest.main()

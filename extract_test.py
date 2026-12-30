@@ -1,4 +1,6 @@
 """python3 -m unittest extract_test: how a program that needs a parser is started again."""
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -30,6 +32,28 @@ class Fetching(unittest.TestCase):
     def test_with_one_of_its_own_when_this_one_is_broken(self):
         command = self.started(False)
         self.assertEqual((command[command.index("--python") + 1], "--managed-python" in command), ("3.13", True))
+
+
+class Finishing(unittest.TestCase):
+    """What a build does last."""
+
+    def ran(self, *codes, lacking=(), **which):
+        done = [SimpleNamespace(returncode=code) for code in codes]
+        with mock.patch("extract.shutil.which", side_effect=lambda name: None if name in lacking else name), mock.patch("extract.subprocess.run", side_effect=done) as run, contextlib.redirect_stdout(io.StringIO()) as self.said:
+            extract.give_words("shop", **{"lines": True, "voices": True, **which})
+        return [Path(call.args[0][-2]).name for call in run.call_args_list]
+
+    def test_it_has_the_lines_written_and_then_recorded(self):
+        self.assertEqual(self.ran(0, 0), ["introduce.py", "speak.py"])
+
+    def test_each_can_be_left_out(self):
+        self.assertEqual((self.ran(0, voices=False), self.ran(0, lines=False)), (["introduce.py"], ["speak.py"]))
+
+    def test_nothing_that_goes_wrong_there_stops_a_build(self):
+        self.assertEqual(self.ran(1, 1), ["introduce.py", "speak.py"])
+        self.assertIn("The city is ready", self.said.getvalue())
+        self.assertEqual(self.ran(0, lacking=["ffmpeg"]), ["introduce.py"])
+        self.assertIn("ffmpeg can't be found", self.said.getvalue())
 
 
 if __name__ == "__main__":
