@@ -253,8 +253,8 @@ export class Light {
   /** The nearest lamps give real light. */
   near(spots, you, room) {
     if (this.mood.night) {
-      const close = spots.map(([x, z]) => [Math.hypot(x - you.x, z - you.z), x, z]).sort((a, b) => a[0] - b[0]);
-      this.lamps.forEach((l, i) => { const s = close[i]; l.intensity = s ? 15 * this.mood.night * Math.max(0, 1 - (s[0] / 38) ** 2) : 0; if (s) l.position.set(s[1], 3.3, s[2]); });
+      const close = spots.map(([x, z, y = 0]) => [Math.hypot(x - you.x, z - you.z), x, z, y]).sort((a, b) => a[0] - b[0]);
+      this.lamps.forEach((l, i) => { const s = close[i]; l.intensity = s ? 15 * this.mood.night * Math.max(0, 1 - (s[0] / 38) ** 2) : 0; if (s) l.position.set(s[1], s[3] + 3.3, s[2]); });
     }
     this.room.intensity += ((room ? (this.mood.night ? 13 : 7) : 0) - this.room.intensity) * 0.15;
     if (room) this.room.position.set(room.x, 3, room.z);
@@ -278,18 +278,18 @@ export class Light {
     this.size(innerWidth, innerHeight);
   }
 
-  /** surfaces holds the ground and the sea, and what lies flat on them. */
-  render(dt, { ground, sea, flat = [] }) {
+  /** surfaces holds the ground and the sea, and what lies flat on them. `byWater` says whether the water is in view, where that isn't a matter of being by the harbour. */
+  render(dt, { ground, sea, flat = [], byWater = null }) {
     const { renderer, scene, camera } = this;
     this.clock += dt; surface.time.value = this.sky.material.uniforms.time.value = this.clock;
     renderer.info.reset(); scene.updateMatrixWorld(); camera.updateMatrixWorld();
     if (!this.best) { surface.mirrorGround.value = surface.mirrorSea.value = 0; renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     // One reflection a frame: the wet ground, or the sea when you are beside it or above it.
     const south = camera.matrixWorld.elements[10] < 0, near = camera.position.z > -45;
-    const water = camera.position.z > 24 || (near && (south || !this.mood.wet));
-    surface.mirrorSea.value = water && this.mirror.target.texture === surface.mirror.value ? 1 : 0; surface.mirrorGround.value = !water && this.mood.wet && surface.mirror.value ? 1 : 0;
+    const water = byWater ? byWater(camera.position) : camera.position.z > 24 || (near && (south || !this.mood.wet)), wet = this.mood.wet && !byWater;
+    surface.mirrorSea.value = water && this.mirror.target.texture === surface.mirror.value ? 1 : 0; surface.mirrorGround.value = !water && wet && surface.mirror.value ? 1 : 0;
     const lit = this.sun.shadow.map;                                // the first frame has no shadows to reflect yet
-    if (lit && (water || this.mood.wet)) this.mirror.render(renderer, scene, camera, water ? -1.1 : -0.03, [ground, sea, ...flat]);
+    if (lit && (water || wet)) this.mirror.render(renderer, scene, camera, water ? -1.1 : -0.03, [ground, sea, ...flat]);
     renderer.setRenderTarget(this.frame); renderer.clear(); renderer.render(scene, camera);
     const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), [hx, hy] = this.half;
     this.corners.material.uniforms.lens.value.set(tall * camera.aspect, tall); this.corners.material.uniforms.texel.value.set(1 / hx, 1 / hy);
