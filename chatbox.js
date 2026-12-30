@@ -1,13 +1,14 @@
 // The chat window: the rooms you are in, what is said there, and starting a new one. chat.js keeps track of it all, and together.js holds the line to the meeting.
-import { Written } from './chat.js';
 import { colourOf } from './company.js';
 
 const clock = (on) => new Date(on * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
+const SLOW = 12000;                                                    // milliseconds before the chat says that an answer is taking long
+
 export class ChatBox {
   /** `team` is the Together of this page. */
   constructor(team) {
-    Object.assign(this, { team, $: team.$, el: team.el, room: 0, busy: new Map(), notes: new Map(), drafts: new Map(), written: new Written() }); const { $, el } = this;
+    Object.assign(this, { team, $: team.$, el: team.el, room: 0, busy: new Map(), notes: new Map(), drafts: new Map() }); const { $, el } = this;
     this.rooms = el('nav', { ariaLabel: 'Rooms' }); this.head = el('div', { className: 'head' }); this.log = el('div', { className: 'log', tabIndex: 0 }); this.log.setAttribute('role', 'log'); this.wait = el('p', { className: 'typing' }); this.foot = el('div');
     this.input = el('input', { type: 'text', maxLength: 1500, autocomplete: 'off', ariaLabel: 'Message' }); this.form = el('form', { onsubmit: (e) => { e.preventDefault(); this.send(); } }, this.input, el('button', { className: 'go', textContent: 'Send' })); this.foot.append(this.form);
     this.log.setAttribute('aria-label', 'Messages'); $('chat').querySelector('div').append(this.rooms, this.head, this.log, this.wait, this.foot);
@@ -21,13 +22,26 @@ export class ChatBox {
   }
   go(room) { this.drafts.set(this.room, this.input.value); this.room = room; this.input.value = this.drafts.get(room) ?? ''; this.shown = this.drawn = this.placed = null; this.choosing = null; }
   async send() {
-    const text = this.input.value.trim(), { room } = this; if (!text) return; this.input.value = ''; this.notes.delete(room); this.written.add(room, text);
-    const { status } = await this.team.line?.act({ say: text, room }) ?? { status: 0 }; if (status === 200) return;
+    const text = this.input.value.trim(), { room } = this; if (!text) return; this.input.value = ''; this.notes.delete(room);
+    const { status } = await this.team.line?.act({ say: text, room }) ?? { status: 0 }; if (status === 200) { this.team.call(room, text); return; }
     this.note(room, status === 400 ? 'That wasn’t sent. Wait a moment, then try again.' : 'That wasn’t sent, because I can’t reach the meeting.'); if (this.room === room && !this.input.value) this.input.value = text; else this.drafts.set(room, text);
   }
   /** Something only you see, below the messages. */
   note(room, text) { this.notes.set(room, text); this.draw(); }
-  typing(room, name, on) { const all = this.busy.get(room) ?? new Set(); if (on) all.add(name); else all.delete(name); this.busy.set(room, all); this.draw(); }
+  /** Someone whom Claude plays begins or stops writing, or can't answer. */
+  answering(id, name, { room, on, text }) {
+    if (text) this.notes.set(room, text); else { const all = this.busy.get(room) ?? new Map(); if (on) { if (!all.has(id)) all.set(id, { name, since: Date.now() }); this.notes.delete(room); } else all.delete(id); this.busy.set(room, all); }
+    this.draw();
+  }
+  /** Who is writing, or why nobody will answer yet. */
+  waitingFor(room, last) {
+    const busy = [...(this.busy.get(room.id)?.values() ?? [])], { chat, team } = this, names = busy.map((b) => b.name).join(' and ');
+    if (busy.length) return `${names} ${busy.length > 1 ? 'are' : 'is'} writing…${busy.some((b) => Date.now() - b.since > SLOW) ? ' Claude is taking its time, and may be reading the code.' : ''}`;
+    if (last?.by !== chat.id) return '';
+    if (room.id === 0) { const all = [...team.guests.values()]; return !all.length ? 'Nobody else is here to read this.' : all.every((g) => g.told.away && !team.playable(g.id)) ? 'Everyone else is away from the window, and will see this later.' : ''; }
+    const others = room.members.filter((m) => m !== chat.id), who = others.length === 1 ? chat.who(others[0]) : 'They', guests = others.map((m) => team.guests.get(m)); if (!others.length || guests.some((g) => g && !g.told.away) || guests.some((g) => g && team.playable(g.id))) return '';
+    return guests.some(Boolean) ? `${who} ${others.length === 1 ? 'is' : 'are'} away from the window, and will see this later.` : `${who} ${others.length === 1 ? 'has' : 'have'} left. This stays here in case of coming back.`;
+  }
 
   draw() {
     const { chat, el } = this; if (!this.open) return;
@@ -54,7 +68,7 @@ export class ChatBox {
       }), ...(lines.length || note || !room.in ? [] : [el('p', { className: 'typing', textContent: room.id === 0 ? 'Whatever you write here goes to everyone in the city.' : 'Nothing has been said here yet.' })]), ...(note ? [el('p', { className: 'told', role: 'alert', textContent: note })] : []));
       if (down) log.scrollTop = log.scrollHeight;
     }
-    const busy = [...(this.busy.get(this.room) ?? [])]; this.wait.textContent = busy.length ? `${busy.join(' and ')} ${busy.length > 1 ? 'are' : 'is'} writing…` : ''; this.input.placeholder = `Write to ${chat.title(room).replace(/^Everyone$/, 'everyone')}`;
+    const waits = this.waitingFor(room, lines.at(-1)); if (this.wait.textContent !== waits) this.wait.textContent = waits; this.input.placeholder = `Write to ${chat.title(room).replace(/^Everyone$/, 'everyone')}`;
   }
   /** Who is in the room, and what you can do about it. */
   drawHead(room) {

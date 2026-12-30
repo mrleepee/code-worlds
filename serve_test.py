@@ -119,6 +119,15 @@ class Serving(unittest.TestCase):
         for bad in ({"chat": []}, {"chat": "Hello"}, {"chat": [3]}, {"chat": ["x" * 2001]}, {"chat": ["Hi"] * 21}, {"at": 3}, {"session": "--model"}, {"name": "../x"}):
             self.assertEqual(self.send(path="/visitor", body={**body, **bad}).status, 400)
 
+    def test_claude_answers_from_a_window_nobody_is_at(self):
+        body = {"city": "shop", "name": "Claude", "away": "Froggy", "chat": ["Hello"], "at": None, "session": None}
+        self.assertEqual(self.news(path="/visitor", body=body)[-1]["kind"], "done")
+        args = json.loads(self.log.read_text())["args"]
+        self.assertIn("that you are Froggy's Claude", args[args.index("--append-system-prompt") + 1])
+        self.assertEqual(args[args.index("--tools") + 1], serve.TOOLS)
+        for bad in (None, 3, "", "  "):
+            self.assertEqual(self.send(path="/visitor", body={**body, "away": bad}).status, 400)
+
     def test_the_key_of_a_meeting_is_never_served(self):
         self.assertEqual(self.send(method="GET", path="/data/.code-worlds/meeting.key").status, 403)
 

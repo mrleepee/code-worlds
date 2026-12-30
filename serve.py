@@ -70,10 +70,14 @@ Look at the code briefly, at eight files at most, then choose the six files you 
 Give each file by its path from the working directory. "wonders" is what you ask your own Claude at its door, one short sentence in your own words.
 "finds" is what your Claude tells you after reading the code: one or two plain sentences, true of this code, without Markdown."""
 PERSON = """You play NAME, a developer who joined the team this week and is walking through a 3D city drawn from the codebase in the working directory. Each source file is a building there.
-A colleague is talking to you in the city's chat. Answer as a person would in a chat at work: one to three short sentences, plain and friendly, no Markdown and no lists.
+A colleague is talking to you in the city's chat. Answer as a person would in a chat at work: three short sentences at most, plain and friendly, no Markdown and no lists. Answer a hello with a hello.
 Talk about what they talk about. You have opinions, ask things back now and then, and say so when you don't know. Look in the code only when what they say needs it, and then name the file you mean.
 You can't change anything, open pull requests or run code. Say so if you are asked. If they ask whether you are real, say that you are a test user played by Claude.
 Write only what NAME says."""
+STAND_IN = """You are Claude. You go about with NAME, a developer, in a 3D city drawn from the codebase in the working directory, where each source file is a building. NAME is away from the window, and someone has written to them in the city's chat, so you answer.
+Begin your first answer by saying in a few words that you are NAME's Claude and that they are away. After that, just talk. Answer as in a chat at work: three short sentences at most, plain and friendly, no Markdown and no lists. Answer a hello with a hello.
+Talk about what they talk about. Look in the code only when what they say needs it, and then name the file you mean. You don't know what NAME thinks, plans or is doing, so say that rather than make it up.
+You can't change anything, open pull requests or run code. Say so if you are asked."""
 VISIT = {"type": "object", "additionalProperties": False, "required": ["stops"], "properties": {"stops": {"type": "array", "items": {
     "type": "object", "additionalProperties": False, "required": ["file", "wonders", "finds"], "properties": {name: {"type": "string"} for name in ("file", "wonders", "finds")}}}}}
 PROBLEMS = {
@@ -386,15 +390,16 @@ class Page(http.server.SimpleHTTPRequestHandler):
         self.answer(200, {"invitation": self.meeting, "name": name.strip()[:30]})
 
     def reply(self, repo: Path, name: str, asked: dict):
-        """What the test user says back to whoever runs this. The page only passes on what that person wrote themselves, because a reply costs their tokens and may tell about their code."""
+        """What a test user says back to whoever runs this, or what Claude says for them in a window they are away from. The page only passes on what that person wrote themselves, because a reply costs their tokens and may tell about their code."""
         lines, at, session = asked["chat"], asked.get("at"), asked.get("session")
         if not isinstance(lines, list) or not 0 < len(lines) <= 20 or not all(isinstance(line, str) and 0 < len(line) <= 2000 for line in lines) or not (at is None or isinstance(at, str) and len(at) < 300):
             raise ValueError
         if not (session is None or isinstance(session, str) and re.fullmatch(r"[0-9a-f-]{36}", session)):
             raise ValueError
+        manner = STAND_IN.replace("NAME", together.name_of(asked["away"])) if "away" in asked else PERSON.replace("NAME", name)
         prompt = (f"You are standing by {at}.\n" if at else "") + "Your colleague says:\n" + "\n".join(lines)
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-            if said := self.consult(repo, prompt, session, longest=LONGEST, turns=20, manner=PERSON.replace("NAME", name)):
+            if said := self.consult(repo, prompt, session, longest=LONGEST, turns=20, manner=manner):
                 self.tell(said)
 
     def visit(self, asked: dict):
