@@ -120,12 +120,25 @@ def code_of(one: dict, sources: dict, modules: dict) -> str:
 
 
 def called(one: dict) -> str:
-    return one["module"] if one["whole"] else name_of(one["of"])
+    """The name someone has in a question. The second of two with one name, such as a property and its setter, is name@2."""
+    return one["module"] if one["whole"] else one["key"].partition("::")[2]
 
 
-def sorted_out(batch: list[dict], said: list[tuple]) -> dict:
-    """The lines by their number, without those that carry somebody else's name: a model that loses count gives everyone the line of their neighbour."""
-    return {n: line for n, name, line in said if 0 < n <= len(batch) and name.strip("`'\"() ") == called(batch[n - 1])}
+def plain(name: str) -> str:
+    """A name without what a model may put around it: quotation marks, or the kind that stands behind it in the question."""
+    return re.sub(r"\s*\((a [\w ]+|the module as a whole)\)\s*$", "", name).strip("`'\"() ")
+
+
+def sorted_out(batch: list[dict], said: list[tuple]) -> tuple[dict, set]:
+    """The lines by their number, and the numbers of those in doubt. A model that loses count gives people the line of their neighbour, so a line counts
+    only if name and number belong together. If they don't, it may be meant for either, and both are in doubt."""
+    names, fine, doubt = {n: plain(called(one)) for n, one in enumerate(batch, 1)}, {}, set()
+    for n, name, line in said:
+        if names.get(n) == plain(name):
+            fine[n] = line
+        else:
+            doubt |= {k for k, known in names.items() if k == n or known == plain(name)}
+    return fine, doubt
 
 
 def question(batch: list[dict], modules: dict) -> str:
@@ -218,10 +231,11 @@ def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
             return [(one, "not asked") for one in batch]
         try:
             text = question(batch, modules)
-            said = sorted_out(batch, ask(text + f"\nWrite the {len(batch)} lines."))
+            said, _ = sorted_out(batch, ask(text + f"\nWrite the {len(batch)} lines."))
             written = {n: line for n, line in said.items() if not wrong(line)}
             better = ask(f"{text}\n{CHECK}\n\n" + "\n".join(f"{n}: {called(batch[n - 1])}: {line}" for n, line in written.items())) if written else []
-            better = {n: line for n, line in sorted_out(batch, better).items() if n in written and line != written[n]}
+            better, doubt = sorted_out(batch, better)
+            better = {n: line for n, line in better.items() if n in written and line != written[n]}
         except Trouble as problem:
             with lock:
                 in_a_row[0] += 1
@@ -232,7 +246,7 @@ def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
         bad = []
         with lock:
             in_a_row[0] = 0
-            said.update(better)  # one that can't be used is asked for again, because its first version was found wrong
+            said = {n: line for n, line in {**said, **better}.items() if n not in doubt}  # one that can't be used is asked for again, because its first version was found wrong
             changed[0] += len(better)
             for n, one in enumerate(batch, 1):
                 if problem := wrong(said.get(n)):

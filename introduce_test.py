@@ -132,3 +132,26 @@ class Introduce(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
         self.assertEqual([lines[k]["line"] for k in ("shop.py", "shop.py::Till", "shop.py::Till.add", "shop.py::total")], says)
+
+    def test_a_correction_under_the_wrong_name_puts_both_people_in_doubt(self):
+        modules, lines, asked, names = shop(), {}, [], ["shop.py", "Till", "Till.add", "total"]
+
+        def ask(text):
+            asked.append(text)
+            if len(asked) == 1:
+                return [(n, name, "I do the first thing.") for n, name in enumerate(names, 1)]
+            if len(asked) == 2:  # it means the third
+                return [(2, "Till.add", "I do the right thing.")]
+            return [(1, "Till", "I do another thing."), (2, "Till.add", "I do another thing.")] if len(asked) == 3 else []
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
+        self.assertEqual([lines[k]["line"] for k in ("shop.py", "shop.py::Till", "shop.py::Till.add", "shop.py::total")], ["I do the first thing.", "I do another thing.", "I do another thing.", "I do the first thing."])
+
+    def test_names_are_compared_without_what_is_put_around_them_and_twins_are_told_apart(self):
+        modules = shop()
+        fns = modules["shop.py"]["fns"]
+        fns += [{**fns[2], "a": 7, "b": 8}, {**fns[1], "n": "'use it'"}]
+        batch = ready(modules)
+        said = [(1, "shop.py (the module as a whole)", "A"), (3, "`Till.add`", "B"), (4, "total (a function)", "C"), (5, "total", "D"), (6, "Till.'use it'", "E")]
+        self.assertEqual(introduce.sorted_out(batch, said), ({1: "A", 3: "B", 4: "C", 6: "E"}, {4, 5}))
+        self.assertIn("--- 5: total@2 (a function)", introduce.question(batch, modules))
