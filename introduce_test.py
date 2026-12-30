@@ -65,6 +65,26 @@ class Introduce(unittest.TestCase):
         self.assertEqual(sorted(lines), ["shop.py", "shop.py::Till", "shop.py::Till.add"])
         self.assertEqual(self.missed, ["shop.py::total: doesn't begin with what they do"])
 
+    def test_a_line_that_repeats_the_comment_is_asked_for_again_with_the_reason(self):
+        modules, asked = {"till.py": {"doc": "", "source": "def total(p):\n    return sum(p)\n", "fns": [{"n": "total", "k": "function", "o": "", "a": 1, "b": 2, "d": "Return the sum of all the prices that are in the till."}]}}, []
+        close, own = "I return the sum of all the prices that are in the till.", "I add up what is in the till."
+        for second in (own, close):  # a close one is taken if the second is close too
+            lines, answers = {}, iter([close, None, second, None])
+
+            def ask(text):
+                asked.append(text)
+                line = next(answers)
+                return [(n, name, line) for n, name in ((1, "till.py"), (2, "total")) if f"--- {n}: {name}" in text] or [(1, "total", line)] if line else []
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(introduce.write(ready(modules), modules, lines, ask, lambda: None), [])
+            self.assertEqual(lines["till.py::total"]["line"], second)
+        self.assertNotIn("were refused", asked[0])
+        self.assertIn("1: repeats the comment", asked[2])
+
+    def test_only_someone_whose_code_is_about_claude_may_name_it(self):
+        one = {"key": "a.py::ask", "doc": "", "code": "run('claude')"}
+        self.assertEqual((introduce.wrong("I pass a question to Claude.", one), introduce.wrong("I pass a question to Claude.", {**one, "code": "x"})), ("", "names Claude"))
+
     def test_it_stops_when_claude_does_not_answer(self):
         modules, asked = {f"{n}.py": copy.deepcopy(shop()["shop.py"]) for n in range(80)}, []
 
