@@ -4,8 +4,9 @@
     python3 introduce.py <city> --count      only says how many there are
     python3 introduce.py <city> --bare       only those whose code has no description, who need one most
     python3 introduce.py <city> --try 40     only that many, picked from all over the city, and prints them beside their code's description
+    python3 introduce.py <city> --model ollama:qwen3:8b     a model in Ollama on this computer instead of Claude. `ollama list` says which there are
 
-Run extract.py first. The code of each one goes to the Claude Code that is installed here, on your own account, as questions in the city do. It
+Run extract.py first. Unless you pick a model in Ollama, the code of each one goes to the Claude Code that is installed here, on your own account, as questions in the city do. It
 gets no tools, so a line can only rest on that code, and each line is then checked against the code in a second question. Someone whose code has a description gets it in other words. For the others the line
 is written from the code alone, and the page says so.
 
@@ -23,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
+import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,6 +35,8 @@ WAY = 2  # raise it when the lines have to be written again for all code
 ITEMS, LINES, LONG, CLASS, WIDE = 30, 600, 300, 160, 400  # in one question: how many people, and lines of code. How much is sent of one function, of one class, and of one line
 LONGEST = 260  # letters in what someone says
 AT_ONCE, PATIENCE = 4, 600
+HERE_ONLY, ROOM = "http://127.0.0.1:11434/api/chat", 16384  # Ollama on this computer and no other, and how many tokens a question and its answer can have there
+SMALL = (10, 200, 1)  # for a model on this computer: people and lines of code in one question, and how many questions at once
 MANNER = """You write what people say in a 3D city drawn from a codebase. Every module, class and function is a person there. When someone walks up to one and asks "What are you responsible for?", they say the line you write.
 You get the code of each, and the description its authors left, if there is one. Write one line for each number, for a developer who is new to this code.
 - Begin with "I" and what you do, such as "I add up the prices in ...", or with "I am responsible for ...". Speak as that person, in the present tense. Never begin with "I'm", "I am the" or your name. An error says "I report that ...", a set of values "I hold ..." or "I list ...", and an interface "I set out what ... must offer".
@@ -74,12 +79,12 @@ def kept(home: Path) -> dict:
 
 
 def apply(modules: dict, lines: dict, sources: dict | None = None) -> None:
-    """Give everyone the line that was written for them, unless their code has changed since. `says` is [line, "doc" or "code"], by what it was written from."""
+    """Give everyone the line that was written for them, unless their code has changed since. `says` is [line, "doc" or "code", model], by what it was written from and by whom."""
     for key, module in modules.items() if lines else ():
         for one in everyone(key, module, sources[key] if sources else module["source"]):
             line = lines.get(one["key"])
             if line and line["mark"] == one["mark"]:
-                one["of"]["says"] = [line["line"], line["from"]]
+                one["of"]["says"] = [line["line"], line["from"], *([line["by"]] if "by" in line else [])]
             else:
                 one["of"].pop("says", None)
 
@@ -129,11 +134,11 @@ def question(batch: list[dict], modules: dict) -> str:
     return "\n".join(out)
 
 
-def batches(todo: list[dict]) -> list[list[dict]]:
+def batches(todo: list[dict], items: int = ITEMS, most: int = LINES) -> list[list[dict]]:
     out, size = [], 0
     for one in todo:
         lines = one["code"].count("\n") + 1
-        if not out or len(out[-1]) >= ITEMS or size + lines > LINES:
+        if not out or len(out[-1]) >= items or size + lines > most:
             out.append([])
             size = 0
         out[-1].append(one)
@@ -143,6 +148,38 @@ def batches(todo: list[dict]) -> list[list[dict]]:
 
 class Trouble(Exception):
     pass
+
+
+def numbered(answer: dict) -> dict:
+    """The lines by their number, from what a model gave back."""
+    return {line["n"]: " ".join(line["line"].split()) for line in answer["lines"]}
+
+
+class Local:
+    """A model in Ollama on this computer. Nothing leaves it, and it costs no allowance."""
+
+    def __init__(self, model: str):
+        self.model, self.spent = model, Counter()
+
+    def ask(self, text: str, _room: str) -> dict:
+        shape = '\n\nAnswer with JSON and nothing else, in this form: {"lines": [{"n": 1, "line": "I ..."}]}. If there are no lines to give, answer {"lines": []}.'
+        body = {"model": self.model, "stream": False, "think": False, "format": SCHEMA, "options": {"num_ctx": ROOM, "temperature": 0.2},
+                "messages": [{"role": "system", "content": MANNER}, {"role": "user", "content": text + shape}]}
+        asked = urllib.request.Request(HERE_ONLY, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(asked, timeout=PATIENCE) as reply:
+                said = json.loads(reply.read())
+        except urllib.error.HTTPError as error:
+            raise Trouble(f"Ollama says: {error.read().decode(errors='replace')[:300]}") from None
+        except (OSError, ValueError) as error:
+            raise Trouble(f"Ollama doesn't answer on this computer ({error})") from None
+        try:
+            for name in ("prompt_eval_count", "eval_count"):
+                self.spent[{"prompt_eval_count": "input_tokens", "eval_count": "output_tokens"}[name]] += said.get(name) or 0
+            words = said["message"]["content"]  # some versions ignore the form for some models, and put words or a fence around it
+            return numbered(json.loads(words[words.index("{") : words.rindex("}") + 1]))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise Trouble("an answer that can't be read" + (", because it was cut off" if isinstance(said, dict) and said.get("done_reason") == "length" else "")) from None
 
 
 class Writer:
@@ -168,7 +205,7 @@ class Writer:
         try:
             if said.get("is_error"):
                 raise ValueError
-            return {line["n"]: " ".join(line["line"].split()) for line in said["structured_output"]["lines"]}
+            return numbered(said["structured_output"])
         except (KeyError, TypeError, ValueError, AttributeError):
             raise Trouble(str(said.get("result") or said.get("subtype") or "an answer that can't be read")[:300]) from None
 
@@ -198,8 +235,8 @@ def put_in(home: Path, fresh: dict, tidy: bool = True) -> None:
     save(home / "world.json", world)
 
 
-def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
-    """Fill in `lines` for all of these. What can't be used is asked for once more. Returns what is still missing, and why."""
+def write(todo: list[dict], modules: dict, lines: dict, ask, keep, by: str = "", pace: tuple = (ITEMS, LINES, AT_ONCE)) -> list[str]:
+    """Fill in `lines` for all of these, signed with `by`. What can't be used is asked for once more. Returns what is still missing, and why."""
     lock, left, in_a_row, changed, stop = threading.Lock(), [], [0], [0], threading.Event()
 
     def one_batch(batch):
@@ -227,13 +264,13 @@ def write(todo: list[dict], modules: dict, lines: dict, ask, keep) -> list[str]:
                 if problem := wrong(said.get(n)):
                     bad.append((one, problem))
                 else:
-                    lines[one["key"]] = {"mark": one["mark"], "line": said[n], "from": "doc" if one["doc"] else "code"}
+                    lines[one["key"]] = {"mark": one["mark"], "line": said[n], "from": "doc" if one["doc"] else "code", **({"by": by} if by else {})}
             keep()
         return bad
 
     for again in (False, True):
-        work, left, done = batches(todo), [], 0
-        with ThreadPoolExecutor(AT_ONCE) as pool:
+        work, left, done = batches(todo, *pace[:2]), [], 0
+        with ThreadPoolExecutor(pace[2]) as pool:
             for batch, bad in zip(work, pool.map(one_batch, work)):
                 left += bad
                 done += len(batch)
@@ -250,7 +287,8 @@ def main() -> None:
     asked.add_argument("--count", action="store_true", help="only say how many lines are missing")
     asked.add_argument("--bare", action="store_true", help="only those whose code has no description")
     asked.add_argument("--try", dest="some", type=int, metavar="N", help="only write N, picked from all over the city, and print them")
-    asked.add_argument("--model", default="sonnet", help="which model writes, as in Claude Code's own --model. sonnet if left out")
+    asked.add_argument("--model", default="sonnet", help="which model writes, as in Claude Code's own --model, or ollama:<name> for one on this computer. sonnet if left out")
+    asked.add_argument("--seed", type=int, help="with --try, pick the same people each time, to compare models on two copies of the city")
     chosen = asked.parse_args()
     home = HERE / "data" / chosen.city
     if not (home / "world.json").exists():
@@ -265,19 +303,25 @@ def main() -> None:
     if chosen.count:
         return
     if chosen.some:
-        picked = {one["key"] for one in random.sample(todo, min(chosen.some, len(todo)))}
+        picked = {one["key"] for one in random.Random(chosen.seed).sample(todo, min(chosen.some, len(todo)))}
         todo = [one for one in todo if one["key"] in picked]
     if todo:
-        import serve
-        claude, missing = serve.find_claude()
-        if not claude:
-            sys.exit(missing)
+        kind, _, local = chosen.model.partition(":")
+        if kind == "ollama":
+            if not local or "cloud" in local:
+                sys.exit("Say which model, as in ollama:qwen3:8b. Ollama's cloud models would send the code to another computer, so they can't be used here.")
+            writer, by, pace = Local(local), local, SMALL
+        else:
+            import serve
+            claude, missing = serve.find_claude()
+            if not claude:
+                sys.exit(missing)
+            writer, by, pace = Writer(claude, chosen.model, serve.surroundings(claude)), f"Claude {chosen.model.capitalize()}" if chosen.model.isalpha() else chosen.model, (ITEMS, LINES, AT_ONCE)
         for one in todo:
             one["code"] = code_of(one, sources, modules)
-        writer = Writer(claude, chosen.model, serve.surroundings(claude))
         with tempfile.TemporaryDirectory() as room:
             try:
-                missed = write(todo, modules, fresh, lambda text: writer.ask(text, room), lambda: save(home / "introductions.json", {**kept(home), **fresh}))
+                missed = write(todo, modules, fresh, lambda text: writer.ask(text, room), lambda: save(home / "introductions.json", {**kept(home), **fresh}), by, pace)
             finally:  # what is ready can be heard in the city, whatever stopped the run
                 put_in(home, fresh, not chosen.some)
                 print("used:", ", ".join(f"{n:,} {name.replace('_', ' ')}" for name, n in writer.spent.items() if n), flush=True)

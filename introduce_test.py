@@ -113,3 +113,24 @@ class Introduce(unittest.TestCase):
             done = subprocess.CompletedProcess([], 0, json.dumps({"type": "result", **odd}), "")
             with unittest.mock.patch.object(introduce.subprocess, "run", return_value=done), self.assertRaises(introduce.Trouble):
                 introduce.Writer("claude", "sonnet", {}).ask("?", ".")
+
+    def test_a_model_on_this_computer_is_asked_there_and_signs_its_lines(self):
+        words = {"content": '```json\n{"lines": [{"n": 1, "line": "I add  one."}]}\n```'}
+        asked = []
+
+        class Opener:
+            def open(self, request, timeout):
+                asked.append(request)
+                return io.BytesIO(json.dumps({"message": words, "prompt_eval_count": 7, "eval_count": 3}).encode())
+        with unittest.mock.patch.object(introduce.urllib.request, "build_opener", return_value=Opener()):
+            local = introduce.Local("qwen3:8b")
+            self.assertEqual(local.ask("?", "."), {1: "I add one."})
+            words["content"] = "I would rather talk."
+            with self.assertRaises(introduce.Trouble):
+                local.ask("?", ".")
+        self.assertEqual((asked[0].host, local.spent["input_tokens"]), ("127.0.0.1:11434", 14))
+        modules, lines, answers = shop(), {}, iter([{n: "I do one thing here." for n in range(1, 5)}, {}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            introduce.write(ready(modules), modules, lines, lambda text: next(answers), lambda: None, "qwen3:8b")
+        introduce.apply(modules, lines)
+        self.assertEqual(modules["shop.py"]["fns"][0]["says"], ["I do one thing here.", "code", "qwen3:8b"])
