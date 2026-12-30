@@ -65,7 +65,7 @@ def cleaned(said: dict) -> dict:
     where = lambda at: [number(v, most) for v, most in zip(at, (5000, 500, 5000, 100), strict=True)]  # east, up, south of that building, and the way they face
     claude = said.get("claude")
     return {"name": name_of(said["name"]), "commit": said["commit"], "view": said["view"], "world": world, "by": said["by"], "t": number(said["t"], 1e13), "at": where(said["at"]),
-            "flying": said.get("flying") is True, "asleep": said.get("asleep") is True, "claude": where(claude) if claude is not None else None, "thinking": said.get("thinking") is True}
+            "flying": said.get("flying") is True, "asleep": said.get("asleep") is True, "away": said.get("away") is True, "claude": where(claude) if claude is not None else None, "thinking": said.get("thinking") is True}
 
 
 class Full(Exception):

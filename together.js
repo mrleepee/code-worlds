@@ -8,10 +8,11 @@ import { makeClaude } from './companion.js';
 import { Finder } from './finder.js';
 import { ROLES, workerLook } from './looks.js';
 import { rug } from './ride.js';
+import { answering, Replies } from './replies.js';
 import { MOST, Tester } from './testers.js';
 import { Double } from './visitor.js';
 
-const EACH = 200, HIDDEN = 2000, LOST = 12000, FAR = 90;               // milliseconds between messages, and before those who aren't heard of are taken away; metres from which a name shows
+const EACH = 200, HIDDEN = 2000, LOST = 12000, FAR = 90, AWAY = 180000, ANSWERS = 4000;               // milliseconds between messages, and before those who aren't heard of are taken away; metres from which a name shows; milliseconds without a touch before you count as away, and in which your other window must stir
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); }), now = () => performance.now() / 1000;
 /** Everyone sees the same face for the same name, in the clothes of a visitor. */
 const lookOf = (name) => ({ ...workerLook(`visitor ${name}`), parts: ROLES.you.parts, coat: ROLES.you.coat, trousers: ROLES.you.trousers });
@@ -43,6 +44,8 @@ export class Together {
     try { this.kept = JSON.parse(sessionStorage.getItem('here')); sessionStorage.removeItem('here'); } catch { /* you come in as someone new */ }       // taken out, because a copy of this tab is someone else
     addEventListener('pagehide', () => { this.gone = true; this.run = null; this.line?.bye(); this.kept = this.line?.kept; try { if (this.kept) sessionStorage.setItem('here', JSON.stringify(this.kept)); } catch { /* as above */ } for (const t of this.testers) t.link?.bye(); }); addEventListener('hashchange', () => { if (this.invited()) this.open(); });
     addEventListener('pageshow', (e) => { this.gone = false; if (e.persisted) try { sessionStorage.removeItem('here'); } catch { /* as above */ } if (e.persisted && this.meeting) this.start(); });
+    this.touched = performance.now(); for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'focus']) addEventListener(kind, () => { this.touched = performance.now(); }, { passive: true, capture: true });
+    this.own = new Set(); this.windows = new BroadcastChannel('code-worlds people'); this.windows.onmessage = ({ data }) => this.fromWindow(data);
     document.addEventListener('visibilitychange', () => { if (this.meeting) this.start(); });
   }
 
@@ -87,7 +90,7 @@ export class Together {
     while (this.run === mine) {
       const began = performance.now(), { status, said, news } = await this.line.exchange(this.tell());
       if (this.run !== mine) return;
-      if (status === 200 && Array.isArray(said?.others)) { failed = 0; this.trouble = ''; this.last = performance.now(); this.take(said.others); for (const l of news) this.finder.say(l.by, l.text, now()); } else if (this.local && status !== 400) {
+      if (status === 200 && Array.isArray(said?.others)) { failed = 0; this.trouble = ''; this.last = performance.now(); this.greetWindows(); this.take(said.others); for (const l of news) this.finder.say(l.by, l.text, now()); } else if (this.local && status !== 400) {
         failed++; this.trouble = 'I can’t reach the meeting. Is serve.py still running?';                       // it may have been started again, with a new meeting
         const now_ = await this.home(); if (this.run !== mine) return;
         if (now_ && (now_.key !== this.meeting.key || now_.at !== this.meeting.at)) { this.meeting = now_; this.line = new Line(now_); }
@@ -100,7 +103,7 @@ export class Together {
   }
   tell() {
     const m = this.near.nearest(this.you.position), { claude } = this;
-    return { name: this.name, ...this.mine, by: this.near.names.get(m), t: Math.round(performance.now()), at: this.near.tell(m, this.you), flying: this.ride.on, asleep: document.hidden, claude: claude.root.visible ? this.near.tell(m, claude) : null, thinking: Boolean(claude.mood?.thinking) };
+    return { name: this.name, ...this.mine, by: this.near.names.get(m), t: Math.round(performance.now()), at: this.near.tell(m, this.you), flying: this.ride.on, asleep: document.hidden, away: document.hidden || performance.now() - this.touched > AWAY, claude: claude.root.visible ? this.near.tell(m, claude) : null, thinking: Boolean(claude.mood?.thinking) };
   }
   take(others) {
     const here = new Set();
@@ -125,7 +128,37 @@ export class Together {
     const { x, z } = this.you.position, p = t.body.position; return Math.hypot(x - p.x, z - p.z) < 7 ? this.you.position : null;
   }
 
+  // ---- your own other windows, which are people in the meeting too, with nobody at them while you write here ----
+  toWindows(news) { this.windows.postMessage({ key: this.meeting?.key, from: this.line?.id, ...news }); }
+  /** Once for each time you come into a meeting: the windows of this browser learn which people they are. */
+  greetWindows() { const { me, id } = this.line; if (this.greeted === me) return; const was = this.greetedAs; if (this.greeted) this.box.forget(); this.greeted = me; this.greetedAs = id; this.own.clear(); this.toWindows({ kind: 'here', ask: true, was }); }
+  /** What another window of this browser says. No other site can say anything here. */
+  fromWindow({ key, from, kind, ask, was, to, room, text, on, name }) {
+    if (this.gone || !this.line?.id || key !== this.meeting?.key || from === this.line.id) return;
+    if (kind === 'here') { if (was !== from) this.own.delete(was); this.own.add(from); if (ask) this.quit(from); this.shown = ''; if (ask) this.toWindows({ kind: 'here' }); }
+    if (kind === 'write' && to === this.line.id) {
+      this.standIn ??= new Replies({ first: `${this.name}’s Claude`, who: () => this.line?.me, body: () => ({ city: this.data.id, name: 'Claude', away: this.name, at: this.near.last?.id ?? null }), tell: (news) => this.toWindows({ kind: 'answer', name: `${this.name}’s Claude`, ...news }),
+        say: async (where, words) => (await this.line?.act({ say: words.slice(0, 1500), room: where }))?.status === 200 });
+      this.standIn.hear(room, text);
+    }
+    if (kind === 'answer') { clearTimeout(this.stirs?.get(from)); this.box.answering(from, name, { room, on, text }); }
+  }
+  /** They can't be writing any more. */
+  quit(id) { if (this.stirs?.has(id)) { clearTimeout(this.stirs.get(id)); this.stirs.delete(id); } this.box.gone(id); }
+  playable(id) { return this.own.has(id) || this.testers.some((t) => t.id === id); }
+
   // ---- talking ----
+  /** You wrote something here: have whoever Claude plays answer it, if it is for them. */
+  async call(line, id, text) {
+    for (let i = 0; i < 20 && !line.chat.rooms.has(id); i++) await wait(100);       // a room that was just opened
+    const room = line.chat.rooms.get(id), { x, z } = this.you.position, far = (g) => (g.at ? Math.hypot(g.at.x - x, g.at.z - z) : Infinity); if (!room || this.line !== line) return;
+    const playable = [...this.guests.values()].filter((g) => this.playable(g.id)).sort((a, b) => far(a) - far(b)).map((g) => ({ id: g.id, first: g.told.name.replace(' (test user)', '') }));
+    for (const { id: who, first } of answering(text, room, { playable, present: [...this.guests.values()].filter((g) => this.playable(g.id) || !g.told.away).map((g) => g.id) })) {
+      const tester = this.testers.find((t) => t.id === who); if (tester) { tester.replies.hear(id, text); continue; }
+      this.stirs ??= new Map(); clearTimeout(this.stirs.get(who)); this.toWindows({ kind: 'write', to: who, room: id, text });
+      this.stirs.set(who, setTimeout(() => this.box.answering(who, first, { room: id, text: `${first} is your other window, and the browser has put it to sleep. Look at it once, then write again.` }), ANSWERS));
+    }
+  }
   /** Open the room with just the two of you. */
   async talkTo(g) {
     const { line } = this, had = line?.chat.with(g.id); this.shut('together'); if (had) { this.openChat(had.id); return; }
@@ -146,7 +179,7 @@ export class Together {
     for (const p of [person, claude]) { p.root.visible = false; p.shownFrom = FAR; p.tag = this.el('span', { className: 'name guest', hidden: true }); this.$('names').append(p.tag); }
     carpet.visible = false; return { person, claude, carpet };
   }
-  away(id) { const g = this.guests.get(id); this.guests.delete(id); this.hide(g); this.spare.push(g); }
+  away(id) { const g = this.guests.get(id); this.guests.delete(id); this.quit(id); this.hide(g); this.spare.push(g); }
   hide(g) { g.person.root.visible = g.claude.root.visible = g.carpet.visible = false; g.person.tag.hidden = g.claude.tag.hidden = true; }
   get labelled() { return [...this.guests.values()].flatMap((g) => [g.person, g.claude]); }
   /** Those you can bump into. */
@@ -182,8 +215,9 @@ export class Together {
   // ---- the panel ----
   show() { this.shown = ''; this.$('together').hidden = false; this.draw(); this.$('together').querySelector('.go, li button, input')?.focus({ preventScroll: true }); }
   /** Where someone is, for the list. It goes by the building they are at. */
-  where(g) {
-    const note = noteOn(g.told, this.mine, g.known), at = g.known && g.at; if (!at) return `${note[0].toUpperCase()}${note.slice(1)}`;
+  where(g) { return this.own.has(g.id) ? `Your other window. ${this.whereabouts(g, { ...g.told, away: false })}` : this.whereabouts(g, g.told); }
+  whereabouts(g, told) {
+    const note = noteOn(told, this.mine, g.known), at = g.known && g.at; if (!at) return `${note[0].toUpperCase()}${note.slice(1)}`;
     const m = this.near.known.get(g.told.by), { x, z } = this.you.position, far = howFar(Math.hypot(at.x - x, at.z - z)); if (g.double) return `${g.told.flying ? 'Flying over' : 'At the door of'} ${this.short(m.id)}, ${note}`;
     return `${g.told.flying ? 'Flying over' : 'By'} ${this.short(m.id)}, ${far}${note === 'here with you' ? '' : `; ${note}`}`;
   }
@@ -220,7 +254,7 @@ export class Together {
       el('div', { className: 'row' }, ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
     if (held) (held.isConnected && box.contains(held) ? held : box.querySelector(`[data-does="${does}"]`))?.focus({ preventScroll: true });
   }
-  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city or a temple, and whether your Claude is looking something up. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
+  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
   /** Where to paste an invitation, for those already here. */
   drawInvited(say) {
     const { el } = this, where = el('input', { type: 'text', required: true, placeholder: 'Paste an invitation', ariaLabel: 'Invitation', autocomplete: 'off', spellcheck: false }), problem = say('', { className: 'told', role: 'alert', hidden: true });

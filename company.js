@@ -40,7 +40,7 @@ const fine = (at) => Array.isArray(at) && at.length === 4 && at.every((v) => Num
 export function heard(o) {
   if (!Number.isSafeInteger(o?.id) || typeof o.name !== 'string' || !o.name.trim() || typeof o.by !== 'string' || !Number.isFinite(o.t) || !fine(o.at) || (o.claude && !fine(o.claude))) return null;
   const text = (v) => (typeof v === 'string' ? v : '');
-  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40), world: /^[a-z]{1,12}$/.test(o.world) ? o.world : '' };
+  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, away: o.away === true || o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40), world: /^[a-z]{1,12}$/.test(o.world) ? o.world : '' };
 }
 
 /** Moments of someone's walk. They arrive a few times a second and unevenly, so they are shown a little late, evenly, by the clock of whoever sent them. */
@@ -65,7 +65,7 @@ export class Walk {
 export function noteOn(other, mine, known) {
   const [, kind, what] = other.view.match(/^(pr|merge)-(\w+)$/) ?? [], there = kind === 'pr' ? `in pull request #${what}` : kind === 'merge' ? `in the merge ${what.slice(0, 7)}` : { plan: 'in a plan of their own', change: 'in a comparison of two versions', time: 'in the timeline' }[other.view];
   const same = other.view === mine.view, long = Math.min(other.commit.length, mine.commit.length), parts = [];
-  if (other.asleep) parts.push('has the window hidden');
+  if (other.away) parts.push('away from the window');
   if (!known) parts.push('in another city, or at a building yours doesn’t have, so you can’t see them');
   const apart = (other.world ?? '') !== (mine.world ?? ''); if (apart) parts.push(`in the ${other.world || 'city'}`);
   if (there && !(same && kind)) parts.push(there); else if (!there && mine.view && !apart) parts.push('in the city as it is');

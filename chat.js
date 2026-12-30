@@ -39,18 +39,3 @@ export class Chat {
   /** The private room with just this person, if there is one. */
   with(id) { return [...this.rooms.values()].find((r) => r.in && !r.open && !r.name && r.members.length === 2 && r.members.includes(id)); }
 }
-
-/** What you wrote in this page, by which a test user knows your words. The meeting says who wrote a line, and whoever runs it could say that it was you. */
-export class Written {
-  constructor() { this.all = []; }
-  add(room, text) { this.all.push({ room, text }); if (this.all.length > 100) this.all.shift(); }
-  /** The one that a line is, unless it is in `used`. Only letters and digits count, because the meeting tidies the rest. */
-  find(line, used) { const bare = (text) => text.replace(/[^\p{L}\p{N}]/gu, ''); return this.all.find((w) => w.room === line.room && !used.has(w) && bare(w.text) === bare(line.text)); }
-}
-
-/** Whether a test user should answer: when the one who plays them wrote to them, and not to a crowd without naming them. */
-export function meant(line, room, { owner, tester, name, present }) {
-  if (line.by !== owner || !room?.in) return false;
-  if (room.members.length === 2 && room.members.includes(tester)) return true;
-  return new RegExp(`\\b${name}\\b`, 'i').test(line.text) || (room.id === 0 && present === 1);
-}

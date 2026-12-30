@@ -7,7 +7,7 @@ from pathlib import Path
 
 import together
 
-SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "world": "temple", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "claude": [2, 0, 2, 0], "thinking": True}
+SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "world": "temple", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "away": False, "claude": [2, 0, 2, 0], "thinking": True}
 CITY = "http://localhost:8767"
 
 
