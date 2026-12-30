@@ -496,8 +496,9 @@ def main() -> None:
     parser.add_argument("project", type=Path, help="the project folder, with its city.json and paths.json")
     folder = parser.parse_args().project.resolve()
     city, conf = (json.loads((folder / name).read_text()) for name in ("city.json", "paths.json"))
-    if city.get("language", "python") != "python":
-        sys.exit("Only Python programs can be recorded so far.")
+    from extract import languages  # here, not above: the program being watched may have an extract of its own
+    if "python" not in languages(city):
+        sys.exit("Only Python programs can be recorded so far, and \"language\" in city.json doesn't list Python.")
     root = ((folder / Path(city["repo"]).expanduser()).resolve() / city["root"]).resolve()
     found = record(conf, root)
     out = HERE / "data" / folder.name
