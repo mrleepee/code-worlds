@@ -128,13 +128,13 @@ async function showDifference(at) {
 const voices = new Voices(`data/${data.id}`);                         // a pull request's lines are recorded with those of its city
 let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
-function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null }) {
+function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '' }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
   if (person) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
-    el('p', { textContent: text }), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
+    el('p', { textContent: text }), ...(note ? [el('p', { className: 'note', textContent: note })] : []), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
     el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
   $('talk').classList.toggle('wide', groups.length > 0); $('talk').scrollTop = 0;
   open('talk'); ($('talk').querySelector('.go') ?? $('talk').querySelector('.options button')).focus({ preventScroll: true });
@@ -153,7 +153,7 @@ function converse(ref, person = null, q = changes?.begins(ref) ?? JOB) {
   const { who, of } = jobs.who(ref), a = q === changes?.begins(ref) ? changes.ask(ref) : jobs.ask(ref, q), all = changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
   asked = ref; if (person) did('talk');
   const about = { ref, person, said: { q: a.q, text: a.text } };
-  talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, groups: a.groups, options: [
+  talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, note: a.note, groups: a.groups, options: [
     changes && works && ref.kind === 'module' && works.at >= 0 && changes.stops[works.at] === ref.id && works.at < changes.stops.length - 1 && ['Next stop', () => works.next(), true],
     ...all.filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
     a.code && [a.code.diff ? 'Show me the change' : 'Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
