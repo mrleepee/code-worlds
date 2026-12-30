@@ -241,7 +241,7 @@ class Marked(SourceFileLoader):
 
 class Watch:
     def __init__(self, root: Path, out: Path):
-        self.root, self.out, self.end, self.calls, self.links, self.trail = root, out, None, {}, Counter(), []
+        self.root, self.out, self.end, self.calls, self.links, self.trail, self.over = root, out, None, {}, Counter(), [], Counter()
         self.here, self.lock = threading.local(), threading.Lock()
 
     def find_spec(self, name, path=None, target=None):
@@ -291,7 +291,9 @@ class Watch:
             if frame:
                 self.links[where, frame.f_lineno, fn] += 1
             step = None
-            if not pauses and len(self.trail) < MOST_STEPS:  # whom it was called by, after how many decisions there, on which line, and which of its calls it is
+            if not pauses and len(self.trail) >= MOST_STEPS:
+                self.over[fn] += 1
+            elif not pauses:  # whom it was called by, after how many decisions there, on which line, and which of its calls it is
                 step = [fn, above["step"], len(above["went"]), above["frame"].f_lineno, None] if above else [fn, None, 0, 0, None]
                 self.trail.append(step)
                 step = len(self.trail) - 1
@@ -324,7 +326,7 @@ class Watch:
         return at
 
     def save(self):
-        self.out.write_text(json.dumps({"calls": self.calls, "links": [[*what, n] for what, n in self.links.items()], "trail": self.trail, "end": self.end}))
+        self.out.write_text(json.dumps({"calls": self.calls, "links": [[*what, n] for what, n in self.links.items()], "trail": self.trail, "over": self.over, "end": self.end}))
 
     def run(self, module: str, args: list, package: bool) -> None:
         builtins._gate_, builtins._case_, builtins._enter_, builtins._leave_ = self.gate, self.note, self.enter, self.leave
@@ -455,7 +457,9 @@ def record(conf: dict, root: Path) -> dict:
                 if one not in about["calls"]:
                     about["calls"].append(one)
                 went.setdefault(name, []).append(about["calls"].index(one))
-        runs["|".join(c["id"] for c in choices)] = {"calls": went, "trail": trail_of(run["trail"], went, kept, maps), "end": run["end"], "printed": run["printed"]}
+        trail, missed = trail_of(run["trail"], went, kept, maps)
+        missed += Counter({name: n for name, n in run["over"].items() if name in maps and maps[name]["keys"]})
+        runs["|".join(c["id"] for c in choices)] = {"calls": went, "trail": trail, **({"missed": missed} if missed else {}), "end": run["end"], "printed": run["printed"]}
     for name in [n for n, about in maps.items() if not about["keys"]]:
         del maps[name]
         for run in runs.values():
@@ -470,13 +474,20 @@ def record(conf: dict, root: Path) -> dict:
             "maps": maps, "runs": runs}
 
 
-def trail_of(trail: list, went: dict, kept: dict, maps: dict) -> list:
+def trail_of(trail: list, went: dict, kept: dict, maps: dict) -> tuple[list, Counter]:
     """One run's calls in the order they were made: [function, which of its calls, the step that made it, after how many decisions there, on which line].
 
     A function without a decision has no map, so whatever it called counts as called from where it was called itself.
+    A call past the most that are kept is left out with everything it called, and counted.
     """
-    out, place = [], {}  # place: where each step went, or for one that is left out, where it was called from
+    out, missed, place = [], Counter(), {}  # place: where each step went, or for one that is left out, where it was called from
     for n, (name, above, after, line, which) in enumerate(trail):
+        decides = name in maps and maps[name]["keys"]
+        if above in place and place[above] is None or decides and which is None:
+            place[n] = None
+            if decides:
+                missed[name] += 1
+            continue
         if above is None:
             at = [None, 0, 0]
         else:
@@ -486,12 +497,12 @@ def trail_of(trail: list, went: dict, kept: dict, maps: dict) -> list:
             else:
                 calls = kept[trail[above][0]]
                 at = [there, sum(calls[trail[above][4]][:after]), line]
-        if which is None or not maps[name]["keys"]:
+        if not decides:
             place[n] = (None, at)
         else:
             place[n] = (len(out), at)
             out.append([name, went[name][which], *at])
-    return out
+    return out, missed
 
 
 def every(steps, what: str):

@@ -197,18 +197,37 @@ export class Runs {
   }
   /** The calls this step makes that are worth going into, the same way through the same function only once from one place. */
   doors(step) { const been = new Set(); return step.kids.filter((k) => { const id = `${this.walk(step.fn, step.call).seen[k.at].road} ${k.fn} ${k.call}`; return this.worth.has(k.fn) && !been.has(id) && been.add(id); }); }
-  /** The step of another run that stands where this one does: the same turn of the same function, under the same callers. */
-  match(step, key) {
-    const all = this.trail(key), turn = (s, among) => among.filter((k) => k.fn === s.fn).indexOf(s), of = this.trail(step.key);
-    const find = (s) => { const above = s.above === null ? null : find(of[s.above]); if (s.above !== null && !above) return null; const tops = (list) => list.filter((k) => k.above === null); return (above ? above.kids : tops(all)).filter((k) => k.fn === s.fn)[turn(s, s.above === null ? tops(of) : of[s.above].kids)] ?? null; };
-    return find(step) ?? all.find((s) => s.fn === step.fn) ?? null;
+  /** The step of another run that stands where this one does: the same turn of the same function, under the same callers.
+   *  With `root` and `start`, the same step in both runs, only the callers from there on count. */
+  match(step, key, root = null, start = null) {
+    const all = this.trail(key), of = this.trail(step.key), tops = (list) => list.filter((k) => k.above === null);
+    const find = (s) => { if (root && s.id === root.id && step.key === root.key) return start; const above = s.above === null ? null : find(of[s.above]); if (s.above !== null && !above) return null; const same = (list) => list.filter((k) => k.fn === s.fn); return same(above ? above.kids : tops(all))[same(above ? of[s.above].kids : tops(of)).indexOf(s)] ?? null; };
+    return find(step);
   }
-  /** Where two runs part: the first decision that goes another way, in whichever function that is. `a` and `b` are the same step in each. */
+  /** Whether a step belongs to the journey that starts at `root`. */
+  under(step, root) { const all = this.trail(step.key); for (let s = step; s; s = s.above === null ? null : all[s.above]) if (s === root) return true; return false; }
+  /** Where a journey from `root`, seen at `step`, is with another input. They always end up in one journey: when this function is only reached
+   *  from elsewhere, the journey starts there. Without a step, this input never gets to the function. */
+  follow(root, step, fn, key) {
+    const all = this.trail(key), start = root && (this.match(root, key) ?? all.find((s) => s.fn === root.fn)) || null, same = step && (start && root.key === step.key ? this.match(step, key, root, start) ?? this.match(step, key) : this.match(step, key));
+    const here = (start && ((same && this.under(same, start) && same) || all.find((s) => s.fn === fn && this.under(s, start)))) || same || all.find((s) => s.fn === fn) || null;
+    return { step: here, root: here && !(start && this.under(here, start)) ? here : start };
+  }
+  /** Where the call `b` first goes another way than `a`, two calls of one function: which leg of b, at which node, and `why` if no gate decided it. */
+  turn(a, b) {
+    const one = this.walk(a.fn, a.call).seen, two = this.walk(b.fn, b.call).seen, n = Array.from({ length: Math.max(one.length, two.length) }, (_, i) => i).find((i) => one[i]?.road !== two[i]?.road);
+    if (n === undefined) return null;
+    const last = (seen, at) => seen.slice(0, at + 1).findLast((s) => s.node !== null)?.node ?? null;
+    if (n >= two.length) return { at: two.length - 1, node: last(two, two.length - 1), why: 'stops' };
+    if (n >= one.length) return { at: n, node: last(one, n), why: 'goes on' };
+    if (one[n].way?.handles) return { at: n, node: one[n].node, why: 'no error', error: one[n].way.text };
+    return { at: n, node: last(two, n), why: null };
+  }
+  /** Where two runs part: the first place that goes another way, in whichever function that is. `a` and `b` are the same step in each. */
   part(a, b) {
-    const one = this.walk(a.fn, a.call).seen, two = this.walk(b.fn, b.call).seen, n = two.findIndex((s, i) => s.road !== one[i]?.road), at = n < 0 && one.length > two.length ? two.length - 1 : n;
-    const before = (s) => s.kids.filter((k) => this.worth.has(k.fn) && (at < 0 || k.at <= at)), theirs = before(a), ours = before(b);
+    const turn = this.turn(a, b), before = (s) => s.kids.filter((k) => this.worth.has(k.fn) && (!turn || k.at <= turn.at)), theirs = before(a), ours = before(b);
     for (let i = 0; i < Math.min(theirs.length, ours.length) && theirs[i].fn === ours[i].fn; i++) { const found = this.part(theirs[i], ours[i]); if (found) return found; }
-    return at < 0 ? null : { step: b, at };
+    return turn && { step: b, was: a, ...turn };
   }
   /** The functions this one goes into, and they in turn. The same function called again from the same one is in it once. */
   tree(steps) {

@@ -79,6 +79,19 @@ test('two inputs part in the function where it is decided', () => {
   const runs = journey(), found = runs.part(runs.trail('x')[0], runs.trail('y')[0]);
   assert.equal(found.step, runs.trail('y')[2]); assert.equal(runs.walk('g', 1).seen[found.at].way.sign, 'THEN'); assert.equal(runs.part(runs.trail('x')[0], runs.trail('x')[0]), null);
 });
+const alone = (steps, ...calls) => { const runs = new Runs({ inputs: [{ id: 'a', choices: calls.map((_, i) => ({ id: `${i}` })) }], open: 'f', maps: { f: map(steps, calls) }, runs: Object.fromEntries(calls.map((_, i) => [`${i}`, { calls: { f: [i] }, trail: [['f', i, null, 0, 0]] }])) }); return (a, b) => { const t = runs.part(runs.trail(`${a}`)[0], runs.trail(`${b}`)[0]), { item } = runs.logic('f').nodes[t.node]; return [t.why, item.lines?.[0].text ?? item.kind]; }; };
+test('inputs also part where an error comes up or stays away', () => {
+  const caught = alone(tried([does(2, 'risky()')], [does(6, 'mend()')], [back(7, 'y')]), { went: [[9, 1, 2]] }, { went: [] });
+  assert.deepEqual([caught(0, 1), caught(1, 0)], [['no error', 'try'], [null, 'try']]);
+  const loose = alone([does(2, 'risky()'), choice(0, 'x', [back(4, '1')], [], 3)], { went: [], error: 2 }, { went: [[0, 1]] });
+  assert.deepEqual([loose(0, 1), loose(1, 0)], [['goes on', 'risky()'], ['stops', 'risky()']]);
+});
+test('with another input, the function and the start of the journey stay together', () => {
+  const steps = (...list) => ({ calls: {}, trail: list }), call = (fn, above) => [fn, 0, above, 0, 5], one = map([choice(0, 'q', [back(2, '1')], [], 5)], [{ went: [[0, 0]] }]);
+  const runs = new Runs({ inputs: [], open: 'f', maps: { f: one, g: one, h: one }, runs: { x: steps(call('h', null), call('f', 0), call('g', 1)), skips: steps(call('h', null), call('f', 0)), other: steps(call('h', null), call('g', 0)), late: steps(call('h', null), call('g', 0), call('f', 0), call('g', 2)) } });
+  const [, f, g] = runs.trail('x'), at = (key) => { const { step, root } = runs.follow(f, g, 'g', key); return [step?.id, root?.id]; };
+  assert.deepEqual([at('skips'), at('other'), at('late')], [[undefined, 1], [1, 1], [3, 2]]);
+});
 test('helpers set aside are not gone into', () => {
   const runs = journey({ aside: ['g'] }); assert.deepEqual([[...runs.worth], runs.doors(runs.trail('y')[0])], [[], []]);
 });

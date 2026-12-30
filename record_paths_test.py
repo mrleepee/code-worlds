@@ -94,6 +94,13 @@ class Recording(unittest.TestCase):
                          [[f, None, 0, 0], [size, 0, 1, 10], [size, 0, 3, 10], [size, 0, 4, 11], [size, 0, 5, 12]])  # the last one through pass_on, which decides nothing
         self.assertEqual([found["maps"][size]["calls"][call]["went"] for _, call, *_ in trail[1:]], [[[0, 0]], [[0, 1]], [[0, 1]], [[0, 0]]])
 
+    def test_calls_left_out_are_counted(self):
+        source = "from helper import size\n\n\ndef f(x):\n    return size('a') if x else size('b')\n\n\ndef g():\n    for i in range(43):\n        f(1)\n\n\ng()\n"
+        found, trail = self.one({"main.py": source, "helper.py": HELPER})
+        self.assertEqual(found["runs"]["x"]["missed"], {"main.py::f": 3, "helper.py::size": 3})
+        self.assertEqual({trail[above][0] for fn, _, above, *_ in trail if fn == "helper.py::size"}, {"main.py::f"})  # none is handed to g
+        self.assertNotIn("missed", self.one({"main.py": source.replace("43", "3"), "helper.py": HELPER})[0]["runs"]["x"])
+
     def test_a_package_that_calls_itself_by_name(self):
         found, _ = self.one({"__init__.py": "", "main.py": "import timeit\n", "till.py": "from shop.helper import size\n\n\ndef pay(x):\n    return size(x) if x else 0\n", "helper.py": HELPER},
                             run="timeit", args=["-n1", "-r1", "-s", "from shop.till import pay", "pay('a')"])

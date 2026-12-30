@@ -113,7 +113,7 @@ export class Paths {
 
   // ---- what is shown ----
   /** Another set of recorded runs. */
-  turnTo(n) { this.runs = this.sets[n]; this.now = this.runs.first(); this.before = null; this.fn = this.runs.open; this.entry = this.base = null; this.listed = null; }
+  turnTo(n) { this.runs = this.sets[n]; this.now = this.runs.first(); this.before = null; this.fn = this.runs.open; this.entry = this.base = null; this.listed = this.seen = this.origin = this.pair = this.split = null; }
   /** Which call is on the map, and the one the journey started from. Null when this input never gets there. */
   get step() { return this.entry === null ? null : this.runs.trail(this.now)[this.entry]; }
   get root() { return this.base === null ? null : this.runs.trail(this.now)[this.base]; }
@@ -144,7 +144,7 @@ export class Paths {
   }
   /** Start a journey at this function. */
   open(fn) {
-    this.before = null; this.wantAbove = true; this.been.clear(); this.fn = fn; this.entry = this.base = this.runs.trail(this.now).find((s) => s.fn === fn)?.id ?? null;
+    this.before = this.seen = this.origin = null; this.wantAbove = true; this.been.clear(); this.fn = fn; this.entry = this.base = this.runs.trail(this.now).find((s) => s.fn === fn)?.id ?? null;
     this.lay(); this.go('play', this.calm.matches);
   }
   /** Put this function's field out, with you at the start of it. */
@@ -163,7 +163,7 @@ export class Paths {
   /** Back to where this one was called from. */
   leaveFor(play = false) {
     const { step } = this; if (step?.above == null) return;
-    const above = this.runs.trail(this.now)[step.above]; if (step.id === this.base) this.base = above.id;
+    const above = this.runs.trail(this.now)[step.above]; if (step.id === this.base) { this.base = above.id; this.origin = above; }
     this.enter(above); const door = this.doors.find((d) => this.visit(d) === this.visit(step)) ?? step, mark = this.stops.filter((leg) => leg <= door.at + 1).length;
     this.trip.arrive(mark); this.show(); if (!this.wantAbove) this.put(); this.drawBar();
     if (play) this.go('play');
@@ -173,13 +173,15 @@ export class Paths {
   goIn() { const door = this.atDoors().find((d) => !this.been.has(this.visit(d))); if (door) this.enter(door, true); return Boolean(door); }
   choose(key) {
     if (key === this.now) return;
-    const { step, root, runs } = this, find = (was) => (was ? runs.match(was, key) : runs.trail(key).find((s) => s.fn === this.fn))?.id ?? null;
-    this.before = this.now; this.now = key; this.entry = find(step); this.base = find(root); this.been.clear(); this.out = 0;
-    this.split = root && this.root ? runs.part(root, this.root) : null;
+    const { step, root, runs } = this; if (step) this.seen = step; if (root) this.origin = root.fn === (this.origin ?? root).fn ? root : this.origin;
+    const on = runs.follow(this.origin, this.seen, this.fn, key);
+    this.before = this.now; this.now = key; this.entry = on.step?.id ?? null; this.base = on.root?.id ?? null; this.been.clear(); this.out = 0;
+    this.split = root && on.root?.fn === root.fn ? runs.part(root, on.root) : null; this.start = on.root?.fn === root?.fn ? root : null;
+    this.pair = { id: this.entry, was: this.split?.step.id === this.entry ? this.split.was : step };
     const going = this.trip?.playing; this.draw(); this.turnOff(); if (going) this.go('play', this.calm.matches);
   }
   /** To the gate where the two inputs part, in whichever function that is. */
-  toSplit() { const { split } = this; this.enter(split.step); this.turnOff(); this.along = true; }
+  toSplit() { const { split } = this; this.pair = { id: split.step.id, was: split.was }; this.enter(split.step); this.turnOff(); this.along = true; }
   /** Compare the steps with the code this city was built from. */
   async check() {
     const { fn, runs } = this, about = runs.maps[fn]; if (this.old.has(about)) return;
@@ -218,18 +220,20 @@ export class Paths {
     const length = (line) => line.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0), been = new Set();
     // A loop that goes the way of an earlier round has no new gates
     this.route = this.way ? [{ road: null, node: null, way: null, line: start }, ...this.way.seen.map((s) => ({ ...s, line: place(logic.roads[s.road].points) }))].map((l) => { const again = been.has(l.road); been.add(l.road); return { ...l, again, long: length(l.line) }; }) : [];
-    this.gates = this.route.flatMap((l, i) => (l.way && l.way.sign !== 'TRY' && (!l.again || (this.parted !== null && i === this.turned)) ? [i] : [])); this.stops = [...new Set([...this.gates, ...this.doors.map((d) => d.at + 1)])].sort((a, b) => a - b); this.pace = Math.max(24, this.route.reduce((sum, l) => sum + (l.again ? 0 : l.long), 0) / 25);
+    this.gates = this.route.flatMap((l, i) => (l.way && l.way.sign !== 'TRY' && (!l.again || (this.parted !== null && i === this.turned)) ? [i] : [])); this.stops = [...new Set([...this.gates, ...this.doors.map((d) => d.at + 1), ...(this.turned ? [this.turned] : [])])].sort((a, b) => a - b); this.pace = Math.max(24, this.route.reduce((sum, l) => sum + (l.again ? 0 : l.long), 0) / 25);
     this.trip = this.way ? new Trip(this.route, this.stops) : null; this.show();
     this.ground.traverse((o) => { if (o.material) o.material.fog = false; });      // from high up the haze would hide it
     this.drawPanel();
   }
-  /** The first decision where this input goes another way than the one before it. */
+  /** The first place where this input goes another way than the one before it. */
   parting() {
-    if (!this.before || !this.way) return null;
-    const was = this.runs.match(this.step, this.before); if (!was) return null;
-    const then = this.runs.walk(this.fn, was.call).seen, at = this.way.seen.findIndex((s, i) => s.road !== then[i]?.road); this.turned = at + 1; return at < 0 ? null : this.way.seen[at].node;
+    this.turned = this.turning = null; if (!this.before || !this.way) return null;
+    this.was = this.pair?.id === this.entry ? this.pair.was : this.runs.match(this.step, this.before, this.start && this.root, this.start); if (!this.was) return null;
+    this.turning = this.runs.turn(this.was, this.step); if (!this.turning) return null;
+    this.turned = this.turning.at + 1; return this.turning.node;
   }
   raise(node, flat) {
+    if (this.parted === node.id && node.item.t !== 'fork') { const p = this.at(node); this.build('flag', p.x + 11 * this.scale, p.z, 0, 0.8 * this.scale); }
     const { item } = node, { x, z } = this.at(node), k = this.scale, state = this.way?.nodes.has(node.id) ? 2 : this.known.nodes.has(node.id) ? 1 : 0, tone = ['#6d7a5c', '#6b4d22', '#4a3410'][state], failed = this.way?.end.how === 'error' && this.way.end.node === node.id;
     if (item.t === 'do') {
       const lines = item.lines.map((l) => short(l.text, 46)), shown = lines.length > 3 ? [...lines.slice(0, 2), `and ${lines.length - 2} more`] : lines;
@@ -273,7 +277,7 @@ export class Paths {
       ...(this.calls.length > 1 ? [el('div', { role: 'group', ariaLabel: 'Which call' }, el('h3', { textContent: `Called ${times(this.calls.reduce((s, c) => s + c.times, 0))}, ${this.calls.length} different ways` }), el('div', { className: 'choices' }, ...this.calls.map((c, i) => { const b = el('button', { textContent: `${i + 1}${c.times > 1 ? ` (${times(c.times)})` : ''}`, onclick: () => { this.before = null; this.enter(this.other(c.call)); } }); b.setAttribute('aria-pressed', c.call === this.step?.call); return b; })))] : []),
       el('p', { className: 'result', role: 'status' }, ...this.told()),
       ...(this.elsewhere ? [el('button', { className: 'go', textContent: `Go to where it first turns off, in ${this.name(this.split.step.fn)}`, onclick: () => this.toSplit() })] : []),
-      ...this.whereItGoes(),
+      ...this.whereItGoes(), ...this.missing(),
       el('div', { className: 'key' }, key(NOW, 'This input'), key(OTHER, 'Only other inputs'), key(NEVER, 'Never taken', true), ...(this.parted !== null ? [key(PART, 'Where it turns off')] : [])),
       el('label', { className: 'other' }, 'Another function', pick),
       ...(quiet.length ? [el('details', { open: quiet.length === runs.inputs.length }, el('summary', { textContent: `${quiet.length} ${quiet.length === 1 ? 'input makes' : 'inputs make'} no difference here` }), ...quiet.map((i) => this.choices(i, now)))] : []),
@@ -284,10 +288,15 @@ export class Paths {
   other(call) { const all = this.runs.trail(this.now).filter((s) => s.fn === this.fn && s.call === call); return all.find((s) => s.above === this.step?.above) ?? all[0]; }
   /** The two inputs part in another function than the one on the map. */
   get elsewhere() { return Boolean(this.before && this.split && this.split.step.id !== this.entry); }
+  /** What the recorder left out of a very long run. */
+  missing() {
+    const { el, runs } = this, left = Object.entries(runs.runs[this.now].missed ?? {}).filter(([fn]) => fn === this.fn || runs.worth.has(fn)); if (!left.length) return [];
+    return [el('p', { className: 'small', textContent: `Not everything was kept of this long run. Left out: ${left.map(([fn, n]) => `${n} more ${n === 1 ? 'call' : 'calls'} of ${this.name(fn)}`).join(', ')}. A difference in those doesn’t show here.` })];
+  }
   /** The functions this input goes through, each under the one that calls it. */
   whereItGoes() {
     const { el, runs, root, step } = this; if (!root) return [];
-    const kids = runs.tree([root]), up = step.above === null ? null : runs.trail(this.now)[step.above]; if (!kids.length && !up) return [];
+    const kids = runs.tree([root]), up = root.above === null ? null : runs.trail(this.now)[root.above]; if (step && !kids.length && !up) return [];
     const row = ({ fn, steps, kids: more }, above) => {
       const { module } = runs.maps[fn], here = steps.includes(step), parts = this.before && this.split && steps.includes(this.split.step);
       const b = el('button', { onclick: () => { if (!here) this.enter(steps[0]); } }, el('b', { textContent: this.name(fn) }), ...(module !== above ? [el('small', { textContent: module })] : []), ...(steps.length > 1 ? [el('small', { textContent: times(steps.length) })] : []), ...(parts ? [el('i', { textContent: 'turns off here' })] : []));
@@ -304,7 +313,9 @@ export class Paths {
   told() {
     const { el, way, logic } = this; if (!way) return ['With this input the program never gets to this function.'];
     const asked = this.gates.length, node = way.end.node === null ? null : logic.nodes[way.end.node], out = [];
-    if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push('It turns off at ', ...(item.say ? [el('b', { textContent: `“${item.say}”` })] : [el('code', { textContent: short(item.text || 'try', 60) })]), '. '); } else if (this.before) out.push('The same path as before', this.elsewhere ? ' in this function. ' : '. ');
+    const why = this.before && this.parted !== null && this.turning.why, place = why && logic.nodes[this.parted].item;
+    if (why) { const code = el('code', { textContent: short(place.text || place.lines?.[0].text || 'try', 60) }); out.push(...{ stops: ['It stops at ', code, ', where it went on before. '], 'goes on': ['It goes on past ', code, ', where it stopped before. '], 'no error': [`${this.turning.error} came up here before, and this time it doesn’t. `] }[why]); }
+    else if (this.before && this.parted !== null) { const item = logic.nodes[this.parted].item; out.push('It turns off at ', ...(item.say ? [el('b', { textContent: `“${item.say}”` })] : [el('code', { textContent: short(item.text || 'try', 60) })]), '. '); } else if (this.before && !this.was) out.push('The input before never got here. '); else if (this.before) out.push('The same path as before', this.elsewhere ? ' in this function. ' : '. ');
     out.push(`${asked} ${asked === 1 ? 'gate' : 'gates'}, then `);
     if (way.end.how === 'error') out.push('an error is raised.'); else if (way.end.how === 'cut') out.push('the recording was cut short.'); else if (way.end.how === 'lost') out.push('the program goes on in a way this map can’t show.'); else out.push(way.end.how === 'finish' ? 'it reaches the end.' : `it ${way.end.how === 'raise' ? 'raises' : 'returns'}: `, ...(way.end.how === 'finish' || !node ? [] : [el('b', { textContent: node.item.say || short(node.item.text, 80) })]));
     return out;
@@ -359,6 +370,7 @@ export class Paths {
       return { title: 'The end', code: item.text ? short(item.how === 'return' ? `return ${item.text}` : item.text, 90) : '', text: item.say ? `${item.say[0].toUpperCase()}${item.say.slice(1)}.` : '', line };
     }
     const leg = trip.behind ? this.stops[trip.behind - 1] : 0, gate = gates.indexOf(leg) + 1, doors = this.doors.filter((d) => d.at + 1 === leg), to = [...new Set(doors.map((d) => `${this.name(d.fn)}, in ${this.runs.maps[d.fn].module}`))].join(' and ');
+    if (leg && !gate && !doors.length) { const item = logic.nodes[route[leg].node ?? this.parted].item; return { title: 'Where it turns off', code: short(item.lines?.[0].text ?? item.text ?? '', 90), text: { stops: 'It stops here, where it went on before.', 'goes on': 'It stopped here before, and now it goes on.', 'no error': `${this.turning.error} came up here before, and this time it doesn’t.` }[this.turning.why] ?? '', line: item.a ?? item.lines?.[0].a ?? about.a }; }
     if (leg && !gate) { const { item } = logic.nodes[route[leg].node], line = (item.lines ?? [item]).find((l) => l.a <= doors[0].line && doors[0].line <= (l.b ?? l.a)) ?? item; return { title: `A doorway${trip.atMark ? '' : ', passed'}`, code: short(line.text ?? '', 90), text: `This goes into ${to}.`, line: doors[0].line }; }
     if (!gate) return { title: 'The start', code: this.name(this.fn), text: `${n || 'No'} ${n === 1 ? 'gate' : 'gates'} on this path.`, line: about.a };
     const { way, node } = route[leg], { item } = logic.nodes[node], yes = way.sign === 'THEN' || way.sign === 'ELSE IF';

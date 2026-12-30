@@ -165,7 +165,7 @@ A package that imports itself by its own name, or with `..`, is recorded too: th
 
 The recorder stops if `words` name something that is not in the code.
 A `return` or an error that leaves through a `finally` skips the steps in it on the map. When a `with` swallows an error, the map stops there and says so.
-The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
+Of one run, the first 40 calls of each function and 2,000 calls in all are kept. The page says what was left out. The page says so if the code has changed since the runs. What the recorder can't see is listed at the top of `record_paths.py`.
 
 ## Walking through a pull request
 
