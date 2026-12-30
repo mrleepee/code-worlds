@@ -1,6 +1,10 @@
 """Read a codebase and write the world its city is built from.
 
     python3 extract.py projects/code_worlds
+    python3 extract.py projects/code_worlds --no-lines --no-voices    without the two last steps
+
+Then it has your own Claude Code write what people say, and records it: only the lines that are missing, or whose code has changed.
+Neither can fail a build. Whoever has no line yet says what the code shows by itself, and the next build goes on from there.
 
 Everything measurable comes from the code: which buildings exist, their size, their
 workbenches (functions), who imports and calls whom, recent changes and tests. The project folder
@@ -507,10 +511,25 @@ class City:
         }
 
 
+def give_words(city: str, lines: bool, voices: bool) -> None:
+    """Have the lines written that are missing, and record what has no recording. Each is a program of its own that keeps what it has done when it is stopped."""
+    if lines:
+        print("\nWhat people say:", flush=True)
+        if subprocess.run([sys.executable, str(HERE / "introduce.py"), city]).returncode:
+            print("The city is ready. Those without a line say what the code shows, and the next build tries again.", flush=True)
+    if voices:
+        print("\nTheir voices:", flush=True)
+        if lacking := [name for name in ("uv", "node", "ffmpeg") if not shutil.which(name)]:
+            print(f"Not recorded, because {' and '.join(lacking)} can't be found.", flush=True)
+        elif subprocess.run(["uv", "run", str(HERE / "speak.py"), city]).returncode:
+            print("The city is ready. Those without a recording are silent, and the next build tries again.", flush=True)
+
+
 def main() -> None:
-    if len(sys.argv) != 2:
+    args, without = [a for a in sys.argv[1:] if not a.startswith("--")], {a for a in sys.argv[1:] if a.startswith("--")}
+    if len(args) != 1 or without - {"--no-lines", "--no-voices"}:
         sys.exit(__doc__)
-    folder = Path(sys.argv[1]).resolve()
+    folder = Path(args[0]).resolve()
     fetch_parsers(folder)
     city = City(folder)
     world = city.build()
@@ -552,7 +571,11 @@ def main() -> None:
     for b in world["boroughs"]:
         print(f"  {b['name']} ({b['of'] or 'no main library'}): {', '.join(b['districts'] + b['landmarks'])}")
     for d in city.districts:
-        print(f"  {d['id']:24}{len(d['modules']):4}  {d['side']}  z {d['z0']:.0f} to {d['z1']:.0f}")
+        print(f"  {d['id']:24}{len(d['modules']):4}  {d['side']}  z {d['z0']:.0f} to {d['z1']:.0f}", flush=True)
+    try:
+        give_words(city.id, "--no-lines" not in without, "--no-voices" not in without)
+    except KeyboardInterrupt:
+        sys.exit("Stopped. The city is ready, and the next build goes on from here.")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ const world = {
   modules: {
     'pay.py': module([fn('total', 3, 6, { p: ['prices', 'tax'] }), fn('round', 8, 9)], { in: ['order.py'] }),
     'order.py': module([fn('order', 3, 4, { uses: [['pay.py', 0]] }), fn('quote', 6, 7, { uses: [['order.py', 0]] })], { out: ['pay.py'], in: [] }),
-    'old.py': module([fn('stamp', 1, 2)]), 'label.py': module([fn('make', 1, 2, { d: 'Make a label.' })], { doc: 'Labels' }), 'kept.py': module([fn('alone', 1, 2)], { out: ['pay.py'] }), 'desk.py': module([fn('back', 1, 2)]),
+    'old.py': module([fn('stamp', 1, 2)]), 'label.py': module([fn('make', 1, 2, { d: 'Make a label.' })], { doc: 'Labels', says: ['I keep the labels.', 'code'] }), 'kept.py': module([fn('alone', 1, 2)], { out: ['pay.py'] }), 'desk.py': module([fn('back', 1, 2)]),
   },
   change: {
     id: 'pr-7', number: 7, title: 'Tax', author: 'ann', state: 'open', on: '2026-01-02T00:00:00Z', body: '<!-- hidden -->\n_Requested by **Ann**_\n\n## Why\n\nAdds `tax` to [totals](https://example.com).\n\nMore.', elsewhere: [{ path: 'readme.md', plus: 1, minus: 1, is: 'document', why: 'plain' }],
@@ -29,7 +29,8 @@ test('each building has a status, and the ones others rely on come first', () =>
 test('people whose own code changes say how', () => {
   assert.equal(says({ kind: 'module', id: 'pay.py' }), '1 function changes in here: total. 1 is taken out: refund. Outside my functions, RATE is set to something else. 1 more keeps its code but relies on something that changes.');
   assert.equal(says({ kind: 'fn', id: 'pay.py', fn: 0 }), 'My code changes. I am now given tax too.');
-  assert.match(says({ kind: 'module', id: 'label.py' }), /^I am new\. Nothing stood here before\. Labels\. No other/);
+  assert.match(says({ kind: 'module', id: 'label.py' }), /^I am new\. Nothing stood here before\. I keep the labels\. No other/);
+  assert.equal(says({ kind: 'fn', id: 'label.py', fn: 0 }), 'I am new. I am responsible for make. I take nothing.');
   assert.equal(says({ kind: 'module', id: 'old.py' }), 'This pull request takes my building down. Until now desk called on me.');
 });
 test('people whose code stays the same say whom they rely on', () => {

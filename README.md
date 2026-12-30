@@ -27,16 +27,23 @@ Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold 
 Click the ground or the map and it takes you there. F again lands, at the door if you are over a building. Claude flies beside you on jets. `flight.js` decides how it flies and `ride.js` draws it.
 
 Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks
-without them, then pick a colleague and you are taken there. `jobs.js` puts the answers together from the code: descriptions, imports,
+without them, then pick a colleague and you are taken there. `jobs.js` puts the other answers together from the code: imports,
 and which function calls which. A call that can't be read from the code for certain is left out, so a missing caller doesn't prove there is none.
 
-Everyone begins with what they do or are responsible for. That is taken from the description in the code, if there is one. For better first lines, and for the many functions without a description, have Claude write them:
+Everyone begins with what they do or are responsible for. Code Worlds always writes that line itself, from the code. A comment or docstring in the code helps to understand it, but nobody ever reads one out.
+Building a city ends with this: `extract.py` has your own Claude Code write the lines that are missing, and only for people who are new or whose code has changed, then records them. Under each line the page says that Claude wrote it from the code.
+Somebody whose line isn't written yet says what the code shows by itself, such as what they are given and give back, and the page says that too. If Claude Code isn't there, or your limit is reached, the city is built all the same and the next build goes on from there.
+`--no-lines` and `--no-voices` leave these steps out. The first build of a large city writes a line for everyone, a few thousand people in an hour or so.
 
+When you open a pull request, `serve.py` has lines written for the people whose code is new or different there, 300 at most each time you open it. They appear while you look round. Once it is merged, the next build uses the same lines.
+
+`introduce.py` does the writing, and can be run by itself:
+
+    python3 introduce.py <city> --count       how many have no line yet
     python3 introduce.py <city> --try 40      a few from all over the city, printed so you can judge them
-    python3 introduce.py <city>               everyone who has no line yet
 
-It sends the code of each to your own Claude Code, which gets no tools and checks each line against the code in a second question, and keeps the lines in `data/<city>/introductions.json`. `--count` says how many there are, `--bare` writes only for those without a description, and `--model` picks the model (Sonnet if left out). Under such a line the page says that Claude wrote it, and whether from the authors' description or from the code alone.
-`extract.py` puts the lines back when it builds the city again. Someone whose code has changed goes back to the description until you run `introduce.py` again. Run `speak.py` after it, because new words need a new recording.
+It sends the code to Claude Code, which gets no tools and checks each line against the code in a second question. Files that your Claude Code settings or the repository's deny, and the usual files for secrets, are not sent.
+The lines are kept in `data/<city>/introductions.json`. `--model` picks the model (Haiku if left out).
 
 Claude walks beside you. Press Q, or Ask Claude while you talk to someone, and type a question about that person, building or district.
 `serve.py` passes it to the [Claude Code](https://claude.com/claude-code) installed on your computer, so it runs on your own account, and the page never sees your sign-in.
@@ -49,7 +56,7 @@ People can speak. `uv run speak.py <city>` records them with [KittenTTS 2 Pico](
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 30 MB) and what it needs to run (over 1 GB) the first time. Recorded are the stories, the levers,
 and every answer of everyone you can meet, in the city and in the pull requests and plans you have opened. That can be thousands of lines, so the first time takes some minutes. What Claude says is only shown.
 What you hear first is recorded first. When you open a pull request or a plan, `serve.py` has everything recorded that people say there and not in the city itself, and someone whose line is just being made starts to speak when it is ready.
-Run it again after `extract.py`: it records what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, Mute beside what someone says, or Voices off in the Menu, turns the voices off.
+`extract.py` runs it after each build, and it records only what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, Mute beside what someone says, or Voices off in the Menu, turns the voices off.
 
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
@@ -88,7 +95,7 @@ on the same side of the avenue must be next to each other.
 `with` lists the people someone works with: `[[who, why, code], ...]`. `who` is a character, a module or a borough, and `code` may be `null`.
 In a landmark, `uses` names the libraries its keeper looks after, so modules that import them are listed as colleagues.
 
-`jobs.json` (optional) says what a module is responsible for when it has no description of its own: `{"module.py": ["Keeping ...", "module.py::function"]}`.
+`jobs.json` (optional) helps with a module that has no comment at its top. Its keeper says this until their line is written, and Claude gets it with the code: `{"module.py": ["Keeping ...", "module.py::function"]}`.
 
 Kinds of landmark: `entrance`, `login`, `api`, `queue`, `scheduler`, `database`, `service`. Their models and usual places are
 in `kinds.json`. Two of the same kind need different `at` values, measured from the middle of their square.

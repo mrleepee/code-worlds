@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HOW, JOB, Jobs, PLACE, WHO, WITHOUT, mine, opening, some } from './jobs.js';
+import { HOW, JOB, Jobs, PLACE, WHO, WITHOUT, opening, some } from './jobs.js';
 
 const fn = (n, more = {}) => ({ n, k: 'function', o: '', a: 1, b: 9, d: '', ...more });
 const mod = (district, fns, more = {}) => ({ district, lines: 40, doc: '', fns, in: [], out: [], took: {}, libs: [], tests: 0, ...more });
@@ -19,8 +19,8 @@ const world = {
 };
 const jobs = new Jobs(world), at = (id, f) => (f === undefined ? { kind: 'module', id } : { kind: 'fn', id, fn: f }), names = (a, title) => a.groups.find((g) => g.title === title)?.people.map((p) => p.name);
 
-test('a building says what its own description says, then what a person wrote, then only what can be counted', () => {
-  assert.equal(jobs.ask(at('api.py'), JOB).text, 'I take uploads.');
+test('a building without a line says what was written for the city, or else only what can be counted', () => {
+  assert.match(jobs.ask(at('api.py'), JOB).text, /^I am responsible for api\. In here is 1 function/);
   assert.equal(jobs.ask(at('store.py'), JOB).text, 'I am responsible for this: Keeping things.');
   assert.match(jobs.ask(at('tasks.py'), JOB).text, /^I am responsible for tasks\. In here are 2 functions and classes/);
 });
@@ -84,22 +84,26 @@ test('everyone begins with what they do or are responsible for', () => {
   const data = structuredClone(world); data.cast[0].talk[0].a = 'Slips wait here.';
   assert.equal(new Jobs(data).ask({ kind: 'cast', id: 'post' }, JOB).text, 'I am responsible for Redis. Slips wait here.');
 });
-test('a description is turned into what its owner would say, and only a verb becomes something they do', () => {
-  for (const [from, to] of [['Return the total.', 'I return the total.'], ['Matches a name to a record.', 'I match a name to a record.'], ['Retries twice.', 'I retry twice.'], ['The total.', 'I am responsible for this: the total.'], ['Result of a run.', 'I am responsible for this: Result of a run.'], ['Score for one paper.', 'I am responsible for this: Score for one paper.'],
-    ['JWT authentication via Keycloak.', 'I am responsible for this: JWT authentication via Keycloak.'], ['I sell.', 'I sell.'],
-    ['Loads the app and returns it. Raises an error.', 'I load the app and return it. Raises an error.'], ['Constructs a Request, prepares it and sends it.', 'I construct a Request, prepare it and send it.'], ['Return ``True`` if ready.', 'I return ``True`` if ready.'], ['Check that it exists.', 'I check that it exists.'],
-    ['Load and return a page.', 'I load and return a page.'], ['Record that holds a name.', 'I am responsible for this: Record that holds a name.'], ['Represents a sale.', 'I represent a sale.'], ['Recursively unwraps a function.', 'I recursively unwrap a function.'], ['Test client for the app.', 'I am responsible for this: Test client for the app.'],
-    ['Cache key for a request.', 'I am responsible for this: Cache key for a request.'], ['Return False if it is empty.', 'I return False if it is empty.'], ['Apply the rule.', 'I apply the rule.'], ['Look for a file.', 'I look for a file.'], ['Cache results.', 'I cache results.'], ['Raised if nothing is found.', 'I am raised if nothing is found.'], ['Given a type, filter out None.', 'I filter out None, given a type.'], ['', '']]) assert.equal(mine(from), to);
-});
 test('a line written by Claude is used first, and says that Claude wrote it', () => {
   const data = structuredClone(world); data.modules['tasks.py'].fns[0].says = ['I put a job in line.', 'code']; data.modules['api.py'].says = ['I take in uploads.', 'doc'];
   const all = new Jobs(data), queue = all.ask(at('tasks.py', 0), JOB), api = all.ask(at('api.py'), JOB);
   assert.equal(queue.text, 'I put a job in line.'); assert.match(queue.note, /^Written by Claude from the code/); assert.equal(queue.code.a, 1);
-  assert.equal(api.text, 'I take in uploads.'); assert.match(api.note, /description in the code/);
-  assert.equal(all.ask(at('tasks.py', 1), JOB).note, undefined);
+  assert.equal(api.text, 'I take in uploads.'); assert.equal(api.note, queue.note);
+  assert.match(all.ask(at('tasks.py', 1), JOB).note, /hasn’t written this line yet/);
 });
-test('someone whose description is only a note in a frame still says who they are', () => {
-  const data = structuredClone(world); data.modules['tasks.py'].fns[1].d = '!!! warning "Deprecated"'; data.modules['tasks.py'].doc = '!!! note';
+test('nobody ever says what a comment in the code says', () => {
+  const data = structuredClone(world), secret = 'Zebra words from a comment.'; for (const m of Object.values(data.modules)) { m.doc = secret; delete m.job; for (const f of m.fns) f.d = secret; }
+  data.cast.push({ id: 'extra', name: 'Surveyor', of: 'tasks.py', borough: 'yard', module: 'tasks.py', leads: false, serves: [], talk: [], with: [] });
+  const all = new Jobs(data), refs = [...Object.entries(data.modules).flatMap(([id, m]) => [at(id), ...m.fns.map((_, i) => at(id, i))]), ...data.cast.map((c) => ({ kind: 'cast', id: c.id })), { kind: 'run', from: 'api.py', to: 'tasks.py' }];
+  for (const ref of refs) for (const q of all.questions(ref)) assert.doesNotMatch(JSON.stringify(all.ask(ref, q)), /Zebra/, `${JSON.stringify(ref)} ${q}`);
+});
+test('what someone says about themselves is what others say about them', () => {
+  const data = structuredClone(world); data.modules['tasks.py'].fns[0].says = ['I put a job in line.', 'code']; data.modules['tasks.py'].fns[1].says = ['I do the job.', 'code'];
   const all = new Jobs(data);
-  assert.equal(all.ask(at('tasks.py', 1), JOB).text, 'I am responsible for run. I take id, and give back str.'); assert.match(all.ask(at('tasks.py'), JOB).text, /^I am responsible for tasks\./);
+  assert.match(all.ask(at('tasks.py'), HOW).text, /queue says: “I put a job in line\.”/);
+  assert.equal(all.ask(at('tasks.py', 0), WHO).groups.at(-1).people[0].why, 'I do the job.');
+});
+test('lines that were written since the page was opened are taken over', () => {
+  const all = new Jobs(structuredClone(world)), now = structuredClone(world.modules); now['tasks.py'].fns[1].says = ['I do the job.', 'code'];
+  assert.equal(all.hear(now), true); assert.equal(all.hear(now), false); assert.equal(all.ask(at('tasks.py', 1), JOB).text, 'I do the job.');
 });

@@ -248,7 +248,26 @@ class Reading:
         return {"state": "failed", "text": self.problem} if self.problem else {"state": "ready"}
 
 
-speaking = threading.Lock()  # one recording at a time
+speaking = threading.Lock()  # one recording at a time, and one run that writes
+
+
+def give_words(city: Path, change: str) -> None:
+    """Have the lines written of those whose code is new or different in a pull request, and record everybody there. What the rest say comes first, because it needs no writing."""
+    record(city, change)
+    if change.startswith("plan-"):  # planned people say what the plan says, and nobody else's code is different
+        return
+    world = city / "changes" / change / "world.json"
+    with speaking:
+        try:
+            before = world.read_bytes()
+            done = subprocess.run([sys.executable, str(HERE / "introduce.py"), city.name, change], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            same = world.read_bytes() == before
+        except OSError:  # it is being built again, and that brings another run
+            return
+    if done.returncode:
+        print(f"Some people in {change} have no line yet.\n{done.stderr[-2000:]}", file=sys.stderr)
+    if not same:
+        record(city, change)
 
 
 def record(city: Path, change: str) -> None:
@@ -376,7 +395,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
         self.give_voices(asked["city"], made)
 
     def give_voices(self, name: str, change: str) -> None:
-        threading.Thread(target=record, args=(self.data / name, change), daemon=True).start()
+        threading.Thread(target=give_words, args=(self.data / name, change), daemon=True).start()
 
     def meet(self):
         """The invitation to a meeting that only this computer can reach. There is one, however often it is asked for."""

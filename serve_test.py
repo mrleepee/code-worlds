@@ -294,6 +294,22 @@ class Serving(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(ran.call_args.args[0][3:], ["shop", "pr-7"])
 
+    def test_the_people_a_pull_request_changes_get_their_lines_and_are_recorded_again(self):
+        made, ran = self.room / "data/shop/changes/pr-7", []
+        made.mkdir(parents=True)
+        (made / "world.json").write_text("{}")
+
+        def run(command, **_):
+            ran.append(Path(command[1]).name)
+            if writes:
+                (made / "world.json").write_text('{"new": 1}')
+            return mock.Mock(returncode=0, stderr="")
+        with mock.patch("serve.subprocess.run", side_effect=run), mock.patch("serve.record", side_effect=lambda *_: ran.append("record")):
+            for writes, change, expected in ((True, "pr-7", ["record", "introduce.py", "record"]), (False, "pr-7", ["record", "introduce.py"]), (True, "plan-1", ["record"]), (True, "pr-8", ["record"])):
+                ran.clear()
+                serve.give_words(self.room / "data/shop", change)
+                self.assertEqual(ran, expected)
+
     # ---- plans ----
     def planning(self, **more):
         """Ask for a plan, with plan.py replaced. Returns what the page was told."""
