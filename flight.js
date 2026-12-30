@@ -46,7 +46,7 @@ export class Flight {
       if (high - by > 0.02) return false;
       this.stop(); return true;
     }
-    let go = this.v * dt;
+    this.v = this._pace(this.v); let go = this.v * dt;
     if (this.to && go > far) go = far;
     const { x0, x1, z0, z1 } = this.bounds, wasX = this.x, wasZ = this.z;
     this.x = clamp(this.x + Math.sin(this.yaw) * go, x0, x1); this.z = clamp(this.z + Math.cos(this.yaw) * go, z0, z1);
@@ -58,11 +58,22 @@ export class Flight {
     for (let s = 2; s <= reach; s += 2) roof = Math.max(roof, this.top(this.x + sx * s, this.z + sz * s, WIDE));
     const level = Math.max(this.height, roof ? roof + CLEAR : 0), time = level > this.y ? 0.48 : 0.8, w = 2 / time;
     this.rise += (w * w * (level - this.y) - 2 * w * this.rise) * Math.min(dt, 0.05); this.y += this.rise * dt;
-    if (this.mode === 'rise') { if (this.y > Math.min(level - 0.6, (roof || 3) + 1)) this.mode = 'fly'; return false; }
+    if (this.mode === 'rise') { const flat = this.ground(this.x, this.z); if (this.y > Math.min(level - 0.6, (roof > flat ? roof : flat + 3) + 1)) this.mode = 'fly'; return false; }
     const floor = this.top(this.x, this.z, 0.6) + 0.5;                  // whatever happens, never inside a roof
     if (this.y < floor) { this.y = floor; this.rise = Math.max(0, this.rise); }
     if (this.to && far < 0.8 && Math.abs(this.v) < 3) { if (this.to.land) this.mode = 'land'; else { this.to = null; this.v = 0; } }
     return false;
+  }
+
+  /** How fast it can go this way and still be above what is ahead by the time it gets there. A steep climb needs a slower approach. */
+  _pace(v) {
+    if (Math.abs(v) < 0.3 || this.mode === 'land') return v;
+    const way = Math.sign(v), sx = Math.sin(this.yaw) * way, sz = Math.cos(this.yaw) * way, far = Math.max(6, Math.abs(v) * LOOK), w = 2 / 0.48, at = [];
+    let most = Math.max(this.height, this.top(this.x, this.z, WIDE) + CLEAR);
+    for (let s = 1; s <= far; s += 1) { const x = this.x + sx * s, z = this.z + sz * s, need = this.top(x, z, 0.6) + 0.5; most = Math.max(most, this.top(x, z, WIDE) + CLEAR); if (need > this.y) at.push([s, need]); }
+    const high = (t) => { const x = this.y - most; return most + (x + (this.rise + w * x) * t) * Math.exp(-w * t); };          // where the climb in step() has it by then
+    let pace = Math.abs(v); for (const [s, need] of at) while (pace > 0.3 && high(Math.max(0, s - 1) / pace) < need - 0.4) pace *= 0.93;
+    return pace <= 0.3 ? 0 : pace * way;
   }
 
   /** The nearest open ground to a point that has nothing hanging over it. `nav` knows where one can stand. */

@@ -181,6 +181,7 @@ export function buildTemple(scene, data) {
   for (let i = 0; i < 90; i++) { const a = random() * 6.283, r = 212 + random() * 120, x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r * 1.2; if (Math.max(Math.abs(x), Math.abs(z)) > 206 && !(z > 0 && Math.abs(x) < 60)) palms.push([x, 1.2, z, 0.7 + random() * 0.5]); }
   for (let i = 0; i < 330; i++) { const q = Math.floor(random() * 4), r = 214 + random() ** 1.6 * 200, p = V((random() * 2 - 1) * r, 0, r).applyMatrix4(side(q)); if (!(p.z > 180 && Math.abs(p.x) < 60)) bushes.push([p.x, 0.6, p.z, 0.9 + random() * 1.5]); }
   for (const [x, y, z, s] of palms) over(x, z, 4 * s, y + 21 * s, true);
+  for (const [x, y, z, s] of bushes) if (Math.max(Math.abs(x), Math.abs(z)) < BANK + 34) over(x, z, 7 * s, y + 10.5 * s, true);
   nav.within(laid.start.x, laid.start.z);
   const plant = ([x, y, z, s]) => M4.compose(V(x, y, z), Q.setFromAxisAngle(UP, x * 7), V(s, s, s)); many(palm(), soft, palms, plant); many(bush(), soft, bushes, plant, false);
   const flame = new THREE.MeshStandardMaterial({ color: '#ffcf86', emissive: '#ffa23d', emissiveIntensity: 0.3, roughness: 0.5 }); many(new THREE.IcosahedronGeometry(1, 2), flame, lanterns, ([x, y, z, r]) => M4.compose(V(x, y, z), Q.identity(), V(r, r, r)), false);
