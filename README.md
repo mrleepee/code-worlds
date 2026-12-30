@@ -125,7 +125,7 @@ asked, what the answer was, and in which file and line. Click a gate for its cod
     python3 record_paths.py projects/code_worlds
 
 That runs the real program once for every combination of the inputs (at most 64), in a temporary copy of its code with made-up files, and writes `data/<project>/paths.json`.
-A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python programs can be recorded.
+A run can still reach whatever its code reaches, such as a web service or a database, so choose something that is safe to repeat. Only Python can be recorded: in a city that also has other languages, its Python part.
 
 `paths.json` in the project folder describes it:
 
