@@ -21,19 +21,19 @@ export class Finder {
   /** `people` are { id, name, position }, `air` whether you see the city from above, and `clear` whether nothing else is on show. */
   draw(people, you, { air, clear, now }) {
     for (const [id, m] of this.marks) if (!people.some((p) => p.id === id)) { this.scene.remove(m.pillar); m.pillar.material.dispose(); m.button.remove(); m.said.remove(); this.marks.delete(id); }
-    const { camera, v } = this, shown = [], width = innerWidth, height = innerHeight;
+    const { camera, v } = this, shown = [], width = innerWidth, height = innerHeight, top = width > 820 ? EDGE.top : 140;      // the bar takes two rows on a phone
     for (const p of people) {
       const m = this.marks.get(p.id) ?? this.mark(p.id), away = Math.hypot(p.position.x - you.x, p.position.z - you.z), at = p.position;
       m.pillar.visible = air && clear && away > 4; m.button.hidden = !(air && clear);
       if (m.pillar.visible) { const wide = Math.max(0.35, camera.position.distanceTo(at) * 0.004); m.pillar.position.set(at.x, 0, at.z); m.pillar.scale.set(wide, 1, wide); }
       if (!m.button.hidden) {
         const behind = v.set(at.x, at.y + 3, at.z).applyMatrix4(camera.matrixWorldInverse).z > -0.1, side = v.x, high = v.y; if (behind) v.set(-side, -high, 0).normalize(); else v.applyMatrix4(camera.projectionMatrix);
-        const to = marker({ x: v.x, y: v.y, behind }, { width, height, ...EDGE }); shown.push(Object.assign(to, { m, text: `${p.name}, ${howFar(away)}` }));
+        const to = marker({ x: v.x, y: v.y, behind }, { width, height, ...EDGE, top }); shown.push(Object.assign(to, { m, text: `${p.name}, ${howFar(away)}` }));
       }
       const talks = m.until > now && clear && away < HEARD; m.said.hidden = !talks;
       if (talks) { v.set(at.x, at.y + 2.8, at.z).project(camera); if (v.z >= 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) m.said.hidden = true; else m.said.style.transform = `translate(${((v.x + 1) / 2) * width}px,${((1 - v.y) / 2) * height}px) translate(-50%,-100%)`; }
     }
-    for (const { m, text, x, y, turn } of spread(shown, 170, 38, EDGE.top, height - EDGE.bottom)) {
+    for (const { m, text, x, y, turn } of spread(shown, 170, 38, top, height - EDGE.bottom)) {
       if (m.shown !== text) m.text.textContent = m.shown = text;
       m.arrow.hidden = turn === null; if (turn !== null) m.arrow.style.transform = `rotate(${turn}rad)`;
       const half = m.button.offsetWidth / 2; m.button.style.transform = `translate(${Math.min(width - half - 8, Math.max(half + 8, x)) - half}px,${y - 18}px)`;

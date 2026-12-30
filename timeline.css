@@ -10,4 +10,4 @@
 #time .row button{min-height:38px}#tPlay{min-width:76px;text-align:center}#time button:disabled{opacity:.45;cursor:default}
 body:has(#talk:not([hidden])) #time{display:none}
 @media(min-width:821px){body:has(#time:not([hidden])):not(:has(#talk:not([hidden]))) :is(#card,#riding){bottom:252px}}
-@media(max-width:820px){#time{left:8px;right:8px;bottom:8px;padding:10px 12px}#tSay,#time .ends{display:none}body:has(#time:not([hidden])) #works :is(h2,.state,.all,.kind){display:none}body:has(#time:not([hidden])) #works{display:flex;flex-direction:row-reverse;justify-content:space-between;padding:8px 10px}body:has(#card:not([hidden])) #time{display:none}#bTime{display:none}}
+@media(max-width:820px){#time{left:8px;right:8px;bottom:8px;padding:10px 12px}#tSay,#time .ends{display:none}body:has(#time:not([hidden])) #works :is(h2,.state,.all,.kind){display:none}body:has(#time:not([hidden])) #works{display:flex;flex-direction:row-reverse;justify-content:space-between;padding:8px 10px}body:has(#card:not([hidden])) #time{display:none}}

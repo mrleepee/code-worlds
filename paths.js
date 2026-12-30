@@ -73,8 +73,8 @@ export class Paths {
     const { el, $ } = this;
     document.head.append(el('link', { rel: 'stylesheet', href: 'paths.css' }));
     this.panel = el('section', { id: 'paths', className: 'panel', hidden: true, ariaLabel: recording.title }); this.bar = el('section', { id: 'pathbar', className: 'panel', hidden: true, ariaLabel: 'Going along the path' }); document.body.append(this.panel, this.bar);
-    this.button = el('button', { textContent: 'What if', onclick: () => (this.on ? this.leave() : this.begin()) }); $('bMap').before(this.button);
-    for (const box of document.querySelectorAll('.stories')) (box.querySelector('#bFree, [data-close]') ?? box.lastChild).before(el('button', { textContent: 'Change an input, change the path', onclick: () => this.begin() }));
+    this.button = el('button', { onclick: () => (this.on ? this.leave() : this.begin()) }, el('b', { textContent: 'What if' }), el('small', { textContent: 'Change an input and see the path change' })); $('mExplore').prepend(this.button);
+    $('bFree').before(el('button', { textContent: 'Change an input, change the path', onclick: () => this.begin() }));
     this.listen();
   }
   /** From above, dragging moves the map, the wheel zooms, and a click opens what is under it. On foot the mouse works as it does in the city. */
@@ -114,12 +114,17 @@ export class Paths {
   chosenText(key, from = this.now) { const a = key.split('|'), b = from.split('|'); return a.flatMap((c, n) => (c === b[n] ? [] : [`“${this.runs.label(this.runs.inputs[n].id, c)}”`])).join(' and '); }
   words(node) { const { item } = node; return item.say || (item.how === 'finish' ? 'nothing more to do' : item.text); }
 
-  begin() {
+  /** A function of this module to open, if any with a choice in it was recorded. */
+  within(id) {
+    if (!this.first) { this.first = new Map(); for (const f of [this.runs.open, ...Object.keys(this.runs.maps)]) { const { module } = this.runs.maps[f]; if (!this.first.has(module) && this.runs.logic(f).nodes.some((n) => n.item.t === 'fork')) this.first.set(module, f); } }
+    return this.first.get(id);
+  }
+  begin(fn = this.fn) {
     if (this.on) return;
     this.clear();
-    for (const id of ['talk', 'card', 'help', 'map', 'levers', 'start', 'code']) if (!this.$(id).hidden) this.shut(id);
+    for (const id of ['menu', 'talk', 'card', 'help', 'map', 'levers', 'start', 'code']) if (!this.$(id).hidden) this.shut(id);
     this.from = { x: this.you.position.x, z: this.you.position.z }; this.on = this.wantAbove = true; this.above = 1; document.body.classList.add('whatif'); this.panel.hidden = this.bar.hidden = false; this.button.setAttribute('aria-pressed', 'true'); this.scene.add(this.ground);
-    this.before = null; this.open(this.fn); this.panel.querySelector('button').focus({ preventScroll: true });
+    this.before = null; this.open(fn); this.panel.querySelector('button').focus({ preventScroll: true });
   }
   leave() {
     this.on = this.wantAbove = false; this.above = 0; this.trip = null; this.panel.hidden = this.bar.hidden = true; this.recentre(); this.button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('overhead', 'whatif');

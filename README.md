@@ -12,10 +12,15 @@ That builds the example, a small city drawn from this repository's own Python an
 Open http://localhost:8767/ for the first city, or add `?city=<project>` for another.
 
 The start screen opens on your first visit to a city, and after that you go straight in. On your very first visit, the first steps in the top left corner
-show what to do and tick themselves off. They are listed in `steps.js`. Help shows them again, and has the guided stories and the other cities.
+show what to do and tick themselves off. They are listed in `steps.js`. Show the first steps in the Menu brings them back.
 
-Press N, or the Dusk button, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way.
-Help has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
+At the top are what you use all the time: search, Ask Claude, the map, the carpet and the people who are here. Everything else is in the Menu beside them:
+the other cities, plans, pull requests, the timeline, What if, stopping a service, the guided stories, the settings and Help.
+Beside a building, a strip at the bottom has what you can do there. A new control goes in the strip if it is about where you are standing,
+in the Menu if you use it now and then, and at the top only if you need it all the time. `menu.css` has the looks of both.
+
+Press N, or Dusk in the Menu, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way.
+The Menu has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
 The page changes to it by itself if the first few seconds are slow. The light is all in `light.js`.
 
 Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
@@ -36,7 +41,7 @@ People can speak. `uv run speak.py <city>` records them with [KittenTTS 2 Pico](
 `data/<city>/voices`. It needs ffmpeg and node, and fetches the model (about 30 MB) and what it needs to run (over 1 GB) the first time. Recorded are the stories, the levers,
 and every answer of everyone you can meet, in the city and in the pull requests and plans you have opened. That can be thousands of lines, so the first time takes some minutes. What Claude says is only shown.
 What you hear first is recorded first. When you open a pull request or a plan, `serve.py` has everything recorded that people say there and not in the city itself, and someone whose line is just being made starts to speak when it is ready.
-Run it again after `extract.py`: it records what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, or the Mute button, turns the voices off.
+Run it again after `extract.py`: it records what has changed. It also replaces recordings that were made an older way, and each stays in use until its new one is ready. `voices.js` says who speaks which line, and `looks.js` which voice they have. V, Mute beside what someone says, or Voices off in the Menu, turns the voices off.
 
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
@@ -111,7 +116,7 @@ A Python program can be recorded once and played back in its city: what ran when
 
 ## Changing the input
 
-Press What if to see the logic of one function as paths through a field north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
+Press What if, in the Menu or at a building it was recorded for, to see the logic of one function as paths through a field north of the city. Every `if`, `elif`, `else`, loop, `try`, `match` and `return` is there, nested as it is in the code.
 Pick another input, and the bright path shows the way the program then goes, with its gates open. Earth paths were taken by other inputs only, and overgrown ones by none.
 
 Play goes along the path and looks at each gate. Stop (P), Last gate (,) and Next gate (.) take you through it one decision at a time, from above or on foot. The bar says what each gate
@@ -142,7 +147,7 @@ The page says so if the code has changed since the runs. What the recorder can't
 
 ## Walking through a pull request
 
-Press Pull requests and pick one. `compare.py` reads the code before and after it, and the page opens the city with both in it:
+Open the Menu, press Pull requests and pick one. `compare.py` reads the code before and after it, and the page opens the city with both in it:
 
 - **Buildings.** What stays the same is nearly white. A new building is green, a changed one has an amber frame, and one that is taken away stays standing in red, so you can see what used to be there. A blue kerb marks a building whose own code stays the same but which relies on something that changes.
 - **Routes** between buildings. A new one is a solid line, a changed one has beads on it, and a removed one is dashed. A changed route still joins the same two buildings, but the calls on it, how they are made, or what is done at the other end is different.
@@ -169,7 +174,7 @@ A pull request is shown on today's plots and with today's project folder. Lines 
 
 ## Planning a change
 
-Press Plan and say what you need. Claude reads the code and works out what would have to change, which can take some minutes. Then the page opens the city with that plan in it. Nothing in the repository is changed.
+Open the Menu, press Plan a change and say what you need. Claude reads the code and works out what would have to change, which can take some minutes. Then the page opens the city with that plan in it. Nothing in the repository is changed.
 
 - **Buildings.** One that would be new is see-through, and its size is a guess. One that would change has an amber frame, and one that would go has a broken red one. A blue kerb marks a building the plan doesn't touch but which relies on something that would change.
 - **Routes** look as they do for a pull request: solid for new, beads for changed, dashes for removed.
@@ -216,7 +221,7 @@ What it can't do yet: talk, point, or go round a pull request or a plan as a gro
 
 ## Moving through the history
 
-Press Timeline to go through the repository's history merge by merge. The bar at the bottom has a mark for each merge, as tall as the number of buildings it touched: green for built, amber for changed and red for taken down.
+Press Timeline in the Menu to go through the repository's history merge by merge. The bar at the bottom has a mark for each merge, as tall as the number of buildings it touched: green for built, amber for changed and red for taken down.
 Drag along it, use Previous and Next (`,` and `.`), or press Play (P) and watch the city grow. Buildings rise when they are built, get larger or smaller with their code, stand in red for the merge that takes them down, and are then gone.
 
 - **What a merge did** is in the panel on the left, with the changed lines a click away. The colours, frames and routes are those of a pull request.
