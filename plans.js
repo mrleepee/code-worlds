@@ -33,12 +33,12 @@ export class Plan extends Changes {
   summary() {
     const { plan, change } = this, short = (id) => this.jobs.short(id), lines = [plan.summary];
     const built = Object.entries(DOES).flatMap(([s, text]) => { const ids = this.of(s); return ids.length ? [`${ids.length} ${text} (${some(ids.map(short), 4)})`] : []; });
-    lines.push(built.length ? `Buildings: ${listed(built)}.` : 'No building in this city would change.');
+    lines.push(built.length ? `Units: ${listed(built)}.` : 'No unit here would change.');
     const routes = [['new', 'new'], ['changed', 'changed'], ['gone', 'removed']].flatMap(([s, text]) => { const n = change.routes.filter((r) => r.status === s).length; return n ? [`${n} ${text}`] : []; });
     if (routes.length) lines.push(`Routes between them: ${listed(routes)}.`);
     const near = Object.keys(this.touched).filter((id) => this.status(id) === 'near').length;
-    if (near) lines.push(`${count(near, 'building')} the plan doesn’t touch ${near === 1 ? 'relies' : 'rely'} on something that would change.`);
-    if (change.elsewhere.length) lines.push(`Files without a building: ${some(change.elsewhere.map((f) => f.path), 4)}.`);
+    if (near) lines.push(`${count(near, 'unit')} the plan doesn’t touch ${near === 1 ? 'relies' : 'rely'} on something that would change.`);
+    if (change.elsewhere.length) lines.push(`Files without a unit: ${some(change.elsewhere.map((f) => f.path), 4)}.`);
     const lost = this.forgotten; if (lost.length) lines.push(`Look out: ${some(lost.map(short), 3)} still ${lost.length === 1 ? 'uses' : 'use'} something that the plan takes away.`);
     if (plan.questions.length) lines.push(`I have ${count(plan.questions.length, 'question')} for you, on the left.`);
     return lines.join('\n');
@@ -46,9 +46,9 @@ export class Plan extends Changes {
 
   askBorough(borough) {
     const ward = this.jobs.boroughs.get(borough), mine = ward.districts.flatMap((d) => this.jobs.districts.get(d).modules), hit = this.stops.filter((id) => mine.includes(id)), near = mine.filter((id) => this.status(id) === 'near');
-    if (!hit.length && !near.length) return { text: 'Nothing here. The plan doesn’t touch our buildings, and none of them rely on one that it does, as far as the code shows.' };
+    if (!hit.length && !near.length) return { text: 'Nothing here. The plan doesn’t touch our units, and none of them rely on one that it does, as far as the code shows.' };
     const does = Object.entries(DOES).flatMap(([s, text]) => { const n = hit.filter((id) => this.status(id) === s).length; return n ? [`${n} ${text}`] : []; });
-    return { text: `${does.length ? `In our borough the plan has ${listed(does)}.` : 'The plan doesn’t touch our own buildings.'}${near.length ? ` ${count(near.length, 'building relies', 'buildings rely')} on something that would change.` : ''}`, groups: [...this.people('Planned here', hit), ...this.people('Not in the plan, but affected', near)] };
+    return { text: `${does.length ? `In our borough the plan has ${listed(does)}.` : 'The plan doesn’t touch our own units.'}${near.length ? ` ${count(near.length, 'unit relies', 'units rely')} on something that would change.` : ''}`, groups: [...this.people('Planned here', hit), ...this.people('Not in the plan, but affected', near)] };
   }
 
   askModule(id) {
@@ -58,13 +58,13 @@ export class Plan extends Changes {
     const others = this.jobs.group('They rely on what would change here', this.leaning(id).map(([other, t]) => this.person(other, t.fn, this.chain(other, t))));
     if (m.status === 'gone') {
       const lost = Object.entries(this.touched).filter(([, all]) => all.some((t) => t.lost)).map(([k]) => k).filter((k) => this.world.modules[k].out.includes(id));
-      lines.push(`The plan takes my building down. ${ended(m.why)}`); say(ends('to', 'gone'), (l, n) => `${l} ${n === 1 ? 'uses' : 'use'} me today.`);
+      lines.push(`The plan takes me out. ${ended(m.why)}`); say(ends('to', 'gone'), (l, n) => `${l} ${n === 1 ? 'uses' : 'use'} me today.`);
       return { text: lines.join(' '), code: this.today(id), groups: this.people('The plan doesn’t say what they do without me', lost) };
     }
     lines.push(m.status === 'new' ? `I am only planned. Nothing stands here yet. ${ended(m.why)}` : m.found ? 'The plan doesn’t list me, but it gives or takes me a route, so I would have to change.' : ended(m.why));
     say(ends('from', 'new'), (l) => `I would start using ${l}.`); say(ends('from', 'gone'), (l) => `I would stop using ${l}.`);
     say(ends('to', 'new'), (l) => (m.status === 'new' ? `${l} would use me.` : `${l} would start using me.`)); say(ends('to', 'gone'), (l) => `${l} would stop using me.`);
-    if (m.status === 'new' && !ends('to', 'new').length) lines.push('The plan doesn’t say that any other building uses me.');
+    if (m.status === 'new' && !ends('to', 'new').length) lines.push('The plan doesn’t say that any other unit uses me.');
     const fns = m.status === 'new' ? this.world.modules[id].fns.map((f, i) => ({ i, status: 'new', why: f.d })) : m.fns, own = this.touched[id] ?? [];
     // with more than a few, a number says nothing that the list below does not
     if (own.length && own.length < 5) lines.push(`${count(own.length, 'function in here isn’t', 'functions in here aren’t')} in the plan but ${own.length === 1 ? 'relies' : 'rely'} on something that would change.`);
@@ -83,12 +83,12 @@ export class Plan extends Changes {
   askFunction(id, i) {
     const m = this.modules[id], f = m?.fns.find((g) => g.i === i), entry = this.world.modules[id].fns[i], code = this.today(id, i);
     const leaning = Object.entries(this.touched).flatMap(([other, all]) => all.filter((t) => t.end?.[0] === id && t.end[1] === i).map((t) => this.person(other, t.fn, this.chain(other, t)))), groups = this.jobs.group('They rely on me, and aren’t in the plan', leaning);
-    if (m?.status === 'gone') return { text: 'The plan takes me out, together with the whole building.', code };
+    if (m?.status === 'gone') return { text: 'The plan takes me out, together with the whole unit.', code };
     if (this.unbuilt(id, i)) return { text: `I am only planned. ${ended(entry.d)}` };
     if (f) return { text: `${{ gone: 'The plan takes me out. ' }[f.status] ?? ''}${ended(f.why)}`, code, groups };
     const t = this.relies(id, i);
     if (t) return { text: `The plan leaves my own code as it is, but today I ${this.chain(id, t, 'call')}.${t.lost ? ' It should say what I do then.' : ''}`, code };
-    return { text: m ? `The plan changes this building, but doesn’t say anything about me.` : 'Nothing. The plan leaves me as I am, and everyone I call too, as far as the code shows.', code };
+    return { text: m ? `The plan changes this unit, but doesn’t say anything about me.` : 'Nothing. The plan leaves me as I am, and everyone I call too, as far as the code shows.', code };
   }
 
   askRoute(from, to) {

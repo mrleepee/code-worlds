@@ -86,7 +86,7 @@ export class Works {
     const building = (id, note) => row(TINT[changes.status(id)], jobs.short(id), note, () => { this.at = stops.indexOf(id); this.meet({ kind: 'module', id }); });
     this.kinds = Object.entries(KINDS).map(([kind, name]) => { const n = change.routes.filter((r) => r.status === kind).length; return el('button', { className: 'kind', disabled: !n, ariaPressed: String(Boolean(n)), title: `Show or hide these routes`, onclick: (e) => { const on = this.routes[kind].visible = !this.routes[kind].visible; e.currentTarget.setAttribute('aria-pressed', on); } }, el('i', { className: `way ${kind}`, style: `--tint:${TINT[kind]}` }), `${name} ${n}`); });
     const body = el('details', { className: 'all', open: innerWidth > 820 }, el('summary', { textContent: 'Everything it changes' }),
-      ...list('Buildings', stops.map((id) => building(id, lines(id)))),
+      ...list('Units', stops.map((id) => building(id, lines(id)))),
       ...list('Routes', change.routes.map((r) => row(TINT[r.status], `${jobs.short(r.from)} to ${jobs.short(r.to)}`, this.waySign[r.status], () => this.showRoute(r), `way ${r.status}`))),
       ...list('Not changed, but affected', near.map((id) => building(id, count(changes.touched[id].length, 'part relies', 'parts rely') + ' on a change'))),
       ...list('Only words change', words.map((id) => building(id, this.size(changes.modules[id]))), false),

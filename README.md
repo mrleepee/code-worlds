@@ -19,12 +19,16 @@ the other cities, plans, pull requests, the timeline, What if, stopping a servic
 Beside a building, a strip at the bottom has what you can do there. A new control goes in the strip if it is about where you are standing,
 in the Menu if you use it now and then, and at the top only if you need it all the time. `menu.css` has the looks of both.
 
-Press N, or Dusk in the Menu, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way.
+Press N, or Dusk in the Menu, for evening light with lit windows and wet streets. `&light=dusk` opens a city that way. The circuit shines by its own light, so it has neither.
 The Menu has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
-The page changes to it by itself if the first few seconds are slow. The light is all in `light.js`.
+It is never chosen for you: if the first few seconds are slow, the Menu suggests it. The light is all in `light.js`.
 
 Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
+Hold Space and it goes up to 600 metres, ever faster, so the whole city fits below you. From up there it also flies faster.
 Click the ground or the map and it takes you there. F again lands, at the door if you are over a building. Claude flies beside you on jets. `flight.js` decides how it flies and `ride.js` draws it.
+
+Press H, or Names in the sky in the Menu, to project the name of every borough, district and square into the sky, each on a beam from its own ground. They keep a readable size
+however far off they are, and where two would overlap, the larger or the nearer one shows. `areas.js` says which names there are and where, and `sky.js` draws them. In the temple they name its courts.
 
 Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks
 without them, then pick a colleague and you are taken there. `jobs.js` puts the other answers together from the code: imports,
@@ -101,7 +105,8 @@ Kinds of landmark: `entrance`, `login`, `api`, `queue`, `scheduler`, `database`,
 in `kinds.json`. Two of the same kind need different `at` values, measured from the middle of their square.
 
 `places.json` is written by `extract.py` and says where everything stands, so buildings stay in place from one build to the next. Share it with the
-project folder and everyone gets the same city. A building keeps its door where it is; once it fills its plot, it only grows taller. A new module takes a plot that has come free,
+project folder and everyone gets the same city. A building keeps its door where it is; once it fills its plot, it only grows taller.
+Sizes are on a log scale: each doubling of a file's lines, from 16 to 4,096, makes it one equal step wider and taller, and a new plot has room for one step. A new module takes a plot that has come free,
 or the end of a row. When a district needs another row, what is north of it moves as one, and `extract.py` says so. Delete the file to lay the city out afresh.
 
 `levers.json` (optional) says what stops working when each service is stopped. `place` is a landmark, a module or `ship:<name>`.

@@ -10,13 +10,13 @@ const TEST = /(^|[_./])(tests?|spec)([_./]|$)/;
 const LANGUAGE = /^([A-Z]|server-side)/, sort = (n, what) => (LANGUAGE.test(what) ? `${n} in ${what}` : count(n, what));
 /** Why a file has no building: `title` for the list, and `text` to explain it. `plain` files hold no code, so nothing is missing. */
 const WITHOUT = {
-  plain: () => ['Not code, so no building', 'A building shows the functions in a file, and these have none. Their changes are here to read.'],
+  plain: () => ['Not code, so no unit', 'A unit shows the functions in a file, and these have none. Their changes are here to read.'],
   unknown: () => ['Code the city can’t read yet', 'The city has no reader for this language, so it can’t show what is in these files.'],
   unset: () => ['Code this city isn’t set to show', 'The city can read this language, but hasn’t been told to. Add it to “language” in city.json and build the city again.'],
   outside: (root) => ['Code outside this city', `The city is drawn from ${root === '.' ? 'one folder' : root}, and these files are somewhere else in the repository.`],
   skipped: () => ['Code in folders the city leaves out', 'These are in folders for tests, for finished builds or for other people’s code.'],
   broken: () => ['Code that can’t be read', 'There is a mistake in how these files are written, or something so new that the city doesn’t know it.'],
-  passes: () => ['Files that only pass names on', 'They hold no functions of their own. The routes go straight to the buildings behind them.'],
+  passes: () => ['Files that only pass names on', 'They hold no functions of their own. The routes go straight to the units behind them.'],
   large: () => ['Files too large to read', 'These are over 1 MB, or only point at another file.'],
 };
 const day = (text) => new Date(text).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -77,12 +77,12 @@ export class Changes {
     const { change } = this, [first] = this.stops, short = (id) => this.jobs.short(id), all = Object.values(this.touched).flat(), lines = [];
     lines.push(`${change.author ? `By ${change.author}. ` : ''}${this.standing}.${this.said ? ` The author says: “${this.said}”` : ''}`);
     const built = [['new', 'new'], ['changed', 'changed'], ['gone', 'taken down'], ['unread', 'that can’t be read in the new version'], ['words', 'with only its words changed']].flatMap(([s, text]) => { const ids = this.of(s); return ids.length ? [`${ids.length} ${text} (${some(ids.map(short), 4)})`] : []; });
-    lines.push(built.length ? `Buildings: ${listed(built)}.` : 'No building in this city changes.');
+    lines.push(built.length ? `Units: ${listed(built)}.` : 'No unit here changes.');
     const routes = Object.entries(KINDS).flatMap(([s, text]) => { const n = change.routes.filter((r) => r.status === s).length; return n ? [`${n} ${text.toLowerCase()}`] : []; });
     lines.push(routes.length ? `Routes between them: ${listed(routes)}.` : 'No route between them changes.');
-    if (all.length) lines.push(`${count(all.length, 'function or class', 'functions and classes')} in ${count(Object.keys(this.touched).length, 'building')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
+    if (all.length) lines.push(`${count(all.length, 'function or class', 'functions and classes')} in ${count(Object.keys(this.touched).length, 'unit')} ${all.length === 1 ? 'stays' : 'stay'} the same but ${all.length === 1 ? 'relies' : 'rely'} on something that changes.`);
     const plain = this.without.filter((g) => g.why === 'plain').flatMap((g) => g.files), code = this.without.filter((g) => g.why !== 'plain');
-    if (plain.length) lines.push(`Not code, so without a building: ${listed(this.sorts(plain))}.`);
+    if (plain.length) lines.push(`Not code, so without a unit: ${listed(this.sorts(plain))}.`);
     for (const g of code) lines.push(`${g.title}: ${listed(this.sorts(g.files))}, such as ${g.files[0].path}. ${g.text}`);
     if (first) { const n = this.weight(first); lines.push(`I’d look first at ${short(first)}, ${n ? `because ${count(n, 'function')} elsewhere ${n === 1 ? 'relies' : 'rely'} on what changes there` : 'where the most lines change'}.`); }
     return lines.join('\n');
@@ -101,7 +101,7 @@ export class Changes {
     if (p?.leads) return this.askBorough(p.borough);
     if (p?.serves?.length) {
       const users = Object.keys(this.modules).filter((id) => this.world.modules[id].libs?.some((l) => p.serves.includes(l)));
-      return users.length ? { text: `${count(users.length, 'building that uses what I keep is', 'buildings that use what I keep are')} part of this.`, groups: this.people('They use what I keep', users) } : { text: 'Nothing that I can see. No building that uses what I keep is part of this.' };
+      return users.length ? { text: `${count(users.length, 'unit that uses what I keep is', 'units that use what I keep are')} part of this.`, groups: this.people('They use what I keep', users) } : { text: 'Nothing that I can see. No unit that uses what I keep is part of this.' };
     }
     return { text: 'Nothing that I can tell from the code.' };
   }
@@ -117,8 +117,8 @@ export class Changes {
 
   askBorough(borough) {
     const ward = this.jobs.boroughs.get(borough), mine = ward.districts.flatMap((d) => this.jobs.districts.get(d).modules), hit = this.stops.filter((id) => mine.includes(id)), near = mine.filter((id) => this.status(id) === 'near');
-    if (!hit.length) return near.length ? { text: `None of our own code changes, but ${count(near.length, 'building relies', 'buildings rely')} on something that does.`, groups: this.people('Affected here', near) } : { text: 'Nothing here. None of our buildings change, and none rely on one that does, as far as the code shows.' };
-    return { text: `${hit.length} of our ${count(mine.length, 'building')} ${hit.length === 1 ? 'is' : 'are'} part of this.${near.length ? ` ${near.length} more ${near.length === 1 ? 'relies' : 'rely'} on something that changes.` : ''}`, groups: [...this.people('Building work here', hit), ...this.people('Not changed, but affected', near)] };
+    if (!hit.length) return near.length ? { text: `None of our own code changes, but ${count(near.length, 'unit relies', 'units rely')} on something that does.`, groups: this.people('Affected here', near) } : { text: 'Nothing here. None of our units change, and none rely on one that does, as far as the code shows.' };
+    return { text: `${hit.length} of our ${count(mine.length, 'unit')} ${hit.length === 1 ? 'is' : 'are'} part of this.${near.length ? ` ${near.length} more ${near.length === 1 ? 'relies' : 'rely'} on something that changes.` : ''}`, groups: [...this.people('Changed here', hit), ...this.people('Not changed, but affected', near)] };
   }
 
   askModule(id) {
@@ -127,7 +127,7 @@ export class Changes {
     if (!m) return this.unchanged(id);
     if (m.status === 'gone') {
       const callers = ends('to', 'gone');
-      return { text: `This ${this.noun} takes my building down.${m.now ? ` What was in here goes to ${short(m.now)}.` : ''} ${callers.length ? `Until now ${some(callers, 5)} called on me.` : 'No other building called on me.'}`, code: this.code(id) };
+      return { text: `This ${this.noun} takes me out.${m.now ? ` What was in here goes to ${short(m.now)}.` : ''} ${callers.length ? `Until now ${some(callers, 5)} called on me.` : 'No other unit called on me.'}`, code: this.code(id) };
     }
     if (m.status === 'unread') return { text: 'The new version of my code can’t be read, so I can’t say what changes. What stands here is how I was before.', code: this.code(id) };
     if (m.unread) return { text: 'My code changes, but the old version can’t be read, so I can’t say what is different.', code: this.code(id) };
@@ -135,7 +135,7 @@ export class Changes {
     const routes = [[ends('from', 'new'), (l) => `I start using ${l}.`], [ends('from', 'gone'), (l) => `I stop using ${l}.`]];
     if (m.status === 'new' && !m.was) {
       const users = ends('to', 'new'), job = this.jobs.brief(this.world.modules[id], 260);
-      return { text: [`I am new. Nothing stood here before.`, job, ...routes.flatMap(([l, say]) => (l.length ? [say(some(l, 5))] : [])), users.length ? `${some(users, 5)} will use me.` : 'No other building uses me.'].filter(Boolean).join(' '), code: this.code(id), groups: others };
+      return { text: [`I am new. Nothing stood here before.`, job, ...routes.flatMap(([l, say]) => (l.length ? [say(some(l, 5))] : [])), users.length ? `${some(users, 5)} will use me.` : 'No other unit uses me.'].filter(Boolean).join(' '), code: this.code(id), groups: others };
     }
     const named = (status) => m.fns.filter((f) => f.status === status).map((f) => f.name ?? this.name(id, f.i)), lines = [];
     if (m.was) lines.push(`I used to be ${m.was}.`);
@@ -174,7 +174,7 @@ export class Changes {
 
   askFunction(id, i) {
     const m = this.modules[id], f = this.altered(id, i), entry = this.world.modules[id].fns[i];
-    if (m?.status === 'gone') return { text: `This ${this.noun} takes me out, together with the whole building.`, code: this.code(id) };
+    if (m?.status === 'gone') return { text: `This ${this.noun} takes me out, together with the whole unit.`, code: this.code(id) };
     if (m?.status === 'unread' || m?.unread) return { text: this.askModule(id).text, code: this.code(id) };
     const leaning = Object.entries(this.touched).flatMap(([other, all]) => all.filter((t) => t.end?.[0] === id && t.end[1] === i).map((t) => this.person(other, t.fn, this.chain(other, t)))), groups = this.jobs.group('They rely on me, and stay the same', leaning);
     if (f?.status === 'new') return { text: `I am new. ${this.jobs.ask({ kind: 'fn', id, fn: i }, JOB).text}`, code: this.code(id, { ...f, i }), groups };
@@ -190,7 +190,7 @@ export class Changes {
     }
     const t = this.relies(id, i);
     if (t) return { text: `My own code stays the same, but I ${this.chain(id, t, 'call')}.${t.lost ? ' That needs a look.' : ''}`, code: t.end ? this.code(t.end[0], this.altered(...t.end)) : null };
-    if (this.change.unsure?.[id]) return { text: 'My own code stays the same, but this building uses one of which a version can’t be read, so I can’t say whether that matters to me.' };
+    if (this.change.unsure?.[id]) return { text: 'My own code stays the same, but this unit uses one of which a version can’t be read, so I can’t say whether that matters to me.' };
     return { text: 'Nothing. My code stays the same, and so does everyone I call, as far as the code shows.' };
   }
 

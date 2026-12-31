@@ -1,4 +1,5 @@
 {
+ "scale": 2,
  "bands": [
   {
    "west": [
@@ -18,52 +19,398 @@
  "starts": {
   "(root)": -30.0,
   "blender": -30.0,
-  "page": -80.03
+  "page": -109.74
  },
  "rows": {
   "(root)": [
    {
-    "depth": 8.46,
+    "depth": 9.14,
     "plots": [
      [
-      "extract.py",
-      9.84
-     ],
-     [
-      "read_rust.py",
-      9.52
-     ],
-     [
-      "read_python.py",
-      8.88
-     ],
-     [
-      "record_python.py",
-      8.58
-     ],
-     [
-      "speak.py",
-      8.22
-     ],
-     [
-      "replay.py",
-      8.15
-     ],
-     [
-      "places_test.py",
-      7.74
-     ],
-     [
-      "places.py",
-      7.49
+      "read_javascript.py",
+      10.63
      ],
      [
       "serve.py",
-      8.63
+      10.57
+     ],
+     [
+      "compare.py",
+      10.52
+     ],
+     [
+      "extract.py",
+      10.28
+     ],
+     [
+      "record_paths.py",
+      10.25
+     ],
+     [
+      "read_rust.py",
+      9.96
      ],
      [
       "serve_test.py",
-      7.92
+      9.94
+     ]
+    ]
+   },
+   {
+    "depth": 8.4,
+    "plots": [
+     [
+      "introduce.py",
+      9.77
+     ],
+     [
+      "speak.py",
+      9.64
+     ],
+     [
+      "plan.py",
+      9.45
+     ],
+     [
+      "read_python.py",
+      9.44
+     ],
+     [
+      "introduce_test.py",
+      9.27
+     ],
+     [
+      "compare_test.py",
+      9.26
+     ],
+     [
+      "record_python.py",
+      9.14
+     ],
+     [
+      "chat_test.py",
+      7.7
+     ]
+    ]
+   },
+   {
+    "depth": 7.84,
+    "plots": [
+     [
+      "timeline.py",
+      9.11
+     ],
+     [
+      "together.py",
+      9.1
+     ],
+     [
+      "speak_test.py",
+      8.91
+     ],
+     [
+      "read_rust_test.py",
+      8.9
+     ],
+     [
+      "record_paths_test.py",
+      8.85
+     ],
+     [
+      "read_javascript_test.py",
+      8.83
+     ],
+     [
+      "replay.py",
+      8.73
+     ],
+     [
+      "timeline_test.py",
+      8.49
+     ]
+    ]
+   },
+   {
+    "depth": 7.27,
+    "plots": [
+     [
+      "places_test.py",
+      8.45
+     ],
+     [
+      "read_python_test.py",
+      8.42
+     ],
+     [
+      "together_test.py",
+      8.36
+     ],
+     [
+      "places.py",
+      8.13
+     ],
+     [
+      "plan_test.py",
+      8.11
+     ],
+     [
+      "chat.py",
+      7.86
+     ],
+     [
+      "compare_javascript_test.py",
+      7.69
+     ],
+     [
+      "replay_test.py",
+      7.31
+     ],
+     [
+      "extract_test.py",
+      7.16
+     ]
+    ]
+   },
+   {
+    "depth": 5.59,
+    "plots": [
+     [
+      "record_test.py",
+      6.5
+     ]
+    ]
+   }
+  ],
+  "blender": [
+   {
+    "depth": 8.6,
+    "plots": [
+     [
+      "blender/kit.py",
+      10.0
+     ],
+     [
+      "blender/people.py",
+      9.66
+     ],
+     [
+      "blender/human.py",
+      9.32
+     ],
+     [
+      "blender/circuit_parts.py",
+      8.51
+     ]
+    ]
+   }
+  ],
+  "page": [
+   {
+    "depth": 9.56,
+    "plots": [
+     [
+      "main.js",
+      11.12
+     ],
+     [
+      "world.js",
+      10.16
+     ],
+     [
+      "paths.js",
+      9.97
+     ],
+     [
+      "light.js",
+      9.39
+     ],
+     [
+      "circuit.js",
+      9.29
+     ],
+     [
+      "together.js",
+      9.23
+     ],
+     [
+      "faces.js",
+      9.22
+     ],
+     [
+      "lines.mjs",
+      4.56
+     ],
+     [
+      "sky.js",
+      7.37
+     ]
+    ]
+   },
+   {
+    "depth": 7.9,
+    "plots": [
+     [
+      "logic.js",
+      9.19
+     ],
+     [
+      "jobs.js",
+      9.12
+     ],
+     [
+      "changes.js",
+      8.94
+     ],
+     [
+      "people.js",
+      8.91
+     ],
+     [
+      "temple.js",
+      8.9
+     ],
+     [
+      "replay.js",
+      8.83
+     ],
+     [
+      "nav.js",
+      8.64
+     ],
+     [
+      "temple-plan.js",
+      8.49
+     ],
+     [
+      "areas.js",
+      6.17
+     ],
+     [
+      "areas.test.mjs",
+      6.12
+     ]
+    ]
+   },
+   {
+    "depth": 7.25,
+    "plots": [
+     [
+      "works.js",
+      8.43
+     ],
+     [
+      "companion.js",
+      8.41
+     ],
+     [
+      "sim.js",
+      8.35
+     ],
+     [
+      "copper.js",
+      8.32
+     ],
+     [
+      "ride.js",
+      8.26
+     ],
+     [
+      "plans.js",
+      8.22
+     ],
+     [
+      "timebar.js",
+      8.18
+     ],
+     [
+      "planning.js",
+      8.16
+     ],
+     [
+      "moments.js",
+      5.85
+     ]
+    ]
+   },
+   {
+    "depth": 6.86,
+    "plots": [
+     [
+      "jobs.test.mjs",
+      7.98
+     ],
+     [
+      "flight.test.mjs",
+      7.89
+     ],
+     [
+      "chatbox.js",
+      7.88
+     ],
+     [
+      "logic.test.mjs",
+      7.88
+     ],
+     [
+      "company.js",
+      7.86
+     ],
+     [
+      "tracks.js",
+      7.81
+     ],
+     [
+      "flight.js",
+      7.76
+     ],
+     [
+      "timeline.js",
+      7.7
+     ],
+     [
+      "visitor.js",
+      7.64
+     ]
+    ]
+   },
+   {
+    "depth": 6.56,
+    "plots": [
+     [
+      "circuit-plan.js",
+      7.62
+     ],
+     [
+      "square.js",
+      7.62
+     ],
+     [
+      "asking.js",
+      7.47
+     ],
+     [
+      "country.js",
+      7.45
+     ],
+     [
+      "voices.js",
+      7.45
+     ],
+     [
+      "changes.test.mjs",
+      7.41
+     ],
+     [
+      "voices.test.mjs",
+      7.33
+     ],
+     [
+      "plans.test.mjs",
+      7.25
+     ],
+     [
+      "company.test.mjs",
+      7.23
      ]
     ]
    },
@@ -71,242 +418,102 @@
     "depth": 6.2,
     "plots": [
      [
-      "replay_test.py",
+      "temple-plan.test.mjs",
       7.21
      ],
      [
-      "record_test.py",
-      6.92
+      "testers.js",
+      7.07
      ],
      [
-      "speak_test.py",
-      6.92
-     ],
-     [
-      "read_rust_test.py",
-      8.12
-     ],
-     [
-      "read_python_test.py",
-      7.89
-     ],
-     [
-      "record_paths.py",
-      8.93
-     ],
-     [
-      "record_paths_test.py",
-      7.49
-     ],
-     [
-      "compare.py",
-      9.59
-     ],
-     [
-      "compare_test.py",
-      8.22
-     ],
-     [
-      "read_javascript.py",
-      10.68
-     ]
-    ]
-   },
-   {
-    "depth": 6.87,
-    "plots": [
-     [
-      "read_javascript_test.py",
-      7.99
-     ],
-     [
-      "compare_javascript_test.py",
-      7.28
-     ],
-     [
-      "extract_test.py",
-      6.91
-     ]
-    ]
-   }
-  ],
-  "blender": [
-   {
-    "depth": 8.39,
-    "plots": [
-     [
-      "blender/kit.py",
-      9.75
-     ],
-     [
-      "blender/people.py",
-      9.23
-     ],
-     [
-      "blender/human.py",
-      8.78
-     ]
-    ]
-   }
-  ],
-  "page": [
-   {
-    "depth": 9.86,
-    "plots": [
-     [
-      "main.js",
-      11.46
-     ],
-     [
-      "world.js",
-      9.97
-     ],
-     [
-      "paths.js",
-      9.26
-     ],
-     [
-      "light.js",
-      8.86
-     ],
-     [
-      "faces.js",
-      8.67
-     ],
-     [
-      "jobs.js",
-      8.42
-     ],
-     [
-      "changes.js",
-      8.35
-     ],
-     [
-      "people.js",
-      8.33
-     ]
-    ]
-   },
-   {
-    "depth": 7.09,
-    "plots": [
-     [
-      "replay.js",
-      8.25
-     ],
-     [
-      "logic.js",
-      8.23
-     ],
-     [
-      "nav.js",
-      7.93
-     ],
-     [
-      "companion.js",
-      7.88
-     ],
-     [
-      "sim.js",
-      7.84
-     ],
-     [
-      "works.js",
-      7.84
-     ],
-     [
-      "ride.js",
-      7.72
-     ],
-     [
-      "flight.test.mjs",
-      7.33
-     ],
-     [
-      "flight.js",
-      7.3
-     ]
-    ]
-   },
-   {
-    "depth": 6.23,
-    "plots": [
-     [
-      "asking.js",
-      7.25
-     ],
-     [
-      "jobs.test.mjs",
-      7.25
-     ],
-     [
-      "country.js",
-      7.2
-     ],
-     [
-      "logic.test.mjs",
-      7.2
-     ],
-     [
-      "changes.test.mjs",
-      7.19
-     ],
-     [
-      "voices.js",
-      7.12
+      "timeline.test.mjs",
+      7.07
      ],
      [
       "asking.test.mjs",
-      7.03
+      6.86
+     ],
+     [
+      "tracks.test.mjs",
+      6.77
+     ],
+     [
+      "circuit-plan.test.mjs",
+      6.7
+     ],
+     [
+      "finder.js",
+      6.67
+     ],
+     [
+      "chat.js",
+      6.64
+     ],
+     [
+      "replies.js",
+      6.61
      ],
      [
       "sim.test.mjs",
-      6.95
-     ],
-     [
-      "voices.test.mjs",
-      6.93
+      6.61
      ]
     ]
    },
    {
-    "depth": 5.94,
+    "depth": 5.56,
     "plots": [
      [
       "trip.js",
-      6.91
+      6.46
+     ],
+     [
+      "visitor.test.mjs",
+      6.42
      ],
      [
       "looks.js",
-      6.89
+      6.38
+     ],
+     [
+      "replies.test.mjs",
+      6.38
      ],
      [
       "steps.js",
-      6.89
+      6.38
      ],
      [
       "moments.test.mjs",
-      6.87
+      6.3
      ],
      [
       "steps.test.mjs",
-      6.87
+      6.3
      ],
      [
       "nav.test.mjs",
-      6.81
+      6.26
      ],
+     [
+      "temple-map.js",
+      6.17
+     ],
+     [
+      "chat.test.mjs",
+      6.07
+     ],
+     [
+      "tracks-worker.js",
+      5.59
+     ]
+    ]
+   },
+   {
+    "depth": 5.13,
+    "plots": [
      [
       "trip.test.mjs",
-      6.79
-     ],
-     [
-      "moments.js",
-      6.77
-     ],
-     [
-      "lines.mjs",
-      6.57
+      5.96
      ]
     ]
    }

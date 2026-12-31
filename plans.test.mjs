@@ -33,7 +33,7 @@ test('what is planned never sounds as if it were there', () => {
   assert.match(plan.standing, /version 2\. None of this is built/);
   assert.equal(says({ kind: 'module', id: 'tax.py' }), 'I am only planned. Nothing stands here yet. Knows the rates. pay would use me.');
   assert.equal(says({ kind: 'module', id: 'pay.py' }), 'Adds the tax. I would start using tax.');
-  assert.match(says({ kind: 'module', id: 'old.py' }), /takes my building down\. Nobody needs it\. post uses me today/);
+  assert.match(says({ kind: 'module', id: 'old.py' }), /takes me out\. Nobody needs it\. post uses me today/);
   assert.equal(says({ kind: 'fn', id: 'pay.py', fn: 1 }), 'I am only planned. Rounds it.');
 });
 test('only those who are there today know about today, or have code to show', () => {

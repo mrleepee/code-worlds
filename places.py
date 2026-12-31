@@ -17,18 +17,27 @@ SPARE = 15  # left free at the end of each row of a new district, for modules th
 SHALLOW = 2 / 3  # how much of its depth a new building may give up to fit in a row that is there already
 
 
+SCALE = 2  # which way of sizing the plots in places.json were made for. 1 grew with the square root of the length
+LEAST, MOST = 16, 4096  # lines. Anything shorter is as small as the first, and anything longer as large as the second
+
+
+def size(lines: int) -> float:
+    """How large a unit is, from 0 to 1. Each doubling of its code is one equal step, eight in all, so nothing is lost beside a giant and no giant takes over."""
+    return min(1.0, max(0.0, math.log2(max(lines, 1) / LEAST) / math.log2(MOST / LEAST)))
+
+
 def footprint(lines: int) -> tuple[float, float]:
-    side = min(15.0, 4.6 + 0.155 * math.sqrt(lines))
+    side = 4.4 + 7.6 * size(lines)
     return round(side, 2), round(side * 0.86, 2)
 
 
 def height(lines: int) -> float:
-    return round(min(17.0, 3.9 + lines / 290), 2)
+    return round(3.8 + 11.2 * size(lines), 2)
 
 
 def plot(lines: int) -> tuple[float, float]:
-    """The ground a new module gets: enough for about twice its length."""
-    return footprint(2 * lines + 150)
+    """The ground a new module gets: enough for twice its length, which is the same step for a short one and a long one."""
+    return footprint(2 * lines)
 
 
 def fits(lines: int, width: float, depth: float) -> bool:
@@ -44,12 +53,15 @@ def side_order(bands: list, side: str) -> list:
 class Places:
     def __init__(self, saved: dict):
         self.bands = saved.get("bands", [])
+        self.resized = bool(saved.get("rows")) and saved.get("scale", 1) != SCALE  # those plots are the wrong size now, so only the order of the districts is kept
+        if self.resized:
+            saved = {}
         self.starts = dict(saved.get("starts", {}))  # how far north each district and square begins
         self.rows = {name: [{"depth": r["depth"], "plots": [list(p) for p in r["plots"]]} for r in rows] for name, rows in saved.get("rows", {}).items()}
         self.pushed, self.reordered = [], False  # districts that had to move in this build, and whether all were placed again
 
     def saved(self) -> dict:
-        return {"bands": self.bands, "starts": self.starts, "rows": self.rows}
+        return {"scale": SCALE, "bands": self.bands, "starts": self.starts, "rows": self.rows}
 
     def settle(self, bands: list) -> None:
         """Use this order from now on. If what was there before now comes in another order, only the plots inside each district are kept."""

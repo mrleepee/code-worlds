@@ -24,7 +24,7 @@ test('what stands at each step', () => {
   assert.deepEqual([line.nearest('far.py', 0), line.nearest('old.py', 2), line.nearest('pay.py', 2)], [3, 3, 2]);
 });
 test('a step is found by its commit, and the latest if it is not there', () => assert.deepEqual([line.find('bbbbbbb'), line.find(''), line.find(null), line.find('eee')], [1, 3, 3, 3]));
-test('a merge in a few words', () => assert.deepEqual([0, 1, 2].map((i) => line.sum(i)), ['built 1 building', 'changed 1 and took down 1 building', 'changed no building']));
+test('a merge in a few words', () => assert.deepEqual([0, 1, 2].map((i) => line.sum(i)), ['built 1 unit', 'changed 1 and took down 1 unit', 'changed no unit']));
 test('people tell what happened up to then, and nothing later', () => {
   assert.equal(says(at(0, { 'pay.py': { status: 'new', fns: [], plus: 10, minus: 0 } }), 'pay.py'), 'This merge builds me, with 10 lines.');
   assert.equal(says(at(1, { 'pay.py': { status: 'changed', fns: [], plus: 5, minus: 1 } }), 'pay.py'), 'This merge changes me, with 5 lines put in and 1 taken out. I was built in commit aaaaaaa, on 1 January 2026. Nothing had changed me before. I had 10 lines then, and have 14 now.');
@@ -34,9 +34,9 @@ test('people tell what happened up to then, and nothing later', () => {
 test('a building that could not be read is seen to go', () => assert.equal(at(1).status('old.py'), 'gone'));
 test('buildings that were taken down', () => {
   assert.equal(says(at(1, { 'old.py': { status: 'gone', fns: [], now: 'pay.py' } }), 'old.py'), 'This merge takes me down. What was in here goes to pay. I was here before this timeline begins.');
-  assert.equal(says(at(2), 'old.py'), 'This building was taken down in #1.');
-  assert.equal(says(at(2), 'far.py'), 'This building isn’t there yet.');
-  assert.match(says(at(3, { 'old.py': { status: 'new', fns: [] } }), 'old.py'), /builds me, with 3 lines\. A building of this name stood here earlier/);
+  assert.equal(says(at(2), 'old.py'), 'This unit was taken down in #1.');
+  assert.equal(says(at(2), 'far.py'), 'This unit isn’t there yet.');
+  assert.match(says(at(3, { 'old.py': { status: 'new', fns: [] } }), 'old.py'), /builds me, with 3 lines\. A unit of this name stood here earlier/);
 });
 test('the merges of a building can be gone to, latest first, each with its lines', () => {
   const { q, groups: [{ people }] } = at(3).ask({ kind: 'module', id: 'pay.py' });
@@ -45,7 +45,7 @@ test('the merges of a building can be gone to, latest first, each with its lines
   assert.equal(people[1].why, 'changed me on 2 January 2026, +5 −1'); assert.equal(people[0].code.path, 'shop/pay.py');
 });
 test('a lead counts what stands then', () => {
-  assert.equal(at(1, { 'pay.py': { status: 'changed', fns: [] }, 'old.py': { status: 'gone', fns: [] } }).ask({ kind: 'cast', id: 'boss' }).text, 'We have 1 building now, and there were some before this timeline begins. Here this merge changes 1 and takes down 1.');
+  assert.equal(at(1, { 'pay.py': { status: 'changed', fns: [] }, 'old.py': { status: 'gone', fns: [] } }).ask({ kind: 'cast', id: 'boss' }).text, 'We have 1 unit now, and there were some before this timeline begins. Here this merge changes 1 and takes down 1.');
 });
 test('the summary lists what was in it when its author wrote nothing else', () => assert.match(at(1).summary(), /\nIn it: “One”, “Two”\.\n/));
 test('walls go when their building does, and what was there before stays', () => {

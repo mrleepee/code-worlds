@@ -564,6 +564,8 @@ def main() -> None:
     print(f"{len(modules)} modules, {sum(len(m['fns']) for m in modules.values())} functions and classes, "
           f"{sum(len(m['out']) for m in modules.values())} imports, {len(city.districts)} districts, avenue {-city.north:.0f} m, commit {world['commit'] or 'none'}")
     print(f"{sum(not m['tests'] for m in modules.values())} with no test importing them, {len(unused)} imported by nothing in the package")
+    if city.places.resized:
+        print("units are sized in a new way, so all were placed again in the same districts")
     if city.places.reordered:
         print("the order of the districts has changed, so they were placed again")
     if city.places.pushed:

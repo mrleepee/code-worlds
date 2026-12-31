@@ -13,7 +13,7 @@ const EDGE = { x: 114, z: 2 }, KERB = 0.32, RINGS = 36, LIFT = 0.45, RISE = 1.1;
 const NEW = '#36f08c', GONE = '#ff4466', CHANGED = '#ffb02e', STATUS = { new: NEW, gone: GONE, changed: CHANGED }, OFF = new THREE.Color('#ff2e5f').multiplyScalar(0.5);
 const DARK = '#0c1420', WARM = new THREE.Color('#ff7a2a');
 
-/** How the board looks: at night by its own light, or by day with the lights of the room on. */
+/** How the board looks. It has no time of day: it shines by its own light. */
 const board = {
   low: '#03060c', top: '#060d1c', bounce: '#0a1422', glow: '#000000', cloud: '#000000', shade: '#000000', sun: new THREE.Vector3(-34, 76, 50).normalize(),
   clouds: 0, disc: 0, halo: 0, fog: [60, 330], wet: 1, tint: '#ffffff', exposure: 1, strips: true, spread: 0.35,
@@ -21,7 +21,6 @@ const board = {
 const mood = (more) => { const m = { ...board, ...more }; for (const k of ['low', 'top', 'bounce', 'glow', 'cloud', 'shade', 'tint']) m[k] = new THREE.Color(m[k]); return m; };
 export const BOARD = {
   day: mood({ low: '#0a1626', top: '#12294a', sunColor: '#e4efff', sunPower: 3, sky: 1.5, stars: 0.2, night: 0.45, bloom: 0.2, threshold: 0.9 }),
-  dusk: mood({ sunColor: '#cfe2ff', sunPower: 1.5, sky: 0.95, stars: 0.5, night: 1, bloom: 0.24, threshold: 0.8 }),
 };
 
 /** A colour of the city as it would shine: the same hue, bright. */
@@ -275,7 +274,7 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   if (data.timeline) ticks.push((t, dt) => { for (const m of every) { const s = moves.get(m); if (s.t >= 1) continue; s.t = Math.min(1, s.t + dt / RISE); const k = 1 - (1 - s.t) ** 3; shapeOf(m, s.from.map((a, i) => a + (s.to[i] - a) * k)); } });
 
   // From high up you see further.
-  ticks.push((t, dt) => { const k = 1 + Math.max(0, camera.position.y - 10) / 26; haze.value = 0.0062 / k; scene.fog.near = 60 * k; scene.fog.far = 330 * k; copper.tick(dt); });
+  ticks.push((t, dt) => { const k = 1 + Math.max(0, camera.position.y - 10) / 26; haze.value = 0.0062 / k; copper.tick(dt); });
   return {
     name: 'circuit', stand: standAt, ghosts, nav, tall, modules, landmarks, ships, levers, setPower, setNight, lamps, surfaces: { ground, sea: null, flat }, showPapers, wardAt, openRoof, trace, route, tracks, screen,
     partOf: (m) => `${/^(LED|echo)/.test(KINDS[m.part][0]) ? 'an' : 'a'} ${KINDS[m.part][0]}`, tick: (t, dt) => ticks.forEach((f) => f(t, dt)),

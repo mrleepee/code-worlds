@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Flight, HIGH, LOW, SPRINT } from './flight.js';
+import { airy, CRUISE, Flight, HIGH, LOW, SPRINT } from './flight.js';
 import { Nav } from './nav.js';
 
 const DT = 1 / 60, bounds = { x0: -200, x1: 200, z0: -200, z1: 200 };
@@ -33,6 +33,21 @@ test('its height stays between the lowest and the highest, and it comes back dow
   assert.ok(Math.abs(f.y - LOW) < 0.5);
   for (let i = 0; i < 900; i++) f.step(DT, { up: 1 });
   assert.ok(f.y <= HIGH + 0.1 && f.y > HIGH - 1);
+});
+
+test('far up it is quick: up in seconds, on at a pace that suits the height, and down again', () => {
+  const f = aloft(); let t = 0; while (f.y < HIGH - 5 && t < 20) { f.step(DT, { up: 1 }); t += DT; }
+  assert.ok(HIGH >= 500 && t < 10, `${t} s to the top`);
+  for (let i = 0; i < 120; i++) f.step(DT, { forward: 1 });
+  assert.ok(f.v > CRUISE * 3 && airy(30) === 1);
+  const g = aloft(); g.go({ x: 0, z: 0 }, true); g.y = g.height = HIGH; let down = false; for (t = 0; !down && t < 20; t += DT) down = g.step(DT);
+  assert.ok(down && t < 9, `${t} s to land`);
+});
+
+test('let go of the climb and it soon stays where it is', () => {
+  const f = aloft(); while (f.y < 200) f.step(DT, { up: 1 });
+  const at = f.y; for (let i = 0; i < 300; i++) f.step(DT);
+  const rest = f.y; assert.ok(rest - at < 45, `${at} to ${rest}`); for (let i = 0; i < 120; i++) f.step(DT); assert.ok(Math.abs(f.y - rest) < 0.1);
 });
 
 test('it cannot leave the city', () => {
