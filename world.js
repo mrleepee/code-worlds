@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float, glaze, pave } from './light.js';
 import { Nav } from './nav.js';
+import { papers, records } from './square.js';
 
 const WALL = 3.2, T = 0.22, DOOR = 2.5;
 
@@ -138,6 +139,11 @@ function groundFloor(f, m) {
   f.quad([wr, 0.03, back], [wr, 0.03, front], [wr, WALL, front], [wr, WALL, back], '#f3e2c4', 0.55 * lamp);
   f.box(x0 - 0.08, 0, z0 - 0.08, x0 + T, 0.35, z1 + 0.08, '#b9c8df');
   f.box(x1 - T, 0, z0 - 0.08, x1 + 0.08, 0.35, z1 + 0.08, '#b9c8df');
+  return walls(m);
+}
+/** What you can't walk through: the walls, with a door in the middle of the south side. */
+export function walls(m) {
+  const x0 = m.x - m.w / 2, x1 = m.x + m.w / 2, z0 = m.z - m.d / 2, z1 = m.z + m.d / 2, a = m.x - DOOR / 2, b = m.x + DOOR / 2;
   return [[x0, z0, x1, z0 + T], [x0, z0, x0 + T, z1], [x1 - T, z0, x1, z1], [x0, z1 - T, a, z1], [b, z1 - T, x1, z1]];
 }
 
@@ -149,6 +155,15 @@ export function benchSpots(m) {
   for (let k = 0; k < side; k++) for (const s of [-1, 1]) spots.push({ x: s < 0 ? x0 + 0.62 : x1 - 0.62, z: z0 + 2.1 + k * 1.6, r: s < 0 ? Math.PI / 2 : -Math.PI / 2 });
   if (m.w > 9) for (let k = 0; k < Math.floor((m.w - 5) / 2.4); k++) spots.push({ x: m.x + (k - (Math.floor((m.w - 5) / 2.4) - 1) / 2) * 2.4, z: m.z - 0.4, r: 0 });
   return spots;
+}
+
+/** Where a building's door is, and which function is at which of its benches: the longest ones, and first those that a pull request alters. */
+export function furnish(m, data) {
+  m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
+  m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
+  const altered = new Set((data.change?.modules[m.id]?.fns ?? []).filter((f) => f.status !== 'words').map((f) => m.fns[f.i])), size = (fn) => fn.b - fn.a + (altered.has(fn) ? 1e6 : 0), list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
+  const spotsHere = benchSpots(m);
+  m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
 }
 
 /** Signs and labels, which have to stay readable after dark. */
@@ -306,75 +321,7 @@ export function buildWorld(scene, data, kit, colliders) {
     ticks.push(() => { if (!runs(mark)) return; const now = new Date(), min = now.getUTCMinutes() + now.getUTCSeconds() / 60, hour = (now.getUTCHours() % 12) + min / 60; for (const [name, h] of hands) h.rotation.z = -2 * Math.PI * (name === 'hand_hour' ? hour / 12 : min / 60); });
   }
 
-  // Job slips on the first queue's belt. Every slip on the belt is a job waiting in the queue; when the belt is full they pile up in front.
-  const [post] = all('queue'), SLOTS = 32, HEAP = 150, loop = 34 + Math.PI * 4.8, onBelt = Array(SLOTS).fill(null);
-  const paperBox = new THREE.BoxGeometry(0.62, 0.1, 0.42), white = new THREE.MeshStandardMaterial({ color: '#fffdf4', roughness: 0.7 }), none = new THREE.Matrix4().makeScale(0, 0, 0);
-  const slips = new THREE.InstancedMesh(paperBox, white, SLOTS + HEAP);
-  slips.castShadow = true; slips.frustumCulled = false; if (post) scene.add(slips);
-  let belt = 0;
-  ticks.push((t, dt) => {
-    if (!post) return;
-    if (runs(post)) belt += dt * 1.1;
-    for (let i = 0; i < SLOTS; i++) {
-      if (!onBelt[i]) { slips.setMatrixAt(i, none); continue; }
-      let s = (belt + (((i * 11) % SLOTS) * loop) / SLOTS) % loop, x, y, r;
-      if (s < 17) { x = -8.5 + s; y = -1.2; r = 0; } else if ((s -= 17) < Math.PI * 2.4) { const a = s / 2.4 - Math.PI / 2; x = 8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
-      else if ((s -= Math.PI * 2.4) < 17) { x = 8.5 - s; y = 3.6; r = Math.PI; } else { const a = (s - 17) / 2.4 + Math.PI / 2; x = -8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
-      slips.setMatrixAt(i, matrix(post.x + x, 1.02, post.z - y, r));
-    }
-    slips.instanceMatrix.needsUpdate = true;
-  });
-
-  // ---- the tables in the square, where every piece of work ends up ----
-  const TABLES = { done: ['Finished', '#0a377d'], gaps: ['Finished with gaps', '#8a5a00'], failed: ['Failed, and says so', '#b8143f'], forgotten: ['Nobody is working on it', '#b8143f'], away: ['Turned away', '#4a5670'] };
-  const heaps = {};
-  const [desk] = all('api'), hall = data.plazas.find((p) => desk && desk.z < p.z0 && desk.z > p.z1) ?? data.plazas[0];
-  if (data.traffic && hall) Object.entries(TABLES).filter(([id]) => data.traffic.tables?.[id] !== '').forEach(([id, [name, color]], i, { length }) => {
-    const text = data.traffic.tables?.[id] ?? name, x = (i - (length - 1) / 2) * 5.4, z = (hall.z0 + hall.z1) / 2 - 12, table = kit.getObjectByName('table').clone(true), sign = label(text, { size: 0.5, color: '#ffffff', bg: color });
-    table.position.set(x, 0, z); shade(table); sign.position.set(x, 2.65, z); scene.add(table, sign);
-    nav.add([x - 1.25, z - 0.65, x + 1.25, z + 0.65], 1);
-    const mesh = new THREE.InstancedMesh(paperBox, white, 160); mesh.count = 0; mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-    heaps[id] = { mesh, x, z };
-  });
-  /** Put real numbers on the belt and the tables. waiting is a list of papers, ends counts by table. */
-  function showPapers(waiting, ends) {
-    const there = new Set(waiting);
-    for (let i = 0; i < SLOTS; i++) { if (there.has(onBelt[i])) there.delete(onBelt[i]); else onBelt[i] = null; }
-    const rest = [...there];
-    for (let i = 0; i < SLOTS && rest.length; i++) if (!onBelt[i]) onBelt[i] = rest.shift();
-    if (post) for (let i = 0; i < HEAP; i++) slips.setMatrixAt(SLOTS + i, i < rest.length ? matrix(post.x - 7 + (i % 10) * 0.8, 0.17 + 0.11 * Math.floor(i / 10), post.z + 4.6, ((i * 7) % 5) * 0.09 - 0.18) : none);
-    for (const [id, { mesh, x, z }] of Object.entries(heaps)) {
-      const n = Math.min(160, ends[id]);
-      if (n === mesh.count) continue;
-      for (let i = 0; i < n; i++) mesh.setMatrixAt(i, matrix(x - 0.75 + (i % 3) * 0.75, 0.97 + 0.1 * Math.floor(i / 6), z - 0.28 + (Math.floor(i / 3) % 2) * 0.55, ((i * 5) % 7) * 0.05 - 0.15));
-      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
-    }
-  }
-
-  // ---- the records in an archive, and how they are joined ----
-  const models = new Map();
-  for (const mark of all('database').filter((l) => l.records)) {
-    const { centre, main, links } = mark.records;
-    const model = new THREE.Group(), spots = {}, kinds = [...new Set(links.flatMap(([a, , b]) => [a, b]))];
-    const outer = kinds.filter((k) => k !== centre);
-    spots[centre] = new THREE.Vector3(0, 8.6, 0);
-    outer.forEach((k, i) => { const a = (i / outer.length) * Math.PI * 2; spots[k] = new THREE.Vector3(8.6 * Math.cos(a), 5.6 + 2.6 * (i % 3) - (k === main[0] ? 0 : 0.5), 8.6 * Math.sin(a)); });
-    const tone = { ...Object.fromEntries(main.map((k) => [k, '#46c3d7'])), [centre]: '#ff2e5f' };
-    for (const k of kinds) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(k === centre ? 1 : tone[k] ? 0.75 : 0.5, 32, 20), new THREE.MeshStandardMaterial({ color: tone[k] ?? '#f2bd4e', roughness: 0.3, emissive: tone[k] ?? '#f2bd4e', emissiveIntensity: 0.25 }));
-      ball.position.copy(spots[k]); ball.castShadow = true;
-      const tag = label(k, { size: 0.72 }); tag.position.copy(spots[k]).add(new THREE.Vector3(0, k === centre ? 1.6 : 1.2, 0));
-      model.add(ball, tag);
-    }
-    for (const [a, link, b] of links) {
-      const p = spots[a], q = spots[b], self = a === b;
-      const curve = self ? new THREE.CatmullRomCurve3([p, p.clone().add(new THREE.Vector3(1.2, -1.6, 0.6)), p.clone().add(new THREE.Vector3(-0.9, -1.9, -0.7)), p]) : new THREE.LineCurve3(p, q);
-      model.add(new THREE.Mesh(new THREE.TubeGeometry(curve, self ? 30 : 1, 0.07, 8), new THREE.MeshStandardMaterial({ color: '#0a377d', roughness: 0.5 })));
-      const tag = label(link, { size: 0.36, color: '#ffffff', bg: '#0a377d' }); tag.position.copy(self ? p.clone().add(new THREE.Vector3(0, -2, 0)) : p.clone().lerp(q, 0.55)); model.add(tag);
-    }
-    model.position.set(mark.x, 0, mark.z); scene.add(model); tower(mark.x - 9.5, mark.z - 9.5, mark.x + 9.5, mark.z + 9.5, 11); models.set(mark.id, model);
-    ticks.push((t, dt) => { if (runs(mark)) model.rotation.y += dt * 0.06; });
-  }
+  const showPapers = papers({ scene, kit, data, nav, ticks, runs, shade }), models = records({ scene, data, ticks, runs, tower });
 
   // ---- one building per module ----
   const styles = new Map(data.districts.map((d) => [d.id, { borough: d.borough, roof: d.color, wall: d.wall, shape: d.shape }]));
@@ -392,11 +339,7 @@ export function buildWorld(scene, data, kit, colliders) {
     if (data.timeline) m.lower = batch.addInstance(batch.addGeometry(lowers[i])); else for (const box of groundFloor(planned(m) ? airy : floor, m)) nav.add(box, m.h, m);
     if (planned(m)) { batch.setVisibleAt(m.upper, false); m.draft = new THREE.Mesh(uppers[i], mist); m.draft.position.set(m.x, 0, m.z); ghosts.add(m.draft); }
     if (!data.timeline) tower(m.x - m.w / 2 - 0.5, m.z - m.d / 2 - 0.5, m.x + m.w / 2 + 0.5, m.z + m.d / 2 + 0.5, m.h + (m.churn ? 3.4 : 0.3 + Math.min(3, m.d * 0.3)));
-    m.door = { x: m.x, z: m.z + m.d / 2 + 1.2 };
-    m.inside = { x: m.x, z: m.z + m.d / 2 - 1.7 };
-    const altered = new Set((data.change?.modules[m.id]?.fns ?? []).filter((f) => f.status !== 'words').map((f) => m.fns[f.i])), size = (fn) => fn.b - fn.a + (altered.has(fn) ? 1e6 : 0), list = m.fns.filter((fn) => fn.k !== 'class' || !m.fns.some((o) => o.o === fn.n));
-    const spotsHere = benchSpots(m);
-    m.benches = [...list].sort((a, b) => size(b) - size(a)).slice(0, spotsHere.length).map((fn, k) => ({ ...spotsHere[k], fn }));
+    furnish(m, data);
     if (!planned(m)) for (const b of m.benches) benches.push(matrix(b.x, 0.03, b.z, b.r));
     (planned(m) ? drafts : signs).push({ text: m.name, x: m.x, y: WALL - 0.52, z: m.z + m.d / 2 + 0.2, w: Math.min(5.2, m.w - 0.4), h: 0.62, bg: m.roof });
     if (m.tests) flags.push(matrix(m.x + m.w / 2 - 0.2, WALL, m.z + m.d / 2 + 0.3));
