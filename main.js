@@ -290,7 +290,7 @@ function travel(to, then = null) {
   const p = to.door?.visit ?? to.door ?? to, turn = to.door?.turn ?? to.turn ?? 0, on = to.door && !to.door.visit ? 1.6 : 0;
   if (ride.on && !then) { flyTo({ x: p.x, z: p.z + on }, true); return; }
   $('fade').style.opacity = 1;
-  setTimeout(() => { hopOff(); journey.auto = false; you.path = null; you.position.set(p.x, groundAt(p.x, p.z + on), p.z + on); you.heading = you.root.rotation.y = Math.PI + turn; look.yaw = turn; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
+  setTimeout(() => { hopOff(); journey.auto = false; you.path = null; surf.turn = 0; you.position.set(p.x, groundAt(p.x, p.z + on), p.z + on); you.heading = you.root.rotation.y = Math.PI + turn; look.yaw = turn; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
 }
 
 // ---- along the tracks of the circuit board ----
@@ -315,7 +315,7 @@ function hopOff() { if (!ride.on) return; ride.stop(you, claude); drawRide(); }
 function toggleRide() {
   if (replay.on) return;
   for (const id of ['talk', 'map', 'help', 'levers']) if (!$(id).hidden) shut(id);
-  if (!ride.on) { trailTo(null); you.path = null; you.trailing = journey.auto = false; ride.start(you); drawRide(); return; }
+  if (!ride.on) { trailTo(null); you.path = null; surf.on = false; surf.turn = 0; if (surf.disc) surf.disc.visible = false; you.trailing = journey.auto = false; ride.start(you); drawRide(); return; }
   const { x, z } = you.position, m = temple ? world.inside(you.position, null) : modules.find((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2), door = m && atDoor(m);
   ride.flight.land(m ? ride.flight.clearing(door.x, door.z, nav) : ride.flight.clearing(x, z, nav));
 }
@@ -589,7 +589,7 @@ function walkPlayer(dt) {
   if (turn) { look.yaw += turn * dt * 1.9; look.touched = clock; }
   const p = you.position;
   if (f || s) {
-    you.path = null; surf.on = false; you.trailing = false; journey.auto = false; look.over = null;
+    you.path = null; surf.on = false; surf.turn = 0; you.trailing = false; journey.auto = false; look.over = null;
     const a = look.yaw, x = -Math.sin(a) * f + Math.cos(a) * s, z = -Math.cos(a) * f - Math.sin(a) * s, l = Math.hypot(x, z);
     const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 14 : 5.6;
     you.speed += (speed - you.speed) * Math.min(1, dt * 9);
@@ -599,7 +599,7 @@ function walkPlayer(dt) {
   }
   if (journey.auto && courier.root.visible && journey.state === 'walk') { trailGuide(dt); return; }
   if (you.trailing) { you.trailing = false; you.path = null; }
-  if (surf.on && (you.path !== surf.path || !you.path.length)) { surf.on = false; surf.turn = you.path?.length ? 0 : 1.6; }
+  if (surf.on && (you.path !== surf.path || !you.path.length)) { surf.on = false; surf.turn = you.path === surf.path ? 1.6 : 0; }
   if (surf.turn > 0 && !you.path?.length) { surf.turn -= dt; you.heading = Math.PI; easeYaw(0, dt, 1.5); }          // there, you face the part
   if (surf.on) { you.speed += (30 - you.speed) * Math.min(1, dt * 1.6); you.follow(dt, you.speed, true); easeBehind(dt); return; }
   if (you.path?.length) { you.speed += (6.4 - you.speed) * Math.min(1, dt * 9); you.follow(dt, you.speed, true); easeBehind(dt); return; }
