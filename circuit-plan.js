@@ -43,6 +43,10 @@ export function fit([x, y, z], w, d, high) {
   return { s, turned, w: (turned ? z : x) * s, d: (turned ? x : z) * s, h: y * s };
 }
 
+const BOARD = 1.6, LOW = 0.6;
+/** How far a part is raised so that its top is as high as the building of the same module: { lift: metres, boards: how many are stacked under it }. Its own shape hides its size otherwise. */
+export function raise(high, partHigh) { const lift = high - partHigh; return lift < LOW ? { lift: 0, boards: 1 } : { lift, boards: Math.max(1, Math.round(lift / BOARD)) }; }
+
 /** What stands for a landmark. `parts` are [part, x, z, wide, deep, high] from the middle of its place, clear of whoever works there, and `solid` is what else can't be walked through, with how high it is. */
 export const MARKS = {
   entrance: { name: 'USB-C socket', parts: [['usbc5077', 0, 8.5, 9, 9, 8]] },

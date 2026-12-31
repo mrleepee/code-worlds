@@ -252,7 +252,7 @@ What it can't do yet: talk, point, or go round a pull request or a plan as a gro
 
 Press Circuit in the Menu, or on the start screen, and the same modules stand on a dark board with glowing copper. `?world=circuit` in the address opens it that way. Every part is where its building stands in the city, so you find your way in both.
 
-- **A part** is a module, as large as its building's plot. Each district has a kind of part of its own. With fewer than eight districts, the kind also shows what a module is to the others: a start, shared by many, plain, or only data.
+- **A part** is a module, as large as its building's plot. A flat one is raised on a stack of boards, so that its top is as high as the building in the city and you can compare any two. Each district has a kind of part of its own. With fewer than eight districts, the kind also shows what a module is to the others: a start, shared by many, plain, or only data.
 - **A gold pad** round a part is a function or class, and **a green ring** is a test file that imports the module. A warm floor means that the code changes often, and a dim outline that nothing else imports it.
 - **A track** is an import. All the importers of one module share its track. Connections, or C, lights the ones that lead to and from a part, and pressing a module under Uses or Used by takes you there along its track.
 - **Walk into a part** and it lifts off, so you see the people at its pads.

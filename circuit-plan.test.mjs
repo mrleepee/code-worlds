@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { KINDS, MARKS, OTHER, PLUGS, fit, partsOf, railOf, roleOf } from './circuit-plan.js';
+import { KINDS, MARKS, OTHER, PLUGS, fit, partsOf, railOf, raise, roleOf } from './circuit-plan.js';
 
 const parts = JSON.parse(readFileSync(new URL('./assets/parts.json', import.meta.url), 'utf8'));
 const city = (n, each = 2) => ({ districts: Array.from({ length: n }, (_, i) => ({ id: `d${i}` })), modules: Object.fromEntries(Array.from({ length: n * each }, (_, i) => [`m${i}.py`, { district: `d${i % n}`, in: [], out: [], fns: [{}] }])) });
@@ -35,6 +35,11 @@ test('a district whose name suits a part gets it', () => {
 test('a part fits its plot, turned if that helps', () => {
   assert.deepEqual(fit([1, 1, 1], 8, 6, 20), { s: 6, turned: false, w: 6, d: 6, h: 6 });
   const long = fit([1, 0.2, 0.25], 5, 12, 20); assert.ok(long.turned && long.w <= 5 && long.d <= 12); assert.equal(fit([1, 2, 1], 8, 8, 6).h, 6);
+});
+
+test('a flat part is raised until its top is as high as its building', () => {
+  for (const high of [3.8, 9, 15]) { const { lift, boards } = raise(high, 0.5); assert.equal(lift + 0.5, high); assert.ok(lift / boards > 0.8 && lift / boards < 2.4); }
+  assert.deepEqual([raise(8, 8), raise(8, 7.6), raise(2, 3)].map((r) => r.lift), [0, 0, 0]);
 });
 
 test('only a module that a good part of the code imports is a power rail', () => {
