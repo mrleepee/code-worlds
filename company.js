@@ -66,7 +66,7 @@ export function noteOn(other, mine, known) {
   const [, kind, what] = other.view.match(/^(pr|merge)-(\w+)$/) ?? [], there = kind === 'pr' ? `in pull request #${what}` : kind === 'merge' ? `in the merge ${what.slice(0, 7)}` : { plan: 'in a plan of their own', change: 'in a comparison of two versions', time: 'in the timeline' }[other.view];
   const same = other.view === mine.view, long = Math.min(other.commit.length, mine.commit.length), parts = [];
   if (other.away) parts.push('away from the window');
-  if (!known) parts.push('in another city, or at a building yours doesn’t have, so you can’t see them');
+  if (!known) parts.push('in other code, or at a unit yours doesn’t have, so you can’t see them');
   const apart = (other.world ?? '') !== (mine.world ?? ''); if (apart) parts.push(`in the ${other.world || 'city'}`);
   if (there && !(same && kind)) parts.push(there); else if (!there && mine.view && !apart) parts.push('in the city as it is');
   if (same && !['time', 'change', 'plan'].includes(mine.view) && !kind && long && other.commit.slice(0, long) !== mine.commit.slice(0, long)) parts.push(`has the city of commit ${other.commit}, yours is ${mine.commit}`);
