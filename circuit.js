@@ -2,14 +2,14 @@
 // It answers to the same names as buildWorld in world.js, and because everything stands where it does there, what is drawn over the city works here too.
 // circuit-plan.js picks the parts, tracks.js lays the tracks, and copper.js draws what glows.
 import * as THREE from 'three';
-import { MARKS, OTHER, PLUG, PLUGS, KINDS, fit, partsOf, railOf, wayAlong } from './circuit-plan.js';
+import { MARKS, OTHER, PLUG, PLUGS, KINDS, fit, partsOf, raise, railOf, wayAlong } from './circuit-plan.js';
 import { Copper, Outlines, haze, screen, printed } from './copper.js';
 import { surface } from './light.js';
 import { Nav } from './nav.js';
 import { papers, records } from './square.js';
 import { connections, furnish, label, lightSigns, signBoards, walls } from './world.js';
 
-const EDGE = { x: 114, z: 2 }, KERB = 0.32, RINGS = 36, LIFT = 0.45, RISE = 1.1;
+const EDGE = { x: 114, z: 2 }, KERB = 0.32, RINGS = 36, LIFT = 0.45, RISE = 1.1, STACKED = 0.55;
 const NEW = '#36f08c', GONE = '#ff4466', CHANGED = '#ffb02e', STATUS = { new: NEW, gone: GONE, changed: CHANGED }, OFF = new THREE.Color('#ff2e5f').multiplyScalar(0.5);
 const DARK = '#0c1420', WARM = new THREE.Color('#ff7a2a');
 
@@ -119,11 +119,15 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   /** How bright a module's lines are, and in what colour. In a pull request, and in the timeline, what stays the same steps back. */
   const looks = (m, status = data.change?.modules[m.id]?.status) => (status && STATUS[status] ? [new THREE.Color(STATUS[status]), 1.15] : [m.neon, data.change ? (data.change.touched[m.id] ? 0.62 : 0.26) : data.timeline ? 0.5 : 1]);
   const sized = (m, w, d, high) => fit(library[kinds[m.id]].size, w - 1.1, d - 1.1, Math.max(2, high));
+  /** The boards under a part, `by` metres above where they belong. */
+  const stackAt = (m, by = 0, at = 1) => place(m.x, 0.03 + by, m.z, false, m.w - 1.1, Math.max(0.01, m.lift * at), m.d - 1.1);
   for (const m of every) {
-    const f = sized(m, m.w, m.d, m.h); m.part = kinds[m.id]; m.fitted = f; m.raised = 0;
-    if (!data.timeline) { m.h = Math.max(1.2, f.h); for (const box of walls(m)) nav.add(box, m.h, m); tower(...around(m.x, m.z, m.w, m.d, 0.4), m.h + 0.3); }
+    const f = sized(m, m.w, m.d, m.h); m.part = kinds[m.id]; m.fitted = f; m.raised = 0; const under = raise(m.h, f.h); m.lift = under.lift;
+    if (!data.timeline) { m.h = Math.max(1.2, m.lift + f.h); for (const box of walls(m)) nav.add(box, m.h, m); tower(...around(m.x, m.z, m.w, m.d, 0.4), m.h + 0.3); }
     furnish(m, data); const [color, dim] = looks(m), list = planned(m) ? drafts : stands, from = stands.length;
-    m.body = piece(m.part, place(m.x, 0.03, m.z, f.turned, f.s), color, dim); m.socket = stand({}, () => socket(m, m.neon, data.change || data.timeline ? 0 : m.churn ?? 0), place(m.x, 0, m.z, false, 1), color, dim * (data.change || data.timeline || m.in.length || m.exported ? 0.75 : 0.28));
+    m.body = piece(m.part, place(m.x, 0.03 + m.lift, m.z, f.turned, f.s), color, dim);
+    m.stack = stand(`stack ${under.boards}`, () => ({ solid: boxes([[-0.5, 0, -0.5, 0.5, 1, 0.5, '#0f1a29']]), edges: Float32Array.from(Array.from({ length: under.boards }, (_, i) => rim([-0.5, -0.5, 0.5, 0.5], (i + 1) / under.boards)).flat()) }), stackAt(m), color, dim * STACKED);
+    m.socket = stand({}, () => socket(m, m.neon, data.change || data.timeline ? 0 : m.churn ?? 0), place(m.x, 0, m.z, false, 1), color, dim * (data.change || data.timeline || m.in.length || m.exported ? 0.75 : 0.28));
     if (list === drafts) drafts.push(...stands.splice(from));
     if (m.tests) tests.push(m);
   }
@@ -145,7 +149,7 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
     base.position.set(x, 0, z); arm.position.set(x, 0.95, z + 0.05); arm.rotation.x = -0.5; put(base); put(arm); plate(base, '#5fe3ff'); arm.traverse((n) => { if (n.isMesh) n.material = new THREE.MeshStandardMaterial({ color: '#8fb4cc', roughness: 0.3, metalness: 0.7 }); });
     const lamp = put(new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), new THREE.MeshBasicMaterial({ color: '#46c3d7' }))); lamp.position.set(x, 2.86, z - 0.5);
     nav.add([x - 0.75, z - 0.6, x + 0.75, z + 0.6], 2);
-    const thing = m ? { pieces: [m.body, m.socket] } : ship ? plugs[ship] : landmarks[l.place], at = m ? [m.x, m.z, m.h] : ship ? [ships[ship].x, ships[ship].z, plugs[ship].high] : [marks.get(l.place).x, marks.get(l.place).z, landmarks[l.place].high];
+    const thing = m ? { pieces: [m.body, m.stack, m.socket] } : ship ? plugs[ship] : landmarks[l.place], at = m ? [m.x, m.z, m.h] : ship ? [ships[ship].x, ships[ship].z, plugs[ship].high] : [marks.get(l.place).x, marks.get(l.place).z, landmarks[l.place].high];
     const beam = put(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 70, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#ff2e5f', transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide }))); beam.position.set(at[0], at[2] + 35, at[1]); beam.visible = false;
     return Object.assign(l, { position: new THREE.Vector3(x, 0, z), arm, lamp, beam, thing, module: m, swing: 0 });
   });
@@ -173,7 +177,9 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   const solids = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide });
   const outlines = new Outlines(scene, stands, solids), ghosts = new THREE.Group(), sketches = drafts.length ? new Outlines(ghosts, drafts, null) : null; if (sketches) scene.add(ghosts);
   const tone = new THREE.Color(), shine = (one, by = 1, color = one.color) => one.owner.paint(one, tone.copy(color).multiplyScalar(one.dim * by), by);
-  if (data.change) for (const m of every) if (!planned(m)) m.body.owner.solid(m.body, new THREE.Color().setScalar(looks(m)[1] < 1 ? 0.4 : 1));
+  if (data.change) for (const m of every) if (!planned(m)) for (const one of [m.body, m.stack]) one.owner.solid(one, new THREE.Color().setScalar(looks(m)[1] < 1 ? 0.4 : 1));
+
+  for (const m of every) m.stack.owner.show(m.stack, m.lift > 0);
 
   // ---- names ----
   const inFront = (m) => ({ text: m.name, color: data.change && looks(m)[1] < 0.6 ? '#7f93a8' : '#e6f4ff', h: 1.05, most: m.w + 1, x: m.x - m.w / 2, a: 0, z: fronts.get(m) + 2.05 });
@@ -205,7 +211,10 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   let opened = null;
   function setBody(m) {
     const f = m.fitted, k = m.raised * m.raised * (3 - 2 * m.raised), at = m.sunk ?? 1, shown = k < 0.999 && at > 0.001 && !m.absent;
-    m.body.owner.show(m.body, shown); if (shown) m.body.owner.move(m.body, place(m.x, 0.03 + k * (f.h * 0.5 + 6), m.z, f.turned, f.s, f.s * at)); shine(m.body, (1 - k) * (m.off ? 0.5 : 1), m.off ? OFF : m.body.color);
+    const by = k * (f.h * 0.5 + 6);
+    m.body.owner.show(m.body, shown); if (shown) m.body.owner.move(m.body, place(m.x, 0.03 + m.lift * at + by, m.z, f.turned, f.s, f.s * at));
+    m.stack.owner.show(m.stack, shown && m.lift > 0); if (shown && m.lift) m.stack.owner.move(m.stack, stackAt(m, by, at));
+    for (const one of [m.body, m.stack]) shine(one, (1 - k) * (m.off ? 0.5 : 1), m.off ? OFF : one.color);
   }
   function openRoof(m) {
     if (opened === m) return; opened = m; benchTop.count = 0;
@@ -237,7 +246,7 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
     traced = m; if (!m) { copper.light(null); return null; }
     const lit = new Map(), rest = { ...m, in: [], out: [] };
     for (const [list, from, to] of [[m.out, () => m.id, (id) => id], [m.in, (id) => id, () => m.id]]) for (const id of list) { const found = laid(from(id), to(id)); if (!found) rest[list === m.out ? 'out' : 'in'].push(id); else for (const { k, at } of found.legs) { const t = found.net[k], far = t.at[Math.floor(at)] + (at % 1) * ((t.at[Math.floor(at) + 1] ?? 0) - t.at[Math.floor(at)] || 0); lit.set(t, Math.min(lit.get(t) ?? Infinity, far)); } }
-    copper.light(lit); for (const id of [m.id, ...m.in, ...m.out]) { const o = byId.get(id); if (o) { shine(o.body, 1.6); shine(o.socket, 2); } }
+    copper.light(lit); for (const id of [m.id, ...m.in, ...m.out]) { const o = byId.get(id); if (o) { shine(o.body, 1.6); shine(o.stack, 1.6); shine(o.socket, 2); } }
     return connections(rest, byId);
   }
   /** The way along the track from one part to the other. */
@@ -252,9 +261,9 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   }
 
   // ---- the timeline: which parts are on the board, and how large they are ----
-  const low = tall.length, where = names.geometry.attributes.position, printedAt = where.array.slice(), moves = new Map(every.map((m) => [m, { from: [m.w, 0, m.d], to: [m.w, 0, m.d], t: 1 }])), whole = new Map(every.map((m) => [m, [m.w, m.d]]));
-  function shapeOf(m, [w, high, d]) {
-    m.fitted = sized(m, Math.max(1.6, w), Math.max(1.6, d), 99); m.sunk = high; const z = fronts.get(m) - d / 2, [fullW, fullD] = whole.get(m), there = high > 0.001 && w > 0.1, keep = [m.z]; m.z = z; setBody(m); [m.z] = keep;
+  const low = tall.length, where = names.geometry.attributes.position, printedAt = where.array.slice(), moves = new Map(every.map((m) => [m, { from: [m.w, 0, m.d, m.h], to: [m.w, 0, m.d, m.h], t: 1 }])), whole = new Map(every.map((m) => [m, [m.w, m.d]]));
+  function shapeOf(m, [w, high, d, tall]) {
+    m.fitted = sized(m, Math.max(1.6, w), Math.max(1.6, d), tall); m.lift = raise(tall, m.fitted.h).lift; m.sunk = high; const z = fronts.get(m) - d / 2, [fullW, fullD] = whole.get(m), there = high > 0.001 && w > 0.1, keep = [m.z, m.w, m.d]; Object.assign(m, { z, w: Math.max(1.6, w), d: Math.max(1.6, d) }); setBody(m); [m.z, m.w, m.d] = keep;
     m.socket.owner.show(m.socket, there); if (there) m.socket.owner.move(m.socket, place(m.x, 0, z, false, w / fullW, high, d / fullD));
     for (let k = every.indexOf(m) * 4, end = k + 4; k < end; k++) where.setXYZ(k, there ? printedAt[k * 3] : 0, there ? printedAt[k * 3 + 1] : -5, there ? printedAt[k * 3 + 2] : 0); where.needsUpdate = true;
   }
@@ -264,10 +273,10 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
     for (const m of every) {
       const then = at(m.id), s = moves.get(m), k = 1 - (1 - s.t) ** 3; s.from = s.from.map((a, i) => a + (s.to[i] - a) * k); m.absent = !then;
       if (then) {
-        const f = sized(m, then.w, then.d, then.h); Object.assign(m, { w: then.w, d: then.d, z: fronts.get(m) - then.d / 2, h: Math.max(1.2, f.h) }); s.to = [m.w, 1, m.d]; if (s.from[1] < 0.001) s.from = [m.w, 0, m.d];
+        const f = sized(m, then.w, then.d, then.h); Object.assign(m, { w: then.w, d: then.d, z: fronts.get(m) - then.d / 2, h: Math.max(1.2, raise(then.h, f.h).lift + f.h) }); s.to = [m.w, 1, m.d, then.h]; if (s.from[1] < 0.001) s.from = [m.w, 0, m.d, then.h];
         for (const box of walls(m)) nav.add(box, m.h, m); tower(...around(m.x, m.z, m.w, m.d, 0.4), m.h + 0.3); modules.push(m);
-        const [color, dim] = looks(m, then.now && then.status); for (const one of [m.body, m.socket]) { one.color.copy(color); one.dim = one === m.body ? dim : dim * 0.75; } m.body.owner.solid(m.body, new THREE.Color().setScalar(dim < 1 ? 0.5 : 1)); shine(m.socket);
-      } else s.to = [s.from[0], 0, s.from[2]];
+        const [color, dim] = looks(m, then.now && then.status); for (const [one, share] of [[m.body, 1], [m.stack, STACKED], [m.socket, 0.75]]) { one.color.copy(color); one.dim = dim * share; } for (const one of [m.body, m.stack]) one.owner.solid(one, new THREE.Color().setScalar(dim < 1 ? 0.5 : 1)); shine(m.socket);
+      } else s.to = [s.from[0], 0, s.from[2], s.from[3]];
       s.t = still ? 1 : 0; if (still) shapeOf(m, s.to);
     }
   }
