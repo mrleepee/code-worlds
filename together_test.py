@@ -9,6 +9,7 @@ import together
 
 SAID = {"name": "Priya", "commit": "abc1234", "view": "pr-18", "world": "temple", "by": "1a2b3c", "t": 1000, "at": [1, 0, 2.5, 3.1], "flying": False, "asleep": False, "away": False, "claude": [2, 0, 2, 0], "thinking": True}
 CITY = "http://localhost:8767"
+FACE = {"shape": {"front": [[1, 2]] * 30, "side": None}, "skin": "#c89678", "tint": "#221100", "iris": "#5a3c1e", "hair": "short", "beard": "none", "picture": "/9j/4AAQ", "female": 0, "old": 0.3, "glasses": True}
 
 
 class Passing(unittest.TestCase):
@@ -34,7 +35,7 @@ class Passing(unittest.TestCase):
     def test_only_what_is_on_the_list_is_passed_on(self):
         self.meeting.exchange(None, {**SAID, "code": "def pay(): ...", "at": [1, 0, 2, 3]})
         other = self.meeting.exchange(None, SAID)["others"][0]
-        self.assertEqual(set(other), {"id", *SAID})
+        self.assertEqual(set(other), {"id", "face", *SAID})
 
     def test_odd_messages_are_refused(self):
         for bad in ({"by": "shop/pay.py"}, {"view": "plan-secret"}, {"commit": "def pay()"}, {"world": "<b>"}, {"world": 3}, {"at": [1, 2, 3]}, {"at": [1, 2, 3, "code"]}, {"at": [float("nan"), 0, 0, 0]}, {"at": [True, 0, 0, 0]}, {"name": " "}, {"name": 3}, {"t": "now"}, {"claude": "code"}):
@@ -80,6 +81,47 @@ class Passing(unittest.TestCase):
             self.meeting.exchange(None, SAID)
         with self.assertRaises(together.Full):
             self.meeting.exchange(None, SAID)
+
+
+class Faces(unittest.TestCase):
+    """Your own face, for as long as you show it."""
+
+    def setUp(self):
+        self.now = 0
+        self.meeting = together.Meeting(clock=lambda: self.now)
+        self.a, self.b = self.meeting.exchange(None, SAID), self.meeting.exchange(None, {**SAID, "name": "Sam"})
+
+    def seen(self):
+        return self.meeting.exchange(self.b["me"], SAID)["others"][0]["face"]
+
+    def test_others_get_it_until_you_take_it_back(self):
+        self.assertEqual((self.seen(), self.meeting.face(self.b["me"], {"of": self.a["id"]})), (0, {"face": None}))
+        self.assertEqual(self.meeting.face(self.a["me"], {"show": {**FACE, "name": "Dr Who"}}), {"version": 1})
+        self.assertEqual((self.seen(), self.meeting.face(self.b["me"], {"of": self.a["id"]})), (1, {"face": FACE}))
+        self.assertEqual(self.meeting.exchange(self.a["me"], SAID)["face"], 1)
+        self.meeting.face(self.a["me"], {"show": None})
+        self.assertEqual((self.seen(), self.meeting.face(self.b["me"], {"of": self.a["id"]})), (0, {"face": None}))
+        self.assertEqual(self.meeting.face(self.a["me"], {"show": FACE}), {"version": 2})  # so that nobody goes on with the old one
+
+    def test_it_is_forgotten_when_you_leave_or_fall_silent(self):
+        for go in (lambda: self.meeting.leave(self.a["me"]), lambda: setattr(self, "now", self.now + together.GONE + 1)):
+            self.meeting.face(self.a["me"], {"show": FACE})
+            go()
+            self.meeting.exchange(None, SAID)
+            self.assertNotIn(FACE["picture"], json.dumps(self.meeting.known))
+            self.a = self.meeting.exchange(self.a["me"], SAID)
+            self.assertEqual(self.a["face"], 0)
+
+    def test_only_those_who_are_here_can_ask_or_show(self):
+        for me in (None, "guess", self.a["id"], []):
+            with self.subTest(me), self.assertRaises(ValueError):
+                self.meeting.face(me, {"of": self.a["id"]})
+
+    def test_anything_odd_is_refused(self):
+        for bad in ({"skin": "red"}, {"hair": "mohican"}, {"hair": []}, {"picture": "https://example.com/a.jpg"}, {"picture": "/9j/" + "A" * 120_000}, {"picture": "/9j/<script>"}, {"old": 2}, {"old": -1}, {"old": True}, {"old": float("nan")},
+                    {"shape": {"front": [[1, 2]] * 29, "side": None}}, {"shape": {"front": None, "side": None}}, {"shape": {"front": [[1, 2.5]] * 30, "side": None}}, {"shape": {"front": [[1, 2]] * 30, "side": [[1, "x"]] * 14}}):
+            with self.subTest(str(bad)[:50]), self.assertRaises((ValueError, TypeError, KeyError)):
+                together.face_of({**FACE, **bad})
 
 
 class Keeping(unittest.TestCase):
@@ -135,6 +177,16 @@ class Joining(unittest.TestCase):
             with self.subTest(body[:10]):
                 self.assertEqual(self.send(body=body).status, 400)
         self.assertEqual(self.send().status, 200)
+
+    def test_a_face_has_a_way_in_of_its_own_with_more_room(self):
+        me, face = json.loads(self.send().read())["me"], {**FACE, "picture": "/9j/" + "A" * 60_000}
+        self.assertEqual(self.send(body={"me": me, "do": {"say": "x" * 9000, "room": 0}}).status, 400)
+        self.assertEqual(json.loads(self.send(path="/face", body={"me": me, "show": face}).read()), {"version": 1})
+        self.assertEqual(json.loads(self.send(path="/face", body={"me": me, "of": 1}).read()), {"face": face})
+        for body in ({"me": None, "show": face}, {"me": me}, {"me": me, "show": {}}, b" " * 200_000):
+            with self.subTest(str(body)[:20]):
+                self.assertEqual(self.send(path="/face", body=body).status, 400)
+        self.assertEqual(self.send(path="/face", body={"me": me, "of": 1}, Authorization="Bearer guess").status, 403)
 
     def test_only_this_computer_can_reach_it_unless_told_otherwise(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")

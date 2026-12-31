@@ -65,6 +65,7 @@ What you hear first is recorded first. When you open a pull request or a plan, `
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
 To rebuild them, run `blender/human.py`, then `blender/people.py`; each file starts with its command.
+The letters are [Ubuntu](https://design.ubuntu.com/font), served from `assets/fonts` under the Ubuntu Font Licence.
 
 ## Adding a codebase
 
@@ -230,7 +231,7 @@ Open the city in a second window and you meet yourself, without an invitation. K
 
 **A test user** is a made-up colleague for when you are alone. Press Add a test user, up to three times, and someone comes in through the meeting like a real person, with a Claude of their own, and goes from building to building. Write to them and they write back, played by your own Claude Code with only the tools that read files. Say hello and someone answers: the nearest test user, if no real person is there, or whoever you name. They only answer you, and Claude is only told what you wrote yourself. Claude also chooses where they go, once for each version of the code. Without Claude Code they only walk about. They go when you send them home or close the page.
 
-- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room.
+- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room. They get your own face only if you let them.
 - **What stays with you:** your code, what you ask Claude and what it answers. Each Claude is its owner's, with their own sign-in, and answers only them.
 - **Who can join:** on your own computer, any window with the same city. From other computers, whoever has the invitation to your team's meeting.
 
@@ -247,6 +248,21 @@ Everyone needs a city of the same name, built from the same project folder, whic
 Someone near a building that your city doesn't have is only listed. Buildings go by a scrambled number instead of their name; someone who already knows a file's path could work out that number.
 
 What it can't do yet: talk, point, or go round a pull request or a plan as a group. Each person has their own runners, levers and doors. The panel isn't offered on phones.
+
+## Your own face
+
+Your face, in the Menu, puts your own face on your character. It works in any current browser, on a computer or a phone.
+
+1. Choose a photo from the front and one from the side, or take them with the camera. The side is optional; without it, nose and chin keep an average depth.
+2. Drag three or four named dots to your eyes, nose, ear and chin. The other dots are then put where they probably belong, and you move those that are off.
+3. Pick hair, beard, glasses and colours, which don't come from the photos.
+
+- **No AI model looks at the photos.** You mark them, and `likeness.js` works out how our own head has to bend and wraps the skin from the photos round it. Blinking and talking go on working.
+- **The photos stay in the page** and are forgotten when the panel closes. The browser keeps the shape and a small picture of the skin, about 20 KB. Delete my face removes both.
+- **Others see it only if you tick the box.** Then the meeting passes on that shape and picture, and forgets them when you leave. Whoever saw your face had it in their browser.
+- **Use only photos of yourself.** A face made this way goes on its owner's own character, never on the people who explain the code.
+
+The likeness depends on even light and on where you put the dots. Hair is ours, so it is the least like you. `mirror.js` is the panel.
 
 ## The same code as a circuit board
 

@@ -9,6 +9,7 @@ again, and --new-key makes the old one worthless. serve.py holds a meeting of it
 A meeting passes on names, whereabouts and what people write to each other in chat.py. It has no files, can't start Claude and doesn't know serve.py.
 Every message about whereabouts is taken apart, and only the numbers and short words listed in cleaned() go on to the others. Buildings are told apart by a scrambled number that each page works out from its own
 city, so no name of a file reaches the meeting. Nothing is written down.
+Whoever wants to can show the others their own face. face_of() lists what that consists of, and it is forgotten when they leave.
 What is said to it isn't encrypted. Between networks, put it behind an https address and give that address with --at.
 """
 import argparse
@@ -28,6 +29,7 @@ PORT = 8768
 KEPT = Path(__file__).resolve().parent / "data" / ".code-worlds" / "meeting.key"  # serve.py never serves a folder of that name, and git ignores data/
 MOST = 24        # people in one meeting
 LARGEST = 8000   # bytes in one message, enough for the longest text in any script
+LARGEST_FACE = 120_000  # the same for someone's own face, which has a small picture in it
 REMEMBERED = 1000  # people the meeting knows again when they come back
 GONE = 12        # seconds without a word before someone has left
 ASLEEP = 180     # the same for a window that is hidden, which browsers slow down
@@ -49,6 +51,27 @@ def name_of(value) -> str:
     if not name:
         raise ValueError
     return name
+
+
+COLOUR = re.compile(r"#[0-9a-f]{6}")
+HAIR, BEARD = ("none", "crop", "short", "swept", "curls", "bob", "long", "bun"), ("none", "moustache", "beard")  # as in likeness.js
+MARKS = {"front": 30, "side": 14}  # how many places on the head a face is told by
+
+
+def face_of(value: dict) -> dict:
+    """Someone's own face, for those they show it to: where 44 places on the head are, some colours and choices, and a small JPEG of the skin. Anything else is refused."""
+    def places(view):
+        if (marks := value["shape"][view]) is None and view == "side":
+            return None
+        if not isinstance(marks, list) or len(marks) != MARKS[view] or not all(isinstance(p, list) and len(p) == 2 and all(type(v) is int and abs(v) < 20000 for v in p) for p in marks):
+            raise ValueError
+        return marks
+    if not all(isinstance(value[k], str) and COLOUR.fullmatch(value[k]) for k in ("skin", "tint", "iris")) or value["hair"] not in HAIR or value["beard"] not in BEARD:
+        raise ValueError
+    if not isinstance(value["picture"], str) or len(value["picture"]) > 110_000 or not re.fullmatch(r"/9j/[A-Za-z0-9+/]+=*", value["picture"]):
+        raise ValueError
+    share = lambda k: number(value[k], 1) if type(value[k]) in (int, float) and value[k] >= 0 else number(None, 1)
+    return {"shape": {view: places(view) for view in MARKS}, **{k: value[k] for k in ("skin", "tint", "iris", "hair", "beard", "picture")}, "female": share("female"), "old": share("old"), "glasses": value.get("glasses") is True}
 
 
 def cleaned(said: dict) -> dict:
@@ -86,7 +109,9 @@ class Meeting:
             raise ValueError
         with self.lock:
             now = self.clock()
-            self.people = {secret: p for secret, p in self.people.items() if now - p["heard"] < (ASLEEP if p["news"]["asleep"] else GONE)}
+            for secret, p in list(self.people.items()):
+                if now - p["heard"] >= (ASLEEP if p["news"]["asleep"] else GONE):
+                    self.forget(secret)
             if not isinstance(me, str) or me not in self.people:
                 if len(self.people) >= MOST:
                     raise Full
@@ -99,7 +124,7 @@ class Meeting:
                 self.people[me] = self.known[me]
             self.people[me].update(news=news, heard=now)
             id_ = self.people[me]["id"]
-            told = {"me": me, "id": id_, "others": [{"id": p["id"], **p["news"]} for secret, p in self.people.items() if secret != me]}
+            told = {"me": me, "id": id_, "face": self.people[me].get("version", 0) if "face" in self.people[me] else 0, "others": [{"id": p["id"], **p["news"], "face": p["version"] if "face" in p else 0} for secret, p in self.people.items() if secret != me]}
             names = {p["id"]: p["news"]["name"] for p in self.known.values() if "news" in p}
         told.update(self.rooms.news(id_, since))
         about = {line["by"] for line in told["lines"]} | {member for room in told["rooms"] for member in room["members"]}
@@ -126,10 +151,32 @@ class Meeting:
                 raise ValueError
         return {}
 
+    def face(self, me, wish: dict) -> dict:
+        """Show the others your face, or no longer, or get the face of somebody who shows theirs. Only for someone who is here."""
+        with self.lock:
+            if not isinstance(me, str) or me not in self.people:
+                raise ValueError
+            person = self.people[me]
+            match wish:
+                case {"show": None}:
+                    person.pop("face", None)
+                    return {"version": 0}
+                case {"show": face}:
+                    person.update(face=face_of(face), version=person.get("version", 0) + 1)
+                    return {"version": person["version"]}
+                case {"of": id_}:
+                    return {"face": next((p.get("face") for p in self.people.values() if p["id"] == id_), None)}
+        raise ValueError
+
+    def forget(self, secret: str) -> None:
+        """Someone has gone. Their number and name are known when they come back, but not their face."""
+        if person := self.people.pop(secret, None):
+            person.pop("face", None)
+
     def leave(self, me) -> None:
         with self.lock:
             if isinstance(me, str):
-                self.people.pop(me, None)
+                self.forget(me)
 
 
 class Door(http.server.BaseHTTPRequestHandler):
@@ -174,9 +221,11 @@ class Door(http.server.BaseHTTPRequestHandler):
             return self.answer(403, {"text": "This invitation isn't for a meeting that is going on here."})
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if self.path != "/meeting" or not 0 < size <= LARGEST:
+            if not 0 < size <= {"/meeting": LARGEST, "/face": LARGEST_FACE}.get(self.path, 0):
                 raise ValueError
             asked = json.loads(self.rfile.read(size))
+            if self.path == "/face":
+                return self.answer(200, self.meeting.face(asked.get("me"), asked))
             if asked.get("leave") is True:
                 self.meeting.leave(asked.get("me"))
                 return self.answer(200, {})

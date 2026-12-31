@@ -6,6 +6,7 @@ import { ChatBox } from './chatbox.js';
 import { colourOf, heard, howFar, invitation, linkTo, noteOn, readInvitation, Surroundings, viewOf, Walk } from './company.js';
 import { makeClaude } from './companion.js';
 import { Finder } from './finder.js';
+import { lookWith, readFace } from './likeness.js';
 import { ROLES, workerLook } from './looks.js';
 import { rug } from './ride.js';
 import { answering, Replies } from './replies.js';
@@ -32,12 +33,14 @@ class Line {
   }
   /** Say something, or open, join or leave a room, as chat.py has it. */
   async act(wish) { if (!this.me) return { status: 0 }; try { const r = await this.send({ do: wish }, { signal: AbortSignal.timeout(8000) }); return { status: r.status, said: await r.json() }; } catch { return { status: 0 }; } }
+  /** Show your own face, or get somebody else's. */
+  async face(wish) { if (!this.me) return null; try { const r = await fetch(`${this.meeting.at}/face`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.meeting.key}` }, body: JSON.stringify({ me: this.me, ...wish }), signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } }
   bye() { this.over = true; if (this.me) this.kept = { key: this.meeting.key, me: this.me }; if (this.me) this.send({ leave: true }, { keepalive: true }).catch(() => {}); this.me = null; }
 }
 
 export class Together {
   constructor(world) {
-    Object.assign(this, world);                                       // $, el, scene, people, clawd, you, claude, ride, data, change, past, modules, travel, nav, recall, remember, camera, ground, world, open, clear, shut, short
+    Object.assign(this, world);                                       // $, el, mirror, scene, people, clawd, you, claude, ride, data, change, past, modules, travel, nav, recall, remember, camera, ground, world, open, clear, shut, short
     this.near = new Surroundings(this.data.id, this.modules); this.guests = new Map(); this.spare = []; this.testers = []; this.stopping = new AbortController(); this.meeting = null; this.trouble = ''; this.saved = `together ${this.data.id}`;
     this.mine = { view: viewOf(this.change, this.past), commit: /^[0-9a-f]{1,40}$/.test(this.data.commit ?? '') ? this.data.commit : '', world: this.world };
     this.finder = new Finder({ $: this.$, el: this.el, scene: this.scene, camera: this.camera, goTo: (id) => { const g = this.guests.get(id); if (g) this.goTo(g); } }); this.box = new ChatBox(this);
@@ -90,7 +93,7 @@ export class Together {
     while (this.run === mine) {
       const began = performance.now(), { status, said, news } = await this.line.exchange(this.tell());
       if (this.run !== mine) return;
-      if (status === 200 && Array.isArray(said?.others)) { failed = 0; this.trouble = ''; this.last = performance.now(); this.greetWindows(); this.take(said.others); for (const l of news) this.finder.say(l.by, l.text, now()); } else if (this.local && status !== 400) {
+      if (status === 200 && Array.isArray(said?.others)) { failed = 0; this.trouble = ''; this.last = performance.now(); this.greetWindows(); this.take(said.others); this.tellFace(said.face ?? 0); for (const l of news) this.finder.say(l.by, l.text, now()); } else if (this.local && status !== 400) {
         failed++; this.trouble = 'I can’t reach the meeting. Is serve.py still running?';                       // it may have been started again, with a new meeting
         const now_ = await this.home(); if (this.run !== mine) return;
         if (now_ && (now_.key !== this.meeting.key || now_.at !== this.meeting.at)) { this.meeting = now_; this.line = new Line(now_); }
@@ -101,6 +104,18 @@ export class Together {
       this.draw(); await wait(failed ? Math.min(10000, 500 * 2 ** failed) : Math.max(20, (document.hidden ? HIDDEN : EACH) - (performance.now() - began)));
     }
   }
+  // ---- faces: the meeting has yours only while you show it, and each of theirs is fetched once ----
+  /** Your face is another one now, or is shown to them or no longer. */
+  showFace() { this.faceSent = null; this.shown = ''; this.draw(); }
+  async tellFace(there) {
+    const { line } = this, mine = this.mirror.shown; if ((!mine && !there) || (this.faceSent?.line === line && this.faceSent.me === line.me && (there > 0) === Boolean(mine))) return;
+    if (this.faceSent?.line === line && this.faceSent.me === line.me && performance.now() - this.faceSent.at < 60000) return;      // on its way, or this meeting doesn't know about faces
+    this.faceSent = { line, me: line.me, at: performance.now() }; await line.face({ show: mine });
+  }
+  async faceFor(g, o) {
+    const { line } = this, { id, face } = o; g.face = face; const got = face ? await line.face({ of: id }) : null, said = readFace(got?.face); if (face && !got) setTimeout(() => { if (g.face === face) g.face = -1; }, 5000);       // ask again a little later
+    if (this.guests.get(id) !== g || g.face !== face) return; const plain = lookOf(g.told.name); g.person.dress(said ? { ...lookWith(plain, said), parts: plain.parts } : plain);
+  }
   tell() {
     const m = this.near.nearest(this.you.position), { claude } = this;
     return { name: this.name, ...this.mine, by: this.near.names.get(m), t: Math.round(performance.now()), at: this.near.tell(m, this.you), flying: this.ride.on, asleep: document.hidden, away: document.hidden || performance.now() - this.touched > AWAY, claude: claude.root.visible ? this.near.tell(m, claude) : null, thinking: Boolean(claude.mood?.thinking) };
@@ -110,7 +125,7 @@ export class Together {
     for (const said of others.slice(0, 40)) {
       const o = heard(said); if (!o) continue;
       let g = this.guests.get(o.id); if (g && g.told.name !== o.name) { this.away(o.id); g = null; } g ??= this.welcome(o); const m = this.near.known.get(o.by), t = now(); here.add(o.id);
-      Object.assign(g, { told: o, known: Boolean(m) }); if (!m) continue;
+      Object.assign(g, { told: o, known: Boolean(m) }); if (g.face !== o.face) this.faceFor(g, o); if (!m) continue;
       if (o.world !== this.mine.world && [o.world, this.mine.world].includes('temple')) { g.double ??= new Double(this.nav, o.id); g.double.be(m, o.flying); continue; }      // the same building stands elsewhere there. A city and a circuit board have the same plots
       if (g.double) Object.assign(g, { double: null, walk: new Walk(), beside: new Walk() });
       g.walk.add(o.t, t, { ...this.near.find(m, o.at), up: o.flying });
@@ -171,7 +186,7 @@ export class Together {
   // ---- in the city ----
   welcome(o) {
     const g = this.spare.pop() ?? this.body(), look = lookOf(o.name); g.person.dress(look);
-    Object.assign(g, { id: o.id, walk: new Walk(), beside: new Walk(), double: null, at: null }); g.person.tag.textContent = o.name; g.person.tag.style.background = colourOf(o.id); g.person.way = this.line.id < o.id ? 1 : -1;
+    Object.assign(g, { id: o.id, walk: new Walk(), beside: new Walk(), double: null, at: null, face: 0 }); g.person.tag.textContent = o.name; g.person.tag.style.background = colourOf(o.id); g.person.way = this.line.id < o.id ? 1 : -1;
     this.guests.set(o.id, g); return g;
   }
   body() {
@@ -251,10 +266,10 @@ export class Together {
       ...(count || n ? [] : [say('A test user is a made-up colleague, played by your Claude Code. They walk about the city, and answer when you write to them.', { className: 'small' })]),
       about ?? el('details', { className: 'you' }, el('summary', { textContent: 'You and this meeting' }), el('div')), ...(this.local ? [more ?? this.drawInvited(say)] : []));
     box.querySelector('details.you > div').replaceChildren(el('label', {}, 'Your name', this.who), ...(this.local ? [] : [say('You are here every time you open this city, until you leave the meeting.', { className: 'small' })]),
-      el('div', { className: 'row' }, ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
+      el('div', { className: 'row' }, button('face', this.mirror.face ? (this.mirror.shown ? 'Your face, which they see' : 'Your face, which only you see') : 'Make your own face', () => this.openFace()), ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
     if (held) (held.isConnected && box.contains(held) ? held : box.querySelector(`[data-does="${does}"]`))?.focus({ preventScroll: true });
   }
-  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
+  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. If you made your own face and let them see it, they get its shape and a small picture of your skin, until you leave. Your code, what you ask Claude and the answers stay on your computer.'; }
   /** Where to paste an invitation, for those already here. */
   drawInvited(say) {
     const { el } = this, where = el('input', { type: 'text', required: true, placeholder: 'Paste an invitation', ariaLabel: 'Invitation', autocomplete: 'off', spellcheck: false }), problem = say('', { className: 'told', role: 'alert', hidden: true });

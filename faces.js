@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { AXIS, HIGH, LOW, ROUND } from './likeness.js';
+
 const EYE = new THREE.Vector3(0.0294, 1.667, 0.13), BASE = 'caucasian-male-young';
 /** A soft light from over your shoulder while you talk to someone, as a photographer would add. */
 export const portrait = { value: 0 };
@@ -20,8 +22,8 @@ export function recipe({ female = 0, old = 0, african = 0, asian = 0, ...feature
   return Object.assign(parts, features);
 }
 
-/** One person's version of a mesh from the file. */
-export function mould(mesh, parts, expressions = false) {
+/** One person's version of a mesh from the file. `bend` moves each point on from there, for a head that is shaped after a photo. */
+export function mould(mesh, parts, expressions = false, bend = null) {
   const from = mesh.geometry, names = mesh.morphTargetDictionary ?? {}, base = from.attributes.position, n = base.count;
   const at = new Float32Array(n * 3); for (let i = 0; i < n; i++) { at[3 * i] = base.getX(i); at[3 * i + 1] = base.getY(i); at[3 * i + 2] = base.getZ(i); }
   const ref = at.slice(), shape = (name) => from.morphAttributes.position?.[names[name]];
@@ -29,6 +31,7 @@ export function mould(mesh, parts, expressions = false) {
     const d = shape(name); if (!d) continue;
     for (let i = 0; i < n; i++) { at[3 * i] += d.getX(i) * amount; at[3 * i + 1] += d.getY(i) * amount; at[3 * i + 2] += d.getZ(i) * amount; }
   }
+  if (bend) { const p = [0, 0, 0], by = [0, 0, 0]; for (let i = 0; i < n; i++) { p[0] = at[3 * i]; p[1] = at[3 * i + 1]; p[2] = at[3 * i + 2]; bend(p, by); for (let k = 0; k < 3; k++) at[3 * i + k] += by[k]; } }
   const g = new THREE.BufferGeometry(); g.setIndex(from.index);
   g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('ref', new THREE.BufferAttribute(ref, 3));
   for (const k of ['skinIndex', 'skinWeight']) g.setAttribute(k, from.attributes[k]);
@@ -63,10 +66,13 @@ export function skinMaterial(look) {
   const m = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.52 }), hair = new THREE.Color(look.hair ?? '#3a2a22');
   const u = { hairColor: { value: hair }, scalp: { value: look.bald ? 0 : 1 }, brow: { value: look.female > 0.5 ? 0.75 : 1.1 }, stubble: { value: look.stubble ?? 0 }, rouge: { value: look.female > 0.5 ? 1 : 0 }, old: { value: look.old ?? 0 } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { portrait });
+    Object.assign(s.uniforms, u, { portrait }, look.picture ? { picture: { value: look.picture } } : {}); if (look.picture) s.defines = { ...s.defines, PICTURE: '' };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ref; attribute vec4 mask; varying vec3 vRef; varying vec3 vMask;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRef = ref; vMask = mask.xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vRef, vMask; uniform vec3 hairColor; uniform float scalp, brow, stubble, rouge, old, portrait; float lipsAt = 0., hairAt = 0.; ${NOISE} ${lineGlsl}
+      #ifdef PICTURE
+        uniform sampler2D picture;
+      #endif
       vec3 dent(vec3 at, vec3 n, float h){ vec3 dx = dFdx(at), dy = dFdy(at), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float fine = length(fwidth(vRef)), h = vRef.y - ${EYE.y}, ax = abs(vRef.x); vec3 tone = diffuseColor.rgb;
@@ -79,6 +85,10 @@ export function skinMaterial(look) {
         float grain = n3(vec3(vRef.x * 260., vRef.y * 900. + ax * 900., vRef.z * 260.));
         float along = (ax - .011) / .043, arch = .0165 + .0085 * sin(clamp(along, 0., 1.) * 2.5) - .002 * along, wide = mix(.0048, .0017, smoothstep(.25, 1., along)) * brow;
         float browAt = smoothstep(0., .1, along) * (1. - smoothstep(.86, 1.02, along)) * (1. - smoothstep(wide * .45, wide * 1.15, abs(h - arch) + (grain - .5) * .0022)) * step(.08, vRef.z);
+        #ifdef PICTURE                                                                       // the photo has its own brows, lips, stubble and shades of skin
+          vec2 spot = vec2(.5 + atan(vRef.x, vRef.z - ${AXIS}) / ${(2 * ROUND).toFixed(4)}, (vRef.y - ${LOW}) / ${(HIGH - LOW).toFixed(4)}); vec3 shown = texture2D(picture, spot).rgb;
+          tone = (spot.y > .01 && spot.y < .99 && abs(spot.x - .5) < .495 ? shown : diffuseColor.rgb) * (.97 + .06 * n3(vRef * 420.)); browAt = 0.;
+        #endif
         float jaw = (1. - smoothstep(-.006, .006, h - (-.058 + .036 * smoothstep(0., .075, .155 - vRef.z)))) * smoothstep(-.125, -.105, h) * smoothstep(.055, .085, vRef.z) * (1. - lipsAt);
         float up = h - hairline(vRef.z); hairAt = scalp * smoothstep(-.016, .005, up + (n3(vec3(vRef.x * 1300., vRef.y * 260., vRef.z * 500.)) - .5) * .016) * (1. - vMask.z * step(vRef.z, .085) * step(h, .03));
         tone = mix(tone, tone * .55 + hairColor * .2, jaw * stubble * (.45 + .55 * n3(vRef * 1500.)));
@@ -95,7 +105,7 @@ export function skinMaterial(look) {
         #endif
         ${KEYLIGHT}`);
   };
-  m.customProgramCacheKey = () => 'skin';
+  m.customProgramCacheKey = () => (look.picture ? 'skin from a photo' : 'skin');
   return m;
 }
 

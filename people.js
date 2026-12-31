@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 import { EXPRESSIONS, clothMaterial, eyeMaterial, eyeball, eyesOf, growHair, hairMaterial, lashMaterial, mould, mouthMaterial, recipe, skinMaterial, spectacles } from './faces.js';
+import { bender } from './likeness.js';
 
 const SPEED = { Walk: 1.7, Run: 4.1, Carry: 1.7, CarryRun: 3.8 };   // metres per second the clip was drawn for
 
@@ -29,19 +30,31 @@ export class People {
     const key = JSON.stringify(look), had = this.shapes.get(key);
     if (had) { this.shapes.delete(key); this.shapes.set(key, had); return had; }
     const parts = recipe(look.body), sex = { female: look.body.female ?? 0, old: look.body.old ?? 0 }, set = { key, parts, meshes: new Map() };
-    set.skin = skinMaterial({ ...look, hair: look.tint, ...sex });
+    if (look.face) { set.bend = this._bend(look.face.shape, parts); set.picture = this._picture(look.face.picture); }
+    set.skin = skinMaterial({ ...look, hair: look.tint, ...sex, picture: set.picture });
     set.hairs = hairMaterial(look.tint); set.eye = this._once(this.materials, 'eye' + look.iris, () => eyeMaterial(look.iris));
-    set.head = mould(this.moulds.get('head'), parts); set.meshes.set('head', set.head);
+    set.head = mould(this.moulds.get('head'), parts, false, set.bend); set.meshes.set('head', set.head);
     set.seed = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 7);
     set.hair = growHair(set.head, { hair: look.hair, hat: look.hat, seed: set.seed }, FAR);
-    set.eyes = eyesOf(mould(this.face.eye, parts));
+    set.eyes = eyesOf(mould(this.face.eye, parts, false, set.bend));
     if (look.glasses) set.glasses = spectacles(set.eyes, set.head);
     this.shapes.set(key, set);
     if (this.shapes.size > 70) for (const [k, old] of this.shapes) {
       if ([...this.all].some((p) => p.set === old)) continue;
-      for (const g of [...old.meshes.values(), old.hair, old.glasses]) g?.dispose(); old.skin.dispose(); old.hairs.dispose(); this.shapes.delete(k); break;
+      for (const g of [...old.meshes.values(), old.hair, old.glasses]) g?.dispose(); old.picture?.dispose(); old.skin.dispose(); old.hairs.dispose(); this.shapes.delete(k); break;
     }
     return set;
+  }
+  /** What bends a head of these parts to the shape of somebody's own. */
+  _bend(shape, parts) {
+    const { skin } = this.face, base = skin.geometry.attributes.position, mixed = mould(skin, parts).attributes.position, at = (p) => {          // where the mark is on the mixed head
+      let best = 0, least = Infinity; for (let i = 0; i < base.count; i++) { const d = (base.getX(i) - p[0]) ** 2 + (base.getY(i) - p[1]) ** 2 + (base.getZ(i) - p[2]) ** 2; if (d < least) { least = d; best = i; } }
+      return [p[0] + mixed.getX(best) - base.getX(best), p[1] + mixed.getY(best) - base.getY(best), p[2] + mixed.getZ(best) - base.getZ(best)];
+    };
+    return bender(shape, at);
+  }
+  _picture(jpeg) {
+    const image = new Image(), t = new THREE.Texture(image); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; image.onload = () => { t.needsUpdate = true; }; image.src = `data:image/jpeg;base64,${jpeg}`; return t;
   }
   mesh(set, name) { return this._once(set.meshes, name, () => mould(this.moulds.get(name), set.parts)); }
 
@@ -115,7 +128,7 @@ export class Person {
     const { face } = this.people, { set, look, headMesh } = this, made = [], parts = {};
     for (const [name, source] of Object.entries(face)) {
       if (name === 'eye') continue;
-      const o = new THREE.SkinnedMesh(mould(source, set.parts, true), name === 'skin' ? set.skin : name === 'lash' ? lashMaterial(look.body.female ? 1 : 0.62) : mouthMaterial(name));
+      const o = new THREE.SkinnedMesh(mould(source, set.parts, true, set.bend), name === 'skin' ? set.skin : name === 'lash' ? lashMaterial(look.body.female ? 1 : 0.62) : mouthMaterial(name));
       if (name === 'teeth') { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 0.9, p.getY(i) - (source.geometry.attributes.position.getY(i) > 1.6 ? 0.003 : 0.0045), p.getZ(i) - 0.003); }
       o.userData.own = name !== 'skin'; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = name === 'skin';
       o.bind(headMesh.skeleton, headMesh.bindMatrix); headMesh.parent.add(o); made.push(o); parts[name] = o;
