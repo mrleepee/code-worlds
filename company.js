@@ -40,7 +40,7 @@ const fine = (at) => Array.isArray(at) && at.length === 4 && at.every((v) => Num
 export function heard(o) {
   if (!Number.isSafeInteger(o?.id) || typeof o.name !== 'string' || !o.name.trim() || typeof o.by !== 'string' || !Number.isFinite(o.t) || !fine(o.at) || (o.claude && !fine(o.claude))) return null;
   const text = (v) => (typeof v === 'string' ? v : '');
-  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, away: o.away === true || o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40), world: /^[a-z]{1,12}$/.test(o.world) ? o.world : '' };
+  return { id: o.id, name: o.name.slice(0, 30), by: o.by, t: o.t / 1000, at: o.at, claude: o.claude || null, flying: o.flying === true, asleep: o.asleep === true, away: o.away === true || o.asleep === true, thinking: o.thinking === true, view: text(o.view).slice(0, 20), commit: text(o.commit).slice(0, 40), world: /^[a-z]{1,12}$/.test(o.world) ? o.world : '', face: Number.isSafeInteger(o.face) && o.face > 0 ? o.face : 0 };
 }
 
 /** Moments of someone's walk. They arrive a few times a second and unevenly, so they are shown a little late, evenly, by the clock of whoever sent them. */

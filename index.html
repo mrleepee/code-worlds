@@ -5,13 +5,14 @@
 <title>Code city</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono&display=swap">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="works.css">
 <link rel="stylesheet" href="timeline.css">
 <link rel="stylesheet" href="planning.css">
 <link rel="stylesheet" href="together.css">
 <link rel="stylesheet" href="chat.css">
 <link rel="stylesheet" href="menu.css">
+<link rel="stylesheet" href="mirror.css">
 <style>
 :root{color-scheme:light;--blue:#0a377d;--ink:#33405a;--soft:#5a6780;--tint:#edf3fc;--coral:#ff2e5f;--coral-ink:#b8143f;--teal-ink:#146f82}
 *{box-sizing:border-box}
@@ -140,7 +141,8 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
     <button id="bTime"><b>Timeline</b><small>Watch the city grow, merge by merge</small></button></div></div>
   <div><h3>Explore</h3><div class="do" id="mExplore">
     <button id="bLevers"><b>Stop a service</b><small>See what goes wrong without it</small></button>
-    <button id="bSky" aria-pressed="false"><b>Names in the sky</b><small>See every area from afar, or press H</small></button></div>
+    <button id="bSky" aria-pressed="false"><b>Names in the sky</b><small>See every area from afar, or press H</small></button>
+    <button id="bFace"><b>Your face</b><small>Put it on your character, from a photo or two</small></button></div>
     <div class="row stories"><button id="stepsAgain">Show the first steps</button></div></div>
   <div><h3>Settings</h3>
     <div class="row pick moody" role="group" aria-label="Time of day"><button data-light="day">Day</button><button data-light="dusk">Dusk</button></div>
@@ -168,6 +170,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
 <section id="spec" class="panel" aria-label="Specification" hidden><header><h2>Specification</h2><button data-close="spec">Close</button></header><div></div></section>
 <section id="chat" class="panel" aria-label="Chat" hidden><header><h2>Chat</h2><button data-close="chat">Close</button></header><div></div></section>
 <section id="together" class="panel" aria-label="People" hidden><header><h2>People here</h2><button data-close="together">Close</button></header><div></div></section>
+<section id="face" class="panel" aria-label="Your face" hidden><header><h2>Your face</h2><button data-close="face">Close</button></header><div></div></section>
 <section id="history" class="panel" aria-label="Timeline" hidden><header><h2>The city, merge by merge</h2><button data-close="history">Close</button></header><div aria-live="polite"></div></section>
 <section id="time" class="panel" aria-label="Timeline" hidden>
   <header><h2 id="tTitle"></h2><span id="tCount"></span></header>

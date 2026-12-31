@@ -26,6 +26,7 @@ import { Plan } from './plans.js';
 import { openTimeline, TimeBar } from './timebar.js';
 import { colourOf as hueOf } from './company.js';
 import { atDoor } from './nav.js';
+import { Mirror } from './mirror.js';
 import { Together } from './together.js';
 
 const $ = (id) => document.getElementById(id);
@@ -509,7 +510,7 @@ let clock = 0, target = null;
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typing()) { $('hits').hidden = true; document.activeElement.blur(); return; }
-  if (e.key === 'Escape') { for (const id of ['menu', 'code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card', 'chat']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
+  if (e.key === 'Escape') { for (const id of ['face', 'menu', 'code', 'spec', 'map', 'help', 'levers', 'history', 'pulls', 'plans', 'together', 'talk', 'card', 'chat']) if (!$(id).hidden) { shut(id); document.activeElement?.blur?.(); return; }
     if (replay.on) replay.leave();
     $('hits').hidden = true; document.activeElement?.blur?.(); return; }
   if (replay.on && e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); replay.toggle(); return; }
@@ -932,12 +933,14 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
-const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, ground: groundAt, world: temple ? TEMPLE : circuit ? CIRCUIT : '', open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
-function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
+const mirror = new Mirror({ $, el, people, you, recall, remember, changed: () => together.showFace() });
+const together = new Together({ $, el, mirror, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, ground: groundAt, world: temple ? TEMPLE : circuit ? CIRCUIT : '', open: () => showTogether(), openFace: () => showFace(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
+function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat', 'face']) if (id !== what && !$(id).hidden) shut(id); }
 function showTogether() { clearFor('together'); together.show(); }
+function showFace() { clearFor('face'); open('face'); mirror.open(); }
 
 // ---- start ----
-$('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bFace').onclick = showFace; $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => open('help');
 // The menu goes away when something is chosen from it, but stays for the settings, and for a look at another panel from the bar.
 $('bMenu').onclick = () => {
@@ -1074,7 +1077,7 @@ if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, g
 if (!temple) Paths.load({ bare: circuit, $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { world, together, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { world, together, mirror, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 if (past) {
   nav.keep();                                                          // what is always there. The buildings come and go
   timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {

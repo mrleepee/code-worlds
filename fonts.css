@@ -1,0 +1,4 @@
+/* Ubuntu, in the web files that Canonical publishes at assets.ubuntu.com, unchanged. assets/fonts/LICENCE.txt says what you may do with them. */
+@font-face{font-family:Ubuntu;font-weight:100 800;font-display:swap;src:url(assets/fonts/Ubuntu-latin.woff2) format("woff2")}
+@font-face{font-family:Ubuntu;font-weight:100 800;font-display:swap;src:url(assets/fonts/Ubuntu-latin-extended.woff2) format("woff2");unicode-range:U+0100-024F,U+1E00-1EFF,U+20A0-20AB,U+20AD-20CF,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Ubuntu Mono";font-weight:100 700;font-display:swap;src:url(assets/fonts/UbuntuMono-latin.woff2) format("woff2")}
