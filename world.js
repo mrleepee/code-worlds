@@ -502,16 +502,34 @@ export function buildWorld(scene, data, kit, colliders) {
   return city;
 }
 
-/** Curves from a module's roof to everything it uses and everything that uses it. */
+/** What the lines between units read: the time, and how large a dot is at a distance of one metre. */
+export const flow = { clock: { value: 0 }, dot: { value: 0.001 } };
+const RUN = 24, PACE = 22;                                               // metres from one pulse to the next, and metres a second
+/** A line on which light runs the way the calls go. Each pulse is bright in front and fades behind, so it also tells the way when nothing moves. From afar a line stays wide enough to see. */
+const pulsing = (color) => new THREE.ShaderMaterial({
+  uniforms: { ...flow, color: { value: new THREE.Color(color) } },
+  vertexShader: `attribute float along; uniform float clock, dot; varying float vAt;
+    void main(){ vAt = along; float s = fract((along - clock * ${PACE.toFixed(1)}) / ${RUN.toFixed(1)}), far = length((modelViewMatrix * vec4(position, 1.)).xyz);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * (max(.13, 1.1 * dot * far) * (1. + 1.5 * pow(s, 5.)) - .13), 1.); }`,
+  fragmentShader: `uniform vec3 color; uniform float clock; varying float vAt;
+    void main(){ float s = fract((vAt - clock * ${PACE.toFixed(1)}) / ${RUN.toFixed(1)}), beat = pow(s, 5.) * smoothstep(1., .97, s);
+      gl_FragColor = vec4(mix(color * .62, color * 1.5 + .75, beat), 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+/** Curves from a unit's roof to everything it uses and everything that uses it. Light runs along them from whoever calls to whoever is called. */
 export function connections(m, byId) {
   const group = new THREE.Group(), roof = (k) => new THREE.Vector3(k.x, k.h + 1.5, k.z), from = roof(m);
-  for (const [ids, color] of [[m.out, '#1ba7bf'], [m.in, '#ff2e5f']]) {
+  for (const [ids, color, out] of [[m.out, '#1ba7bf', true], [m.in, '#ff2e5f', false]]) {
     const tubes = ids.map((id) => {
-      const to = roof(byId.get(id)), mid = from.clone().lerp(to, 0.5);
-      mid.y += 5 + from.distanceTo(to) * 0.22;
-      return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 28, 0.16, 6);
+      const to = roof(byId.get(id)), mid = from.clone().lerp(to, 0.5), far = from.distanceTo(to);
+      mid.y += 5 + far * 0.22;
+      const tube = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(...(out ? [from, mid, to] : [to, mid, from])), Math.round(Math.max(16, Math.min(110, far * 0.7))), 0.13, 6), { uv } = tube.attributes, along = new Float32Array(uv.count), long = tube.parameters.path.getLength();
+      for (let i = 0; i < uv.count; i++) along[i] = uv.getX(i) * long;
+      tube.setAttribute('along', new THREE.BufferAttribute(along, 1)); return tube;
     });
-    if (tubes.length) group.add(new THREE.Mesh(mergeGeometries(tubes), new THREE.MeshBasicMaterial({ color, fog: false })));
+    if (tubes.length) { const mesh = new THREE.Mesh(mergeGeometries(tubes), pulsing(color)); mesh.frustumCulled = false; group.add(mesh); }
   }
   return group;
 }

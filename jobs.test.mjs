@@ -36,15 +36,15 @@ test('what a function calls is told in the order it is written, each once', () =
   assert.match(jobs.ask(at('tasks.py', 1), HOW).text, /^I take id, and give back str\. Reading down the code, I call save\./);
 });
 test('what breaks is followed back through every caller to the way in from outside', () => {
-  assert.equal(jobs.ask(at('store.py', 1), WITHOUT).text, "3 functions need me, directly or through others, in 2 other buildings. From outside you would notice it at @post('/up').");
-  assert.match(jobs.ask(at('store.py'), WITHOUT).text, /^tasks would break first.* 2 of the 4 buildings\./);
+  assert.equal(jobs.ask(at('store.py', 1), WITHOUT).text, "3 functions need me, directly or through others, in 2 other units. From outside you would notice it at @post('/up').");
+  assert.match(jobs.ask(at('store.py'), WITHOUT).text, /^tasks would break first.* 2 of the 4 units\./);
 });
 test('someone with no known caller says so, and does not claim to be unused', () => {
   assert.match(jobs.ask(at('lone.py'), WITHOUT).text, /may still be run directly/);
   assert.match(jobs.ask(at('api.py', 0), WITHOUT).text, /^@post\('\/up'\) would stop working/);
 });
 test('a lead answers for the borough and names the boroughs it is joined to', () => {
-  assert.equal(jobs.ask({ kind: 'cast', id: 'lead desk' }, JOB).text, 'I am responsible for Front. Requests. That is 1 building in 1 district: Handlers.');
+  assert.equal(jobs.ask({ kind: 'cast', id: 'lead desk' }, JOB).text, 'I am responsible for Front. Requests. That is 1 unit in 1 district: Handlers.');
   assert.deepEqual(names(jobs.ask({ kind: 'cast', id: 'lead desk' }, WHO), 'Boroughs we depend on'), ['Yard']);
   assert.deepEqual(jobs.questions({ kind: 'cast', id: 'post' }), [JOB, PLACE, WHO]);
 });
@@ -54,7 +54,7 @@ test('nobody says it was never written down whom they work with', () => {
   const all = new Jobs(data), lead = all.ask({ kind: 'cast', id: 'lead desk' }, WHO), beside = all.ask({ kind: 'cast', id: 'extra' }, WHO);
   assert.equal(lead.text, 'No other borough imports anything of ours, and we import nothing of theirs. I work with the keepers in my own borough.');
   assert.deepEqual(names(lead, 'In my borough'), ['api']);
-  assert.match(beside.text, /^I work at tasks/); assert.deepEqual(names(beside, 'In this building'), ['tasks']); assert.deepEqual(names(beside, 'This building calls on them'), ['store']);
+  assert.match(beside.text, /^I work at tasks/); assert.deepEqual(names(beside, 'In this unit'), ['tasks']); assert.deepEqual(names(beside, 'This unit calls on them'), ['store']);
   assert.match(all.ask({ kind: 'crew', id: 'worker' }, WHO).text, /^I can't name anyone in particular/);
 });
 test('everyone answers every question they offer, and every colleague they name can be met', () => {

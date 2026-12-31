@@ -6,7 +6,7 @@ export function firstSteps({ person, example }) {
   return [
     { id: 'walk', title: 'Walk', how: '[W] [A] [S] [D], or click where you want to go. Drag to look around.' },
     { id: 'talk', title: 'Ask someone what they do', how: person ? `Follow the pink dots to the ${person} and press [E].` : 'Walk up to anyone and press [E].' },
-    { id: 'find', title: 'Look up a building', how: example ? `Press [/], type ${example} and pick it from the list. You are taken there.` : 'Press [/], type a name and pick it from the list. You are taken there.' },
+    { id: 'find', title: 'Look up a unit', how: example ? `Press [/], type ${example} and pick it from the list. You are taken there.` : 'Press [/], type a name and pick it from the list. You are taken there.' },
     ...(example ? [{ id: 'links', title: 'See what depends on it', how: `At ${example}, press [C]. Teal lines go to what it uses. Pink lines go to what uses it.` }] : []),
     { id: 'ask', title: 'Ask Claude anything else', how: 'Press [Q] and type a question. Claude reads the code to answer it.' },
   ];

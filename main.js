@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildWorld, connections } from './world.js';
+import { buildWorld, connections, flow } from './world.js';
 import { buildTemple, sort } from './temple.js';
 import { TempleMap } from './temple-map.js';
 import { BOARD, buildCircuit, neon } from './circuit.js';
@@ -10,7 +10,7 @@ import { NARRATOR, Voices, voiceOf } from './voices.js';
 import { Light } from './light.js';
 import { portrait } from './faces.js';
 import { ENDS, Sim } from './sim.js';
-import { JOB, Jobs, nameOf } from './jobs.js';
+import { JOB, Jobs, WHO, nameOf } from './jobs.js';
 import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { MODEL, makeClaude } from './companion.js';
@@ -107,7 +107,7 @@ const ride = new Ride(scene, world.tall, world.air ?? { x0: -112, x1: 112, z0: d
 
 // ---- panels ----
 const open = (id) => { $('menu').hidden = id !== 'menu'; $(id).hidden = false; };          // the menu makes way for whatever is opened
-const shut = (id) => { $(id).hidden = true; if (id === 'talk') { question?.abort(); talkingTo = topic = null; if (journey.state === 'talk') journey.state = 'paused'; } if (id === 'card') { clearLinks(); } renderer.domElement.focus({ preventScroll: true }); };
+const shut = (id) => { $(id).hidden = true; if (id === 'talk') { if (shown) clearLinks(); question?.abort(); talkingTo = topic = null; if (journey.state === 'talk') journey.state = 'paused'; } if (id === 'card') { clearLinks(); } renderer.domElement.focus({ preventScroll: true }); };
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => shut(b.dataset.close); });
 
 const sources = new Map();
@@ -139,15 +139,15 @@ async function showDifference(at) {
 const voices = new Voices(`data/${data.id}`);                         // a pull request's lines are recorded with those of its city
 let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
-function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '' }) {
+function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '', above = false }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
-  if (person) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
+  if (person && !above) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
     el('p', { textContent: text }), ...(note ? [el('p', { className: 'note', textContent: note })] : []), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
     el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
-  $('talk').classList.toggle('wide', groups.length > 0); $('talk').scrollTop = 0;
+  $('talk').classList.toggle('wide', groups.length > 0 && !above); $('talk').classList.toggle('aside', above); $('talk').scrollTop = 0;
   open('talk'); ($('talk').querySelector('.go') ?? $('talk').querySelector('.options button')).focus({ preventScroll: true });
   form?.querySelector('input').focus({ preventScroll: true });
 }
@@ -163,11 +163,12 @@ let cameFrom = null;
 function converse(ref, person = null, q = changes?.begins(ref) ?? JOB) {
   const { who, of } = jobs.who(ref), a = q === changes?.begins(ref) ? changes.ask(ref) : jobs.ask(ref, q), all = changes ? changes.questions(ref, jobs.questions(ref)) : jobs.questions(ref), m = ref.kind === 'module' || ref.kind === 'fn' ? byId.get(ref.id) : null, back = cameFrom && same(cameFrom.to, ref) ? cameFrom.from : null;
   asked = ref; if (person) did('talk');
+  const seen = q === WHO && overview(ref, person, a.groups); if (!seen && shown) clearLinks();
   const about = { ref, person, said: { q: a.q, text: a.text } };
-  talk({ who, about, of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, note: a.note, groups: a.groups, options: [
+  talk({ who, about, above: Boolean(seen), of: person || ref.kind !== 'fn' ? of : `${of}. Not at the bench, but there is a note`, person, voice: person && voiceOf(ref, jobs, person.look), title: a.q, text: a.text, note: a.note, groups: a.groups, options: [
     changes && works && ref.kind === 'module' && works.at >= 0 && changes.stops[works.at] === ref.id && works.at < changes.stops.length - 1 && ['Next stop', () => works.next(), true],
     ...all.filter((o) => o !== q).map((o) => [o, () => converse(ref, person, o)]),
-    a.code && [a.code.diff ? 'Show me the change' : 'Show me the code', () => showCode(a.code)], m && ['About this building', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
+    a.code && [a.code.diff ? 'Show me the change' : 'Show me the code', () => showCode(a.code)], m && ['About this unit', () => { shut('talk'); showModule(m); }], ['Ask Claude', () => askClaude(about)],
     ref.kind === 'guide' && ['Back to the story', tellStop, true], back && [`Back to ${jobs.who(back).who}`, () => meet(back)], ['Goodbye', () => shut('talk')]] });
 }
 let asked = null;
@@ -232,8 +233,18 @@ function askCast(person) {
   if (off) tellLever(off); else converse({ kind: 'cast', id: person.info.id }, person);
 }
 
-let links = null, linked = null, works = null, timebar = null;
-function clearLinks() { if (works) works.group.visible = true; world.trace?.(null); if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
+let links = null, linked = null, works = null, timebar = null, shown = null;      // shown: whose colleagues are being shown from above while they talk
+/** Fly up over someone's colleagues, with a line to each. Light runs along it the way the calls go. False if there is nobody to draw a line to. */
+function overview(ref, person, groups) {
+  const own = byId.get(ref.kind === 'cast' ? person?.info.module : ref.id), ends = new Map(), start = own ? own : person && { x: person.position.x, z: person.position.z, h: person.position.y + 2.4 }; if (!start || replay.on) return false;
+  const at = (to) => { if (to.kind === 'module' || to.kind === 'fn') return to.id === own?.id ? null : to.id; const c = castOf(to.kind === 'borough' ? jobs.lead(to.id)?.id : to.id); if (!c || c === person) return null; ends.set(c, { x: c.position.x, z: c.position.z, h: c.position.y + 2.4 }); return c; };
+  const to = (way) => [...new Set(groups.filter((g) => g.way === way).flatMap((g) => g.ends.map(at)).filter((id) => id && !byId.get(id)?.absent))], node = { ...start, id: own?.id ?? null, in: to('in'), out: to('out') };
+  if (!node.in.length && !node.out.length) return false;
+  clearLinks(); did('links'); if (works) works.group.visible = false;
+  const whole = { get: (id) => byId.get(id) ?? ends.get(id) }; node.ends = [node, ...[...node.in, ...node.out].map(whole.get)];
+  links = own && world.trace ? world.trace(node) : connections(node, whole); scene.add(links); shown = look.over = node; return true;
+}
+function clearLinks() { shown = null; if (works) works.group.visible = true; world.trace?.(null); if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
 function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = world.trace ? world.trace(m) : connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
 /** A building that is only planned has no code to tell anything from. */
@@ -373,7 +384,7 @@ function tellStop() {
   for (const name of stop.out ?? []) sendBeam(courier.position, world.ships[name]);
   talk({ who: guide.name, of: stop.out?.length ? `${guide.of}, calling ${stop.out.join(' and ')}` : guide.of, person: courier, voice: ROLES.courier.voice, about: { ref: stop.at[0] !== '@' ? { kind: 'module', id: stop.at } : castOf(stop.at.slice(1)) ? { kind: 'cast', id: stop.at.slice(1) } : { kind: 'city' }, said: { q: stop.title, text: stop.say } }, title: stop.title, text: stop.say, options: [
     [last ? `Thank the ${guide.name.toLowerCase()}` : 'Carry on', nextStop, true], stop.code && ['Show me the code', () => showCode(stop.code)],
-    stop.at[0] !== '@' && ['About this building', () => showModule(byId.get(stop.at))], [JOB, () => converse({ kind: 'guide', id: journey.story.id }, courier)]] });
+    stop.at[0] !== '@' && ['About this unit', () => showModule(byId.get(stop.at))], [JOB, () => converse({ kind: 'guide', id: journey.story.id }, courier)]] });
 }
 function sendBeam(from, to) {
   const a = from.clone().setY(3), mid = a.clone().lerp(to, 0.5); mid.y = 46;
@@ -654,7 +665,7 @@ function closeUp(dt) {
   const lens = WIDE + zoom + (CLOSE - WIDE - zoom) * shot.at;
   if (Math.abs(camera.fov - lens) > 0.01) { camera.fov = lens; camera.updateProjectionMatrix(); }
   if (!shot.who) return;
-  const on = talkingTo === shot.who && !$('talk').hidden && $('card').hidden && $('levers').hidden && $('map').hidden;
+  const on = talkingTo === shot.who && !shown && !$('talk').hidden && $('card').hidden && $('levers').hidden && $('map').hidden;
   shot.v += ((on ? 1 : -1) - shot.v) * Math.min(1, dt * 5);                              // turns round gently if you leave half way in
   shot.t = calm.matches ? Number(on) : Math.max(0, Math.min(1, shot.t + (dt * shot.v) / 1.05)); shot.at = THREE.MathUtils.smootherstep(shot.t, 0, 1);
   if (!shot.t) { if (talkingTo !== shot.who) { shot.who.close(false); shot.who = null; } }
@@ -699,13 +710,14 @@ function moveCamera(dt) {
   camera.position.copy(aim).addScaledVector(dir, look.d);
   if (temple) camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 1);       // going down the stairs, it stays above them
   // Showing connections lifts the view until you walk again.
-  look.rise = glide(rise, look.over ? 1 : 0, 0.8, dt);
+  if (shown && look.over !== shown) clearLinks();                     // you walked, or went elsewhere
+  look.rise = glide(rise, look.over ? 1 : 0, shown ? 1.4 : 0.8, dt);
   if (look.over) look.from = look.over;
   if (look.rise > 0.002 && look.from) {
-    const m = look.from, ends = [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], frame = timebar && !m.id ? timebar.frame(ends, camera) : null, mid = frame?.mid ?? ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
-    const wide = frame?.wide ?? Math.min(170, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
-    const focus = new THREE.Vector3(mid[0], temple ? groundAt(...mid) : 0, mid[1]).addScaledVector(right, $('card').hidden ? 0 : wide * 0.24);
-    if (frame) focus.addScaledVector(right, -wide * frame.left).add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * frame.down)); else if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); }      // its panel is on the left, and what is said is below
+    const m = look.from, ends = m.ends ?? [m, ...[...m.in, ...m.out].map((id) => byId.get(id))], frame = timebar && !m.id ? timebar.frame(ends, camera) : null, mid = frame?.mid ?? ends.reduce((s, e) => [s[0] + e.x / ends.length, s[1] + e.z / ends.length], [0, 0]);
+    const wide = frame?.wide ?? Math.min(300, 34 + Math.max(...ends.map((e) => Math.hypot(e.x - mid[0], e.z - mid[1]))) * 0.9), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw));
+    const focus = new THREE.Vector3(mid[0], temple ? groundAt(...mid) : 0, mid[1]).addScaledVector(right, $('card').hidden && !(shown && innerWidth > 820) ? 0 : wide * 0.24);
+    if (frame) focus.addScaledVector(right, -wide * frame.left).add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * frame.down)); else if (works && innerWidth > 820) { focus.addScaledVector(right, -wide * 0.2); if (!$('talk').hidden && !shown) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.28)); } else if (shown && innerWidth <= 820) focus.add(new THREE.Vector3(Math.sin(look.yaw), 0, Math.cos(look.yaw)).multiplyScalar(wide * 0.24));      // its panel is on the left, and what is said is below
     camera.position.lerp(new THREE.Vector3(focus.x + Math.sin(look.yaw) * wide * 0.75, focus.y + wide * 0.95, focus.z + Math.cos(look.yaw) * wide * 0.75), look.rise);
     aim2.copy(aim).lerp(focus, look.rise); camera.lookAt(aim2);
   } else camera.lookAt(aim);
@@ -816,7 +828,7 @@ function updateWhere() {
   const { x, z } = you.position; let a, b; const ward = inside ? jobs.ward(inside.id) : world.wardAt(x, z), sides = [-12, 12].map((s) => world.wardAt(s, z));
   if (inside) { a = inside.name; b = `${districtOf.get(inside.district).label}, ${ward.name}. ${num(inside.lines)} lines${inside.benches.length < inside.fns.length ? `, ${inside.benches.length} of ${inside.fns.length} functions and types on show` : ''}`; } else if (z > -22) [a, b] = PLACE_NAMES[quay]; else if (gate && z > -31) [a, b] = PLACE_NAMES[gate]; else {
     const d = data.districts.find((q) => x > q.x0 && x < q.x1 && z < q.z0 && z > q.z1), s = data.plazas.find((q) => z < q.z0 && z > q.z1);
-    if (d) { a = ward?.name ?? d.label; const n = d.modules.filter((id) => !byId.get(id).absent).length; b = `${ward?.of ? `${capital(ward.of)}. ` : ""}${d.label}, ${n} ${n === 1 ? 'building' : 'buildings'}`; } else if (s) [a, b] = PLACE_NAMES[`square ${s.id}`]; else { a = 'The avenue'; b = sides[0] && sides[1] && sides[0] !== sides[1] ? `${sides[0].name} to the west, ${sides[1].name} to the east` : (sides[0] ?? sides[1])?.name ?? ''; }
+    if (d) { a = ward?.name ?? d.label; const n = d.modules.filter((id) => !byId.get(id).absent).length; b = `${ward?.of ? `${capital(ward.of)}. ` : ""}${d.label}, ${n} ${n === 1 ? 'unit' : 'units'}`; } else if (s) [a, b] = PLACE_NAMES[`square ${s.id}`]; else { a = 'The avenue'; b = sides[0] && sides[1] && sides[0] !== sides[1] ? `${sides[0].name} to the west, ${sides[1].name} to the east` : (sides[0] ?? sides[1])?.name ?? ''; }
   }
   if (a + b !== shownWhere) { shownWhere = a + b; $('where').querySelector('b').textContent = a; $('where').querySelector('span').textContent = b; $('where').style.borderLeft = ward ? `8px solid ${ward.color}` : ''; }
 }
@@ -1018,11 +1030,11 @@ function updateSteps() {
 $('stepsClose').onclick = () => { progress.close(); thisTime.set(progress.keep); renderer.domElement.focus({ preventScroll: true }); };
 $('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; thisTime.set(progress.keep); };
 
-function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); if (world.screen) renderer.getDrawingBufferSize(world.screen.value); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); if (world.screen) renderer.getDrawingBufferSize(world.screen.value); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); flow.dot.value = Math.tan(THREE.MathUtils.degToRad(WIDE / 2)) * 2 / innerHeight; }
 addEventListener('resize', size); size();
 
 function step(dt) {
-  clock += dt; paths?.tick(dt);
+  clock += dt; if (!calm.matches) flow.clock.value += dt; paths?.tick(dt);
   const { x, z } = you.position; movePlayer(dt); countWalk({ x, z }); updateJourney(dt);
   const p = you.position;
   const within = (m, by) => Math.abs(p.x - m.x) < m.w / 2 + by && Math.abs(p.z - m.z) < m.d / 2 + by;

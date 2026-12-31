@@ -50,6 +50,8 @@ button:hover{background:#dbe7f9}button.go{background:var(--blue);color:#fff}butt
 .groups button.more{font-size:14.5px;min-height:36px;padding:5px 10px}#talk .groups p.more{font-size:14.5px;margin:2px 10px;color:var(--soft)}
 @media(max-width:820px){#talk{padding:14px 16px 16px}#talk.wide .options{position:static;margin:0;padding:12px 0 0}#talk .options button{padding:6px 11px;font-size:15px}}
 .ward{display:flex;gap:8px;align-items:center;font-size:14.5px;margin-top:4px}.ward i{width:14px;height:14px;border-radius:4px;flex:none}
+/* beside the view from above, not over it */
+@media(min-width:821px){#view~#left~#talk.aside{left:auto;right:18px;top:76px;bottom:auto;transform:none;width:390px;max-height:calc(100vh - 100px);padding:18px 18px 20px}#talk.aside .groups{grid-template-columns:1fr}#view~#left~#talk.aside .options{position:sticky;bottom:-20px;margin:0 -18px -20px;padding:12px 18px 18px;background:#fff;border-top:1px solid #dbe5f3}#talk.aside .options button{padding:6px 11px;font-size:15px}}
 #card{right:18px;top:76px;bottom:24px;width:min(390px,calc(100vw - 36px));padding:20px;overflow:auto;display:flex;flex-direction:column;gap:14px}
 #card h2{font-size:22px;overflow-wrap:anywhere}#card .path{font:14px "Ubuntu Mono",monospace;color:var(--soft);overflow-wrap:anywhere}
 #card dl{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0}#card dl div{background:var(--tint);border-radius:8px;padding:8px 12px}#card dt{font-size:13.5px;color:var(--soft)}#card dd{margin:0;font-weight:700;color:var(--blue);font-size:19px;font-variant-numeric:tabular-nums}
@@ -126,7 +128,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
   <div id="find"><input type="search" placeholder="Find a module or function" aria-label="Find a module or function" autocomplete="off"><div id="hits" hidden></div></div>
   <button id="bAsk">Ask Claude</button><button id="bMap">Map</button><button id="bRide" aria-pressed="false">Fly</button><button id="bTogether" aria-pressed="false">People</button><button id="bMenu" aria-expanded="false" aria-controls="menu">Menu</button>
 </div>
-<section id="here" class="panel" aria-label="The building you are at" hidden><b></b><div class="row"></div></section>
+<section id="here" class="panel" aria-label="The unit you are at" hidden><b></b><div class="row"></div></section>
 <section id="menu" class="panel" aria-label="Menu" hidden>
   <header><h2>Menu</h2><div class="row"><button id="bHelp">Help</button><button data-close="menu">Close</button></div></header>
   <div id="mCity"><h3>City</h3><p></p><p class="others"></p>
@@ -245,7 +247,7 @@ body:has(#start:not([hidden])) :is(#left,#tools){visibility:hidden}
   <div class="row stories"><button id="bFree">Explore on my own</button></div>
   <p class="others"></p>
 </div></section>
-<div id="load">Building the city</div>
+<div id="load">Loading the world</div>
 <script type="module" src="main.js"></script>
 </body>
 </html>

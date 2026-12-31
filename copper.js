@@ -70,9 +70,9 @@ export class Copper {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position + across * wide, 1.); }`,
       fragmentShader: `varying vec3 vC; varying float vD, vS, vA, vN; flat varying vec4 vG; uniform float clock, dimmed;
         void main(){
-          float on = vG.x * step(vG.y - .3, vD), s = fract((vD - clock * 20.) / 26.), beat = smoothstep(0., .12, s) * smoothstep(.34, .12, s);
+          float on = vG.x * step(vG.y - .3, vD), s = fract((vD - clock * 22.) / 24.), beat = pow(s, 4.) * smoothstep(1., .97, s);
           float run = fract((vD - clock * 9.) / 420. + vN * .381966), now = smoothstep(.988, .996, run) * smoothstep(1., .998, run) * step(.001, clock);
-          vec3 c = vC * (.46 * dimmed * vG.z + on * (.7 + 1.4 * beat) + now * 1.6 * dimmed) + vec3(1.) * (on * beat * .4 + now * .35 * dimmed);
+          vec3 c = vC * (.46 * dimmed * vG.z + on * (.5 + 2.4 * beat) + now * 1.6 * dimmed) + vec3(1.) * (on * beat * .7 + now * .35 * dimmed);
           gl_FragColor = vec4(c, vA * smoothstep(1., .5, abs(vS)) * (.55 + .45 * step(.01, on + now)));
           ${END} }`,
     }));

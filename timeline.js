@@ -3,7 +3,7 @@
 import { CHANGE, Changes } from './changes.js';
 import { count, listed } from './jobs.js';
 
-export const HISTORY = 'What has happened to this building?', OURS = 'What has happened in this borough?';
+export const HISTORY = 'What has happened to this unit?', OURS = 'What has happened in this borough?';
 const day = (text) => new Date(text).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const QUIET = ['words', 'unread'];                                    // changes that don't count as altering a building
 
@@ -29,7 +29,7 @@ export class Timeline {
   /** What a merge built, altered and took down, in a few words. */
   sum(at) {
     const s = this.steps[at], parts = [s.new && `built ${s.new}`, s.changed && `changed ${s.changed}`, s.gone && `took down ${s.gone}`].filter(Boolean);
-    return parts.length ? `${listed(parts)} ${parts.at(-1).endsWith(' 1') ? 'building' : 'buildings'}` : 'changed no building';
+    return parts.length ? `${listed(parts)} ${parts.at(-1).endsWith(' 1') ? 'unit' : 'units'}` : 'changed no unit';
   }
 }
 
@@ -45,13 +45,13 @@ export class Moment extends Changes {
   ask(ref) {
     if (ref.kind === 'run') return super.ask(ref);
     if (ref.kind === 'module') return { q: HISTORY, groups: [], code: this.code(ref.id), ...this.tell(ref.id) };
-    const p = this.jobs.person(ref); return { q: OURS, groups: [], code: null, ...(p?.leads ? this.tellBorough(p.borough) : { text: 'I can’t tell. The timeline follows the buildings, so ask at their doors.' }) };
+    const p = this.jobs.person(ref); return { q: OURS, groups: [], code: null, ...(p?.leads ? this.tellBorough(p.borough) : { text: 'I can’t tell. The timeline follows the units, so ask the keepers of those.' }) };
   }
 
   /** What this merge did to a building, and then how it came to be what it is. */
   tell(id) {
     const { timeline: t, at } = this, all = t.past(id, at), now = t.then(id, at);
-    if (!now) return { text: all.length ? `This building was taken down in ${t.name(all.at(-1).at)}.` : 'This building isn’t there yet.' };
+    if (!now) return { text: all.length ? `This unit was taken down in ${t.name(all.at(-1).at)}.` : 'This unit isn’t there yet.' };
     const m = this.modules[id], size = m?.plus === undefined ? '' : `, with ${count(m.plus, 'line')} put in and ${m.minus} taken out`, lines = [];
     if (!m) lines.push(this.touched[id] ? 'This merge leaves my code as it is, but changes something I rely on.' : 'This merge leaves me as I am.');
     else if (m.status === 'gone') lines.push(`This merge takes me down.${m.now ? ` What was in here goes to ${this.jobs.short(m.now)}.` : ''}`);
@@ -61,14 +61,14 @@ export class Moment extends Changes {
     else lines.push(`This merge changes me${size}.`);
     const begun = all.findLast((l) => l.status === 'new' || l.status === 'stood'), since = all.slice(all.indexOf(begun) + 1).filter((l) => l.status === 'changed'), before = all.slice(0, all.indexOf(begun));
     if (begun?.status === 'stood') lines.push('I was here before this timeline begins.'); else if (begun && begun.at !== at) lines.push(`I was built in ${t.name(begun.at)}, on ${t.day(begun.at)}.`);
-    if (before.some((l) => l.status === 'gone')) lines.push('A building of this name stood here earlier, and was taken down.');
+    if (before.some((l) => l.status === 'gone')) lines.push('A unit of this name stood here earlier, and was taken down.');
     if (begun && begun.at !== at) {
       const earlier = since.filter((l) => l.at < at).length;
       if (m?.status !== 'gone' || earlier) lines.push(earlier ? `${since.length > earlier ? 'Before this, ' : 'Since then, '}${count(earlier, 'merge has', 'merges have')} changed me.` : since.length ? 'Nothing had changed me before.' : 'Nothing has changed me since.');
       if (now.status !== 'gone' && begun.lines !== now.lines) lines.push(`I had ${count(begun.lines, 'line')} then, and have ${now.lines.toLocaleString('en-GB')} now.`);
     }
     const seen = all.filter((l) => l.at >= 0 && !QUIET.includes(l.status)).toReversed();
-    return { text: lines.join(' '), groups: seen.length > 1 || (seen.length && seen[0].at !== at) ? this.jobs.group('The merges that shaped this building, latest first', seen.map((l) => ({
+    return { text: lines.join(' '), groups: seen.length > 1 || (seen.length && seen[0].at !== at) ? this.jobs.group('The merges that shaped this unit, latest first', seen.map((l) => ({
       ref: { kind: 'step', at: l.at }, name: `${t.name(l.at)} ${t.steps[l.at].title}`, at: '', why: `${{ new: 'built me', gone: 'took me down', changed: 'changed me' }[l.status]} on ${t.day(l.at)}${l.plus === undefined ? '' : `, +${l.plus} −${l.minus}`}`, code: this.lines(id, l) }))) : [] };
   }
   lines(id, life) { return life.diff ? { diff: life.diff, path: `${this.world.root === '.' ? '' : `${this.world.root}/`}${id}` } : null; }
@@ -77,8 +77,8 @@ export class Moment extends Changes {
     const { timeline: t, at } = this, ids = this.jobs.boroughs.get(borough).districts.flatMap((d) => this.jobs.districts.get(d).modules), here = ids.filter((id) => t.then(id, at) && t.then(id, at).status !== 'gone');
     const hit = ids.filter((id) => this.modules[id] && !QUIET.includes(this.modules[id].status)), kinds = [['new', 'builds'], ['changed', 'changes'], ['gone', 'takes down']].flatMap(([s, verb]) => { const n = hit.filter((id) => this.modules[id].status === s).length; return n ? [`${verb} ${n}`] : []; });
     const first = Math.min(...ids.flatMap((id) => (this.timeline.lives[id] ?? []).map((l) => l.at)));
-    const age = first > at ? 'Nobody has built here yet.' : `${here.length ? `We have ${count(here.length, 'building')} now` : 'Nothing stands here now'}${first >= 0 ? `. The first came with ${t.name(first)}, on ${t.day(first)}.` : ', and there were some before this timeline begins.'}`;
-    return { text: `${age} ${kinds.length ? `Here this merge ${listed(kinds)}.` : 'This merge changes none of our buildings.'}`, groups: this.people('What it does here', hit) };
+    const age = first > at ? 'Nobody has built here yet.' : `${here.length ? `We have ${count(here.length, 'unit')} now` : 'Nothing stands here now'}${first >= 0 ? `. The first came with ${t.name(first)}, on ${t.day(first)}.` : ', and there were some before this timeline begins.'}`;
+    return { text: `${age} ${kinds.length ? `Here this merge ${listed(kinds)}.` : 'This merge changes none of our units.'}`, groups: this.people('What it does here', hit) };
   }
 
   summary() {

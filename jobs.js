@@ -1,4 +1,4 @@
-// What everyone in the city knows about their job. All of it comes from world.json, and nothing here draws anything.
+// What everyone knows about their job, whichever world the code stands in: a module is a unit here, not a building. All of it comes from world.json, and nothing here draws anything.
 //
 // A person is a ref: { kind: 'module', id }, { kind: 'fn', id, fn }, { kind: 'cast', id }, { kind: 'borough', id },
 // { kind: 'run', from, to }, { kind: 'crew', id } or { kind: 'guide', id }. ask(ref, question) gives { q, text, groups, code }.
@@ -89,7 +89,8 @@ export class Jobs {
     return { n: 0, text: took.length ? `takes ${listed(took)}` : 'imports it', code: null };
   }
   place(id, fn) { const f = this.modules[id].fns[fn]; return { module: id, a: f.a, b: f.b }; }
-  group(title, people, all = null) { return people.length ? [{ title, more: Math.max(0, people.length - MOST), all, people: people.slice(0, MOST) }] : []; }
+  /** People under a heading. `way` is which way the calls go: 'in' if these call on whoever is speaking, 'out' if they are called. `ends` is all of them, for the lines. */
+  group(title, people, all = null, way = null) { return people.length ? [{ title, more: Math.max(0, people.length - MOST), all, people: people.slice(0, MOST), ...(way && { way, ends: people.map((p) => p.ref) }) }] : []; }
   asPerson(id, why, code) { return { ref: { kind: 'module', id }, name: this.short(id), at: this.district(id).label, why, code }; }
 
   /** Those written down as working with this ref, seen from the other side. */
@@ -150,26 +151,26 @@ export class Jobs {
       const known = front.filter((r) => r.by), routes = m.fns.filter((f) => f.via), methods = m.fns.filter((f) => f.k !== 'class').length;
       if (!m.fns.length) return { text: `There are no functions here, only ${count(m.lines, 'line')} that run when the file is loaded.`, code: { module: id, a: 1, b: m.lines } };
       const top = known[0] ?? front[0], steps = this.steps(id, top.i), it = top.f.says ? 'It' : nameOf(top.f), lines = [];   // whoever was quoted is "it"
-      lines.push(known.length ? `Others mostly come here for ${listed(known.slice(0, 3).map((r) => nameOf(r.f)))}.` : routes.length ? `Nobody else in the code calls my functions by name. They are started from outside, by ${this.doors(routes.map((f) => f.via))}.` : 'I found no calls into this building from anywhere else.');
+      lines.push(known.length ? `Others mostly come here for ${listed(known.slice(0, 3).map((r) => nameOf(r.f)))}.` : routes.length ? `Nobody else in the code calls my functions by name. They are started from outside, by ${this.doors(routes.map((f) => f.via))}.` : 'I found no calls to me from anywhere else.');
       if (top.f.says) lines.push(`${nameOf(top.f)} says: “${this.brief(top.f, 200)}”`);
       lines.push(steps.length ? `${it} calls ${this.spoken(steps)}, reading down the code.` : top.f.k === 'class' ? `${it} has ${count(m.fns.filter((f) => f.o === top.f.n).length, 'method')}.` : `${it} calls on nobody else that I can see.`);
       if (methods > 1) lines.push(`${count(methods, 'function')} work in here. Go in and ask them.`);
-      return { text: lines.join(' '), code: this.place(id, top.i), groups: this.group('Ask one of them', front.filter((r) => r.f.k !== 'class').slice(0, MOST).map((r) => ({ ref: { kind: 'fn', id, fn: r.i }, name: nameOf(r.f), at: '', why: r.by ? `called from ${count(r.by, 'other building')}` : r.f.via ? `started by ${r.f.via}` : count(r.f.b - r.f.a + 1, 'line'), code: null }))) };
+      return { text: lines.join(' '), code: this.place(id, top.i), groups: this.group('Ask one of them', front.filter((r) => r.f.k !== 'class').slice(0, MOST).map((r) => ({ ref: { kind: 'fn', id, fn: r.i }, name: nameOf(r.f), at: '', why: r.by ? `called from ${count(r.by, 'other')}` : r.f.via ? `started by ${r.f.via}` : count(r.f.b - r.f.a + 1, 'line'), code: null }))) };
     }
     if (q === WHO) {
       const callers = m.in.map((c) => [c, this.reason(c, id)]).sort((a, b) => b[1].n - a[1].n), called = m.out.map((c) => [c, this.reason(id, c)]).sort((a, b) => b[1].n - a[1].n);
       const keepers = [...this.named('module', id), ...this.servers(m.libs ?? [])].filter((p, i, all) => all.findIndex((o) => o.ref.id === p.ref.id) === i);
-      const text = m.in.length + m.out.length ? `${m.in.length ? count(m.in.length, 'building calls on me', 'buildings call on me') : 'No other building calls on me'}, and ${m.out.length ? `I call on ${m.out.length}` : 'I call on none'}. ${m.in.length + m.out.length > 1 ? 'Those I deal with most come first.' : ''}`.trim()
-        : `No other building here imports me, and I import none.${m.libs?.length ? ` I use ${listed(m.libs.slice(0, 4))}, from outside the city.` : ''}`;
-      return { text, groups: [...this.group('They call on me', callers.map(([c, r]) => this.asPerson(c, r.text, r.code)), id), ...this.group('I call on them', called.map(([c, r]) => this.asPerson(c, r.text.startsWith('takes') || r.text === 'imports it' ? r.text.replace('takes', 'I take').replace('imports it', 'I import it') : r.text, r.code)), id), ...this.group('Keepers I deal with', keepers)] };
+      const text = m.in.length + m.out.length ? `${m.in.length ? count(m.in.length, 'other calls on me', 'others call on me') : 'Nobody else calls on me'} and I call on ${m.out.length ? count(m.out.length, 'other') : 'nobody'}.`
+        : `Nobody else here imports me, and I import nobody.${m.libs?.length ? ` I use ${listed(m.libs.slice(0, 4))}, from outside.` : ''}`;
+      return { text, groups: [...this.group('They call on me', callers.map(([c, r]) => this.asPerson(c, r.text, r.code)), id, 'in'), ...this.group('I call on them', called.map(([c, r]) => this.asPerson(c, r.text.startsWith('takes') || r.text === 'imports it' ? r.text.replace('takes', 'I take').replace('imports it', 'I import it') : r.text, r.code)), id, 'out'), ...this.group('Keepers I deal with', keepers)] };
     }
     const reach = this.above(id, [...m.fns.keys()]);
     if (!m.in.length) {
       const doors = this.doors(m.fns.map((f) => f.via).filter(Boolean));
-      return { text: doors ? `Nothing else in the code imports me, but ${doors} would stop working.` : `Nothing else in the package imports me, so no other building would notice. ${m.exported ? 'I am meant to be run or imported from outside, so whoever does that would.' : 'I may still be run directly, by a person or a script.'}` };
+      return { text: doors ? `Nothing else in the code imports me, but ${doors} would stop working.` : `Nothing else in the package imports me, so nobody else here would notice. ${m.exported ? 'I am meant to be run or imported from outside, so whoever does that would.' : 'I may still be run directly, by a person or a script.'}` };
     }
     const far = new Set([...m.in, ...reach.modules]).size, doors = this.doors(reach.doors);
-    return { text: `${some(m.in.map((c) => this.short(c)), 4)} would break first, because they import me.${far > m.in.length ? ` Follow the calls back from there and it is ${far} of the ${Object.keys(this.modules).length} buildings.` : ''}${doors ? ` From outside you would notice it at ${doors}.` : ''} ${m.tests ? `${count(m.tests, 'test file')} would tell you.` : 'No test imports me, so no test would tell you.'}`, groups: [] };
+    return { text: `${some(m.in.map((c) => this.short(c)), 4)} would break first, because they import me.${far > m.in.length ? ` Follow the calls back from there and it is ${far} of the ${Object.keys(this.modules).length} units.` : ''}${doors ? ` From outside you would notice it at ${doors}.` : ''} ${m.tests ? `${count(m.tests, 'test file')} would tell you.` : 'No test imports me, so no test would tell you.'}`, groups: [] };
   }
 
   // ---- someone at a workbench ----
@@ -181,23 +182,23 @@ export class Jobs {
     if (q === HOW) {
       const steps = this.steps(id, at), size = `It is ${count(f.b - f.a + 1, 'line')} of code.`;
       if (isType) return { text: `${methods.length ? `My work is done by ${count(methods.length, 'method')}: ${some(methods.map(([g]) => g.n), 6)}.` : 'I have no methods. I only hold values together.'} ${size}`, code };
-      return { text: `${this.takes(f)} ${steps.length ? `Reading down the code, I call ${this.spoken(steps)}.` : 'I call no other function in the city that I can be sure of.'} ${size}`, code };
+      return { text: `${this.takes(f)} ${steps.length ? `Reading down the code, I call ${this.spoken(steps)}.` : 'I call no other function here that I can be sure of.'} ${size}`, code };
     }
-    const person = ([c, i]) => (i < 0 ? this.asPerson(c, 'calls me when it is loaded', null) : { ref: { kind: 'fn', id: c, fn: i }, name: nameOf(this.modules[c].fns[i]), at: c === id ? 'in this building' : this.short(c), why: this.brief(this.modules[c].fns[i], 90), code: null });
+    const person = ([c, i]) => (i < 0 ? this.asPerson(c, 'calls me when it is loaded', null) : { ref: { kind: 'fn', id: c, fn: i }, name: nameOf(this.modules[c].fns[i]), at: c === id ? 'in this unit' : this.short(c), why: this.brief(this.modules[c].fns[i], 90), code: null });
     if (q === WHO) {
       const steps = this.steps(id, at), text = [f.via && `I am started from outside, by ${f.via}.`, callers.length ? `${count(callers.length, 'function calls', 'functions call')} me.` : !f.via && 'I found no call to me in the code, though there may be one that can\'t be read from it.', steps.length ? `I call on ${steps.length}.` : 'I call on nobody else here.'].filter(Boolean).join(' ');
-      return { text, groups: [...this.group('They call on me', callers.map(person)), ...this.group('I call on them', steps.map((s) => person([s.id, s.fn])))] };
+      return { text, groups: [...this.group('They call on me', callers.map(person), null, 'in'), ...this.group('I call on them', steps.map((s) => person([s.id, s.fn])), null, 'out')] };
     }
     const reach = this.above(id, isType ? [at, ...methods.map(([, i]) => i)] : [at]), doors = this.doors([...new Set([f.via, ...reach.doors].filter(Boolean))]);
     if (!reach.fns) return { text: f.via ? `${f.via} would stop working. Nothing else in the code calls me.` : 'I know of nobody who calls me, so I can\'t say. Search for my name before you take me out.', code };
-    return { text: `${count(reach.fns, 'function needs me', 'functions need me')}, directly or through others${reach.modules.size ? `, in ${count(reach.modules.size, 'other building')}` : ', all in this building'}.${doors ? ` From outside you would notice it at ${doors}.` : ''}`, code };
+    return { text: `${count(reach.fns, 'function needs me', 'functions need me')}, directly or through others${reach.modules.size ? `, in ${count(reach.modules.size, 'other unit')}` : ', all in this unit'}.${doors ? ` From outside you would notice it at ${doors}.` : ''}`, code };
   }
 
   // ---- a runner between two buildings ----
   askRunner({ from, to }, q) {
     const r = this.reason(from, to), a = this.short(from), b = this.short(to);
     if (q === JOB) return { text: r.n ? `I am responsible for the way from ${a} to ${b}. There, ${r.main}, and I carry the call.${r.n > 1 ? ` There ${r.n > 2 ? `are ${r.n - 1} more calls` : 'is one more call'} like it.` : ''}` : `I am responsible for the way from ${a} to ${b}. The first ${r.text.replace('imports it', 'imports the second')}, and I bring it back.`, code: r.code };
-    return { text: 'Only the two buildings I run between.', groups: this.group('My two ends', [this.asPerson(from, 'I set out from here', r.code), this.asPerson(to, 'I am sent here', null)]) };
+    return { text: 'Only the two I run between.', groups: this.group('My two ends', [this.asPerson(from, 'I set out from here', r.code), this.asPerson(to, 'I am sent here', null)]) };
   }
 
   // ---- landmark keepers, borough leads, guides and the crew ----
@@ -219,12 +220,12 @@ export class Jobs {
   askPerson(ref, q) {
     const p = this.person(ref), said = p.talk.find((t) => t.q === q), ward = this.boroughs.get(p.borough), mine = ward?.districts.flatMap((d) => this.districts.get(d).modules) ?? [];
     if (said) return { text: q !== JOB || /^I(['’]m)?\s/.test(said.a) ? said.a : `I am responsible for ${ref.kind === 'cast' ? `${p.of}. ` : 'this: '}${said.a}`, code: said.code };
-    const size = mine.length ? `That is ${count(mine.length, 'building')} in ${count(ward.districts.length, 'district')}: ${listed(ward.districts.map((d) => this.districts.get(d).label))}.` : '';
+    const size = mine.length ? `That is ${count(mine.length, 'unit')} in ${count(ward.districts.length, 'district')}: ${listed(ward.districts.map((d) => this.districts.get(d).label))}.` : '';
     if (q === PLACE || (q === JOB && p.leads)) return { text: `${q === JOB ? 'I am responsible for ' : ''}${ward.name}. ${ward.about} ${size}`.replaceAll('  ', ' ').trim() };
     if (q === JOB) return { text: `I am responsible for ${p.of} here.` };
     if (q === HOW) {
-      const busy = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length)[0], big = [...mine].sort((a, b) => this.modules[b].lines - this.modules[a].lines)[0], libs = ward.uses.slice(0, 4).map(([lib, n]) => `${lib} (${count(n, 'building')})`);
-      const text = `${libs.length ? `From outside the city we use ${listed(libs)}.` : 'We use nothing from outside the city.'}${this.modules[busy].in.length ? ` The building most others depend on is ${this.short(busy)}, with ${this.modules[busy].in.length}.` : ''} The largest is ${this.short(big)}, with ${count(this.modules[big].lines, 'line')}.`;
+      const busy = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length)[0], big = [...mine].sort((a, b) => this.modules[b].lines - this.modules[a].lines)[0], libs = ward.uses.slice(0, 4).map(([lib, n]) => `${lib} (${count(n, 'unit')})`);
+      const text = `${libs.length ? `From outside we use ${listed(libs)}.` : 'We use nothing from outside.'}${this.modules[busy].in.length ? ` The one most others depend on is ${this.short(busy)}, with ${this.modules[busy].in.length}.` : ''} The largest is ${this.short(big)}, with ${count(this.modules[big].lines, 'line')}.`;
       return { text, groups: this.group('Where to start', [...new Set([busy, big])].map((id) => this.asPerson(id, this.brief(this.modules[id]), null))) };
     }
     const colleague = ({ kind, id, why, code }) => { const { who, of } = kind === 'module' ? { who: this.short(id), of: this.district(id).label } : this.who(kind === 'borough' ? { kind: 'cast', id: this.lead(id).id } : { kind, id }); return { ref: { kind, id }, name: who, at: kind === 'borough' ? this.boroughs.get(id).name : of, why, code }; };
@@ -232,19 +233,19 @@ export class Jobs {
     if (ref.kind === 'cast') {
       const others = this.named('cast', ref.id).filter((o) => !known.has(o.ref.id)); groups.push(...this.group('They come to me', others));
       const users = Object.entries(this.modules).filter(([id, m]) => !known.has(id) && m.libs?.some((l) => p.serves.includes(l))).sort((a, b) => b[1].in.length - a[1].in.length).map(([id, m]) => this.asPerson(id, `uses the ${listed(m.libs.filter((l) => p.serves.includes(l)))} library`, null));
-      groups.push(...this.group('They use what I keep', users));
+      groups.push(...this.group('They use what I keep', users, null, 'in'));
     }
     if (p.leads) {
       const { on, by } = this.neighbours(p.borough), line = (e, other) => ({ ref: { kind: 'borough', id: other }, name: this.boroughs.get(other).name, at: this.lead(other)?.name ?? '', why: `${count(e.imports, 'import')}, such as ${this.short(e.best.id)} using ${this.short(e.best.to)}`, code: null });
-      groups.push(...this.group('Boroughs that depend on us', on.filter((e) => this.lead(e.a)).map((e) => line(e, e.a))), ...this.group('Boroughs we depend on', by.filter((e) => this.lead(e.b)).map((e) => line(e, e.b))));
+      groups.push(...this.group('Boroughs that depend on us', on.filter((e) => this.lead(e.a)).map((e) => line(e, e.a)), null, 'in'), ...this.group('Boroughs we depend on', by.filter((e) => this.lead(e.b)).map((e) => line(e, e.b)), null, 'out'));
     }
     if (groups.length) return { text: 'These are the ones I deal with. Pick one and I\'ll take you there.', groups };
     // Nobody is named, so the code has to say it: whom someone at a building works beside, or what a lead has in their own borough.
-    if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever that building deals with.`, groups: [...this.group('In this building', [this.asPerson(p.module, this.brief(this.modules[p.module]), null)]), ...this.askModule(p.module, WHO).groups.map((g) => ({ ...g, title: { 'They call on me': 'They call on this building', 'I call on them': 'This building calls on them' }[g.title] ?? 'Keepers it deals with' }))] };
+    if (p.module) return { text: `I work at ${this.short(p.module)}, so with its keeper, and with whoever it deals with.`, groups: [...this.group('In this unit', [this.asPerson(p.module, this.brief(this.modules[p.module]), null)]), ...this.askModule(p.module, WHO).groups.map((g) => ({ ...g, title: { 'They call on me': 'They call on this unit', 'I call on them': 'This unit calls on them' }[g.title] ?? 'Keepers it deals with' }))] };
     if (p.leads && mine.length) {
       const { on, by } = this.neighbours(p.borough), busiest = [...mine].sort((a, b) => this.modules[b].in.length - this.modules[a].in.length);
-      return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough. ${mine.length > 1 && this.modules[busiest[0]].in.length ? 'Those that most others depend on come first.' : ''}`.trim(), groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'building depends', 'buildings depend')} on it` : 'no other building imports it', null))) };
+      return { text: `${on.length + by.length ? '' : 'No other borough imports anything of ours, and we import nothing of theirs. '}I work with the keepers in my own borough.`, groups: this.group('In my borough', busiest.map((id) => this.asPerson(id, this.modules[id].in.length ? `${count(this.modules[id].in.length, 'other depends', 'others depend')} on it` : 'nobody else imports it', null))) };
     }
-    return { text: 'I can\'t name anyone in particular. The city found nobody in the code who works with me directly.', groups };
+    return { text: 'I can\'t name anyone in particular. I found nobody in the code who works with me directly.', groups };
   }
 }

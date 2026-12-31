@@ -15,7 +15,7 @@ export class Planned extends Works {
   get waySign() { return { new: 'new route', gone: 'to cut', changed: 'to change' }; }
   size() { return ''; }
   buttons() {
-    const { el } = this; this.bToday = el('button', { textContent: 'Today', title: 'See these buildings as they are now, without the plan', ariaPressed: 'false', onclick: () => this.showToday(this.group.visible) });
+    const { el } = this; this.bToday = el('button', { textContent: 'Today', title: 'See this as it is now, without the plan', ariaPressed: 'false', onclick: () => this.showToday(this.group.visible) });
     return [...super.buttons(), this.bToday, el('button', { textContent: 'Change the plan', onclick: () => this.revise() }), el('button', { textContent: 'Specification', onclick: () => this.spec() })];
   }
   /** What the plan leaves open, and what didn't agree with the code, above the lists. */

@@ -99,7 +99,7 @@ export class TimeBar {
   tell() {
     const { $, timeline: t, at } = this, s = t.steps[at]; if (!s) return;
     $('tTitle').textContent = `${s.number ? `#${s.number} ` : ''}${s.title}`; $('tCount').textContent = `Merge ${at + 1} of ${t.steps.length}, ${t.day(at)}`;
-    $('tSay').textContent = `It ${t.sum(at)}. The city then has ${count(s.buildings, 'building')} and ${count(s.lines, 'line')} of code.`;
+    $('tSay').textContent = `It ${t.sum(at)}. The city then has ${count(s.buildings, 'unit')} and ${count(s.lines, 'line')} of code.`;
     $('tTime').setAttribute('aria-valuetext', `${$('tCount').textContent}: ${$('tTitle').textContent}`);
     $('tPlay').textContent = this.playing ? 'Stop' : 'Play'; $('tBack').disabled = !at; $('tNext').disabled = at === t.last;
     [...$('tMarks').children].forEach((mark, i) => mark.classList.toggle('on', i === at));

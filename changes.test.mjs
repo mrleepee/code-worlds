@@ -31,7 +31,7 @@ test('people whose own code changes say how', () => {
   assert.equal(says({ kind: 'fn', id: 'pay.py', fn: 0 }), 'My code changes. I am now given tax too.');
   assert.match(says({ kind: 'module', id: 'label.py' }), /^I am new\. Nothing stood here before\. I keep the labels\. No other/);
   assert.equal(says({ kind: 'fn', id: 'label.py', fn: 0 }), 'I am new. I am responsible for make. I take nothing.');
-  assert.equal(says({ kind: 'module', id: 'old.py' }), 'This pull request takes my building down. Until now desk called on me.');
+  assert.equal(says({ kind: 'module', id: 'old.py' }), 'This pull request takes me out. Until now desk called on me.');
 });
 test('people whose code stays the same say whom they rely on', () => {
   assert.match(says({ kind: 'module', id: 'order.py' }), /^My own code stays the same, but order calls total, which changes\. 1 more function in here is affected too\.$/);
@@ -39,7 +39,7 @@ test('people whose code stays the same say whom they rely on', () => {
   assert.match(says({ kind: 'module', id: 'desk.py' }), /back still calls stamp, which is taken away\. That needs a look\.$/);
   assert.match(says({ kind: 'module', id: 'kept.py' }), /^Nothing that I can find\. pay, which I use, changes, but/);
   assert.equal(says({ kind: 'fn', id: 'pay.py', fn: 1 }), 'My own code stays the same, but I use RATE, which changes.');
-  assert.match(says({ kind: 'cast', id: 'boss' }), /^3 of our 6 buildings are part of this\. 2 more rely/);
+  assert.match(says({ kind: 'cast', id: 'boss' }), /^3 of our 6 units are part of this\. 2 more rely/);
 });
 test('routes that are changed, removed or left alone', () => {
   assert.match(says({ kind: 'run', from: 'order.py', to: 'pay.py' }), /still joins order to pay, .* total does its work differently\.$/);
@@ -50,13 +50,13 @@ test('routes that are changed, removed or left alone', () => {
 test('the summary says what it is, what was measured and where to look', () => {
   const text = changes.summary();
   assert.match(text, /^By ann\. A proposal, not merged\. The author says: “Adds tax to totals\.”/);
-  assert.match(text, /1 new \(label\), 1 changed \(pay\) and 1 taken down \(old\)/); assert.match(text, /1 removed and 1 changed/); assert.match(text, /Not code, so without a building: 1 document\./); assert.match(text, /look first at pay, because 2 functions/);
+  assert.match(text, /1 new \(label\), 1 changed \(pay\) and 1 taken down \(old\)/); assert.match(text, /1 removed and 1 changed/); assert.match(text, /Not code, so without a unit: 1 document\./); assert.match(text, /look first at pay, because 2 functions/);
 });
 test('files without a building say why, code first', () => {
   const file = (path, is, why, plus = 1) => ({ path, is, why, plus, minus: 0 }), elsewhere = [file('a.md', 'document', 'plain'), file('b.md', 'document', 'plain', 5), file('look.css', 'style sheet', 'plain'), file('x.go', 'Go', 'unknown'), file('y.go', 'Go', 'unknown', 9), file('old', undefined, undefined)];
   const found = new Changes({ ...world, change: { ...world.change, elsewhere } }, new Jobs(world));
   assert.deepEqual(found.without.map((g) => [g.why, g.files.map((f) => f.path)]), [['unknown', ['y.go', 'x.go']], ['plain', ['b.md', 'a.md', 'look.css', 'old']]]);
-  assert.match(found.summary(), /Not code, so without a building: 2 documents, 1 style sheet and 1 other file\.\nCode the city can’t read yet: 2 in Go, such as y\.go\. The city has no reader/);
+  assert.match(found.summary(), /Not code, so without a unit: 2 documents, 1 style sheet and 1 other file\.\nCode the city can’t read yet: 2 in Go, such as y\.go\. The city has no reader/);
 });
 test('the changed lines of one function', () => {
   const rows = [['@', 1, 1, ''], [' ', 2, 2, 'x'], ['-', 3, null, 'old'], ['+', null, 3, 'new'], [' ', 9, 9, 'y']];
