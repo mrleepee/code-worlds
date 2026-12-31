@@ -165,11 +165,11 @@ const draw = (quad, renderer, target, values) => { for (const [k, v] of Object.e
 
 export class Light {
   constructor(renderer, scene, camera, moods = MOODS) {
-    Object.assign(this, { renderer, scene, camera, moods, best: true, clock: 0 });
+    Object.assign(this, { renderer, scene, camera, moods, best: true, clock: 0, wide: 1 });
     camera.layers.enable(1);
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.info.autoReset = false;
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMaterial()); this.sky.frustumCulled = false;
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), skyMaterial()); this.sky.frustumCulled = false; this.sky.scale.setScalar(4);       // further off than anything can be seen from the highest flight
     this.sun = new THREE.DirectionalLight(); this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2;
     Object.assign(this.sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 230 });
@@ -244,10 +244,19 @@ export class Light {
     surface.night.value = m.night; surface.wet.value = m.wet;
   }
 
+  /** From high up you see further through the haze, shadows are drawn over more ground, and nothing is near the eye. That keeps far surfaces apart that lie close together. */
+  rise(high) {
+    const far = 1 + Math.max(0, high - 30) / (this.mood.fog[1] < 400 ? 26 : 130), wide = high > 320 ? 8 : high > 160 ? 4 : high > 80 ? 2 : 1, near = Math.max(0.3, Math.min(2.5, (high - 20) / 40));
+    [this.scene.fog.near, this.scene.fog.far] = this.mood.fog.map((d) => d * far);
+    if (Math.abs(near - this.camera.near) > 0.02) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
+    if (wide === this.wide) return;
+    this.wide = wide; const { shadow } = this.sun, side = 62 * wide; Object.assign(shadow.camera, { left: -side, right: side, top: side, bottom: -side, far: 230 * wide }); shadow.camera.updateProjectionMatrix(); shadow.normalBias = 0.05 * wide;
+  }
+
   /** Keep the sun's shadows around this place, moving in whole steps so their edges stay still. */
   follow(x, z) {
-    const step = (124 / this.sun.shadow.mapSize.x) * 16, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step;
-    this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.mood.sun, 105);
+    const step = ((124 * this.wide) / this.sun.shadow.mapSize.x) * 16, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step;
+    this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.mood.sun, 105 * this.wide);
     this.sky.position.copy(this.camera.position);
   }
 
@@ -294,7 +303,7 @@ export class Light {
     renderer.setRenderTarget(this.frame); renderer.clear(); renderer.render(scene, camera);
     const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), [hx, hy] = this.half;
     this.corners.material.uniforms.lens.value.set(tall * camera.aspect, tall); this.corners.material.uniforms.texel.value.set(1 / hx, 1 / hy);
-    draw(this.corners, renderer, this.shut, { depth: this.frame.depthTexture });
+    draw(this.corners, renderer, this.shut, { depth: this.frame.depthTexture, near: camera.near, far: camera.far });
     this.smooth.material.uniforms.way.value.set(1 / hx, 0); draw(this.smooth, renderer, this.shut2, { from: this.shut.texture });
     this.smooth.material.uniforms.way.value.set(0, 1 / hy); draw(this.smooth, renderer, this.shut, { from: this.shut2.texture });
     draw(this.mix, renderer, this.mixed, { from: this.frame.texture, shut: this.shut.texture });

@@ -1,6 +1,8 @@
 // How the carpet flies: speed, turning, keeping above the roofs, and finding somewhere to land. It draws nothing, so it can be tested on its own.
-export const CRUISE = 22, SPRINT = 48, LOW = 1.2, HIGH = 70;
+export const CRUISE = 22, SPRINT = 48, LOW = 1.2, HIGH = 600;
 const BACK = 8, CLIMB = 16, LOOK = 1.15, WIDE = 3.2, CLEAR = 1.7, STEEP = 1.5;        // LOOK is how many seconds ahead it watches, WIDE leaves room for whoever flies beside you
+/** How much faster everything goes up here, where the ground is far away: nothing changes near the roofs, and four times as fast from 400 m. */
+export const airy = (up) => 1 + 3 * Math.min(1, Math.max(0, up - 40) / 360);
 const toward = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)), clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 export class Flight {
@@ -29,10 +31,14 @@ export class Flight {
     if ((forward || up) && this.to) { this.to = null; if (this.mode === 'land') this.mode = 'fly'; }
     if (this.mode === 'land' && !this.to) this.mode = 'fly';                 // called off: wait here
     const low = this.ground(this.x, this.z) + LOW;
-    if (up) this.height = clamp((up > 0 ? Math.max(this.height, this.y) : Math.min(this.height, Math.max(this.y, low))) + up * CLIMB * dt, low, HIGH);
+    const over = Math.max(0, this.y - low);
+    // The higher, the faster it climbs and drops, so the top is a few seconds away. Let go, and it soon settles.
+    if (up) this.height = clamp((up > 0 ? Math.max(this.height, this.y) : Math.min(this.height, Math.max(this.y, low))) + up * (CLIMB + 0.4 * Math.max(0, over - 10)) * dt, low, HIGH);
+    else if (this.climbing) this.height = clamp(this.height, Math.min(this.y - 13, this.y + this.rise * 0.4), Math.max(this.y + 13, this.y + this.rise * 0.4));
+    this.climbing = up !== 0;
     const far = this.to ? Math.hypot(this.to.x - this.x, this.to.z - this.z) : 0;
-    let want = forward > 0 ? (fast ? SPRINT : CRUISE) : forward < 0 ? -BACK : 0, turn = toward(this.yaw, steer);
-    if (this.to) { turn = far > 1 ? toward(this.yaw, Math.atan2(this.to.x - this.x, this.to.z - this.z)) : 0; want = Math.min(SPRINT, far * 1.5 + 0.6) * Math.max(0, Math.cos(turn)) ** 2; }
+    const quick = airy(over); let want = (forward > 0 ? (fast ? SPRINT : CRUISE) : forward < 0 ? -BACK : 0) * quick, turn = toward(this.yaw, steer);
+    if (this.to) { turn = far > 1 ? toward(this.yaw, Math.atan2(this.to.x - this.x, this.to.z - this.z)) : 0; want = Math.min(SPRINT * quick, far * 1.5 + 0.6) * Math.max(0, Math.cos(turn)) ** 2; }
     if (this.mode === 'rise') want = 0;
     const turned = clamp(turn * 5, -2.4, 2.4) * dt;
     this.yaw += turned;
@@ -42,7 +48,7 @@ export class Flight {
 
     if (this.mode === 'land') {                                        // straight down on the spot
       const k = Math.min(1, dt * 5); this.x += (this.to.x - this.x) * k; this.z += (this.to.z - this.z) * k; this.v = 0;
-      const high = Math.max(0, this.y - this.ground(this.x, this.z)), by = Math.min(high, clamp(high * 2.6, 1.6, 20) * dt); this.y -= by; this.rise = 0;
+      const high = Math.max(0, this.y - this.ground(this.x, this.z)), by = Math.min(high, clamp(high * 2.6, 1.6, Math.max(20, high * 0.9)) * dt); this.y -= by; this.rise = 0;
       if (high - by > 0.02) return false;
       this.stop(); return true;
     }

@@ -274,7 +274,7 @@ export function buildWorld(scene, data, kit, colliders) {
 
   // ---- ground and sea ----
   const land = new Faces(), n = data.north - 14;
-  land.quad([-600, -0.12, 0], [600, -0.12, 0], [600, -0.12, n - 400], [-600, -0.12, n - 400], '#7cc296');
+  land.quad([-2600, -0.12, 0], [2600, -0.12, 0], [2600, -0.12, n - 2600], [-2600, -0.12, n - 2600], '#7cc296');        // as far as anyone sees from the highest flight
   land.quad([-114, -0.06, 0], [114, -0.06, 0], [114, -0.06, n], [-114, -0.06, n], '#e6dcc6');
   land.quad([-data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, 0], [data.avenue / 2, -0.02, n], [-data.avenue / 2, -0.02, n], '#f7ecd6');
   for (const b of data.boroughs) for (const [x0, z0, x1, z1] of b.areas) {
@@ -288,8 +288,8 @@ export function buildWorld(scene, data, kit, colliders) {
   scene.add(ground);
 
   const ripple = ripples();
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 900), float(new THREE.MeshStandardMaterial({ color: '#17698a', roughness: 0.14 }), ripple));
-  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -1.1, 450); sea.receiveShadow = true;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(5200, 2700), float(new THREE.MeshStandardMaterial({ color: '#17698a', roughness: 0.14 }), ripple));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -1.1, 1350); sea.receiveShadow = true;
   scene.add(sea);
 
   // ---- landmarks ----

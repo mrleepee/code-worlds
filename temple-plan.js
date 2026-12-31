@@ -44,6 +44,8 @@ export function folding(counts) {
   return level;
 }
 
+/** How large a unit is, from 0 to 1, on the same log scale as places.py: each doubling of its code, from 16 lines to 4,096, is one equal step. */
+export const sizeOf = (lines) => Math.max(0, Math.min(1, Math.log2(Math.max(1, lines) / 16) / 8));
 const byLines = (modules) => (a, b) => modules[b].lines - modules[a].lines || (a < b ? -1 : 1);
 /** A point on side q of a square around the middle, `along` it and `out` from the middle. The front gate is on side 0, to the south. */
 const spot = (q, along, out) => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return { x: along * c + out * s, z: out * c - along * s }; };
@@ -92,7 +94,7 @@ export function plan(modules) {
     }
     if (!R.h) return;
     const own = who.galleries[k], half = R.h - GAP - CORNER, ways = [], room = 8 * half; for (let i = 0; i < 4; i++) { const q = (4 - i) % 4; ways.push([q, -1], [(q + 3) % 4, 1]); }        // clockwise from the front gate: out to a corner, and on to the next gate
-    const lines = own.reduce((n, id) => n + modules[id].lines, 0) || 1, wish = own.map((id) => Math.max(LEAST, (modules[id].lines / lines) * room)), spare = room - LEAST * own.length, over = wish.reduce((n, w) => n + w - LEAST, 0) || 1; let u = 0;
+    const wide = (id) => 1 + 3 * sizeOf(modules[id].lines), all = own.reduce((n, id) => n + wide(id), 0) || 1, wish = own.map((id) => Math.max(LEAST, (wide(id) / all) * room)), spare = room - LEAST * own.length, over = wish.reduce((n, w) => n + w - LEAST, 0) || 1; let u = 0;
     own.forEach((id, i) => {
       const from = u, to = (u += LEAST + ((wish[i] - LEAST) * spare) / over), front = [], stretches = [];
       ways.forEach(([q, s], w) => { const a = Math.max(from, w * half), b = Math.min(to, (w + 1) * half); if (b - a < 0.4) return; const at = (v) => (s < 0 ? -(GAP + v - w * half) : GAP + half - (v - w * half)), [x0, x1] = [at(a), at(b)].sort((m, n) => m - n); front.push([q, x0, x1, R.h + 2.5]); stretches.push({ q, from: x0, to: x1, out: R.h }); });
@@ -111,7 +113,7 @@ export function plan(modules) {
   // The gates, in the outer wall: the longest in the middle of the front, the others beside it and then on the other sides.
   const used = [0, 1, 2, 3].map(() => [0, 0]); let next = 1;
   who.gates.forEach((id, i) => {
-    const long = Math.min(72, Math.max(18, modules[id].lines * 0.075)); let q = 0, mid = 0;
+    const long = 18 + 54 * sizeOf(modules[id].lines); let q = 0, mid = 0;
     if (i) { for (; q < 4; q++) { const [l, r] = used[q]; if (!l && !r) break; const s = r <= l ? 1 : -1, far = Math.min(l, r) + 6 + long / 2; if (far + long / 2 < WALL - 8) { mid = s * far; break; } } if (q === 4) { q = 1 + (next++ % 3); mid = 0; } }
     used[q] = [Math.max(used[q][0], long / 2 - mid), Math.max(used[q][1], long / 2 + mid)]; doors[q].push(mid); cut[q].push([mid - long / 2, mid + long / 2]);
     for (const s of [-1, 1]) block(area(q, ...[mid + s * 2.8, mid + s * long / 2].sort((a, b) => a - b), WALL - 2.95, WALL - 1.6), ISLAND, 6);
@@ -126,7 +128,7 @@ export function plan(modules) {
   const free = open.map(({ q, from, to }) => ({ q, from: Math.max(-TW, from + 3), to: Math.min(TW, to - 3) })).filter((o) => o.to - o.from > 3), length = free.reduce((n, o) => n + o.to - o.from, 0);
   who.tests.forEach((id, i) => {
     let u = ((i + 0.5) / who.tests.length) * length, o; for (o of free) { if (u <= o.to - o.from) break; u -= o.to - o.from; }
-    const along = o.from + u, back = (o.q + 2) % 4, high = 6 + Math.min(12, modules[id].lines / 60), p = spot(o.q, along, WALL), door = spot(o.q, along, WALL - 2.7), to = spot(o.q, along, WALL - 4.4), beside = spot(o.q, along + 1.5, WALL - 3);
+    const along = o.from + u, back = (o.q + 2) % 4, high = 6 + 12 * sizeOf(modules[id].lines), p = spot(o.q, along, WALL), door = spot(o.q, along, WALL - 2.7), to = spot(o.q, along, WALL - 4.4), beside = spot(o.q, along + 1.5, WALL - 3);
     block([p.x - 2, p.z - 2, p.x + 2, p.z + 2], ISLAND, high);
     settle(id, 'test', ISLAND, ISLAND + high + 5, [[back, -1.6, 1.6, 2.1, p.x, p.z]], [area(o.q, along - 2.4, along + 2.4, WALL - 5, WALL + 2)], { ...door, visit: to, keeper: beside, turn: facing(back) }, { high, q: o.q, middle: p });
   });
@@ -134,7 +136,7 @@ export function plan(modules) {
   // The park: what nothing imports and which imports nothing.
   const lawns = [0, 1, 3, 2].flatMap((q) => SHRINES.flatMap((a) => [[q, -a], [q, a]]));
   who.park.forEach((id, i) => {
-    const [q, along] = lawns[i], half = Math.min(9.5, 3 + Math.sqrt(modules[id].lines) * 0.33), p = spot(q, along, YARD), deep = 3.2, turned = (k) => (q + k) % 4;
+    const [q, along] = lawns[i], half = 3 + 6.5 * sizeOf(modules[id].lines), p = spot(q, along, YARD), deep = 3.2, turned = (k) => (q + k) % 4;
     block(area(q, along - half + 1.2, along + half - 1.2, YARD - deep + 1.3, YARD + deep - 1.3), ISLAND, 6);
     settle(id, 'park', ISLAND, ISLAND + 9, [[turned(0), -half, half, deep, p.x, p.z], [turned(1), -deep, deep, half, p.x, p.z], [turned(2), -half, half, deep, p.x, p.z], [turned(3), -deep, deep, half, p.x, p.z]], [area(q, along - half - 2, along + half + 2, YARD - deep - 2, YARD + deep + 2)], doorAt(q, along, YARD + deep + 0.5, 1.2), { q, along, half, deep, middle: p });
   });

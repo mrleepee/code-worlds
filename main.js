@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections, flow } from './world.js';
 import { buildTemple, sort } from './temple.js';
 import { TempleMap } from './temple-map.js';
+import { areasOf } from './areas.js';
 import { BOARD, buildCircuit, neon } from './circuit.js';
 import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
@@ -15,6 +16,7 @@ import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { MODEL, makeClaude } from './companion.js';
 import { Ride } from './ride.js';
+import { SkyNames } from './sky.js';
 import { firstSteps, pieces, Progress } from './steps.js';
 import { Paths } from './paths.js';
 import { CHANGE, Changes, SUMMARY, rowsOf } from './changes.js';
@@ -57,7 +59,7 @@ renderer.domElement.tabIndex = 0;
 renderer.domElement.setAttribute('aria-label', 'The city. Use W, A, S and D to walk and E to talk or read.');
 $('view').append(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1300);
+const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 4000);
 const light = new Light(renderer, scene, camera, circuit ? BOARD : undefined), calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // What compares versions is not drawn in the temple so far.
@@ -518,7 +520,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && !e.repeat && $('code').hidden) { toggleRide(); return; }
   if (e.code === 'KeyT' && !e.repeat && $('code').hidden) { e.preventDefault(); together.openChat(); return; }
   if (e.code === 'KeyM') { toggleMap(); return; }
-  if (e.code === 'KeyN' && !e.repeat) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
+  if (e.code === 'KeyH' && !e.repeat) { nameSky(!sky.on); return; }
+  if (e.code === 'KeyN' && !e.repeat && moody) { changeMood(light.name === 'day' ? 'dusk' : 'day'); return; }
   if (e.code === 'KeyV' && !e.repeat && voices.lines) { chooseSound(!voices.on); return; }
   if (e.code === 'KeyL' && world.levers.length) { toggleLevers(); return; }
   if (e.code === 'KeyC') { const m = inside ?? nearestModule(16); if (m) showLinks(m); return; }
@@ -540,14 +543,14 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.moved > 5) { look.yaw -= dx * 0.005; look.pitch = Math.min(1.35, Math.max(0.05, look.pitch + dy * 0.004)); look.touched = clock; }
 });
 /** Where a line of sight meets ground that goes up and down. */
-function onGround({ origin, direction }) { const p = new THREE.Vector3(); for (let t = 1, by = 0.4; t < 400; t += by, by = t < 120 ? 0.4 : 1.2) if (p.copy(origin).addScaledVector(direction, t).y <= groundAt(p.x, p.z)) return p; return null; }
+function onGround({ origin, direction }) { const p = new THREE.Vector3(); for (let t = 1, by = 0.4; t < 3000; t += by, by = t < 120 ? 0.4 : t * 0.01) if (p.copy(origin).addScaledVector(direction, t).y <= groundAt(p.x, p.z)) return p; return null; }
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 canvas.addEventListener('pointerup', (e) => {
   drag.on = false;
   if (drag.moved > 5) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
   const p = temple ? onGround(ray.ray) : ray.ray.intersectPlane(plane, new THREE.Vector3());
-  if (p && !replay.on && ride.on && p.distanceTo(you.position) < 400) { if (talkingTo) shut('talk'); flyTo(p); } else if (p && !replay.on && p.distanceTo(you.position) < 90) { you.path = nav.path(you.position, { x: p.x, z: p.z }); journey.auto = false; }
+  if (p && !replay.on && ride.on && p.distanceTo(you.position) < 3000) { if (talkingTo) shut('talk'); flyTo(p); } else if (p && !replay.on && p.distanceTo(you.position) < 90) { you.path = nav.path(you.position, { x: p.x, z: p.z }); journey.auto = false; }
 });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); look.want = Math.min(34, Math.max(3.5, look.want * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 
@@ -699,12 +702,12 @@ function moveCamera(dt) {
   const down = replay.on ? $('replay').offsetHeight / 2 : 0;
   if (down !== moveCamera.down) { moveCamera.down = down; if (down) camera.setViewOffset(innerWidth, innerHeight, 0, down, innerWidth, innerHeight); else camera.clearViewOffset(); }
   look.lift = glide(lift, inside && !temple ? 1 : 0, 0.55, dt);
-  const flat = look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift;
+  const flat = Math.min(1.35, look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift + (ride.on ? 0.75 * THREE.MathUtils.smoothstep(ride.up, 40, 420) : 0));        // from high up, what there is to see is below
   aim.lerp(eye.set(you.position.x, you.position.y + 1.55, you.position.z), Math.min(1, dt * 12));
   if (aim.distanceTo(eye) > 12) aim.copy(eye);
   const pitch = temple ? glide(above, overGround(flat), 0.5, dt) : flat, dir = new THREE.Vector3(Math.sin(look.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(look.yaw) * Math.cos(pitch));
   // Come in quickly for a wall, and stay in for a moment, so that passing a row of buildings does not pump the view.
-  const want = Math.max(1.5, clearDistance(eye, dir, look.want + (ride.on ? 3 : 0) + ride.rush * 3) - 0.25);
+  const want = Math.max(1.5, clearDistance(eye, dir, look.want + (ride.on ? 3 + Math.min(20, ride.up * 0.04) : 0) + ride.rush * 3) - 0.25);
   if (want <= reach.near + 0.05 || (reach.held -= dt) <= 0) { if (want <= reach.near + 0.05) reach.held = 0.45; reach.near = want; }
   look.d = glide(reach, reach.near, reach.near < reach.at ? 0.24 + 0.05 * (reach.at - reach.near) : 0.8, dt);
   camera.position.copy(aim).addScaledVector(dir, look.d);
@@ -723,7 +726,7 @@ function moveCamera(dt) {
   } else camera.lookAt(aim);
   if ((voices.busy || voices.waiting) && !replay.on && $('talk').hidden) voices.stop();            // nobody goes on talking once you have left
   closeUp(dt);
-  light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, temple ? null : inside);
+  light.rise(camera.position.y); light.follow(you.position.x, you.position.z - 14); light.near(world.lamps, you.position, temple ? null : inside);
 }
 
 // ---- the crowd ----
@@ -813,7 +816,7 @@ function place(tag, at, y) {
 }
 let shownPrompt = '';
 function updateLabels() {
-  for (const c of [...cast, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
+  for (const c of [...cast, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && Math.abs(c.position.y - you.position.y) < 60 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
@@ -968,7 +971,14 @@ $('bFree').onclick = () => { shut('start'); works?.summary(); };
 if (!temple) $('intro').textContent = data.change?.plan ? `This is the ${scenery} with a plan in it: ${data.change.title}. None of it is built. ${circuit ? 'What would stay the same is dim, new parts are only outlines, and what would change or go shines.' : 'What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out.'} Ask the people there what it would change for them.` : data.change ? `This is the ${scenery} with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. ${circuit ? 'What stays the same is dim, and what is new, changed or removed shines.' : 'What stays the same is nearly white, and what is new, changed or removed stands out.'} Ask the people there what it changes for them.` : `${circuit ? `Every part on this board is one of ${modules.length} modules, in the place where its building stands in the city. The tracks are the imports, and walking into a part shows its functions.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}.`} Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
+// ---- names in the sky ----
+const sky = new SkyNames(scene, world.areas ?? areasOf(data), { calm, ground: groundAt, glow: circuit ? neon : null });
+function nameSky(on) { sky.on = on; $('bSky').setAttribute('aria-pressed', on); remember('sky', on ? 'on' : 'off'); }
+$('bSky').onclick = () => nameSky(!sky.on); nameSky(recall('sky') === 'on');
+
 // ---- time of day ----
+const moody = Object.keys(light.moods).length > 1;                    // a circuit board has no evening
+for (const e of document.querySelectorAll('.moody')) e.hidden = !moody;
 const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
 function setMood(name) { light.set(name); world.setNight(light.mood.night); press('light', name); }
 function changeMood(name) {
@@ -983,14 +993,14 @@ for (const b of document.querySelectorAll('[data-sound]')) b.onclick = () => cho
 setSound(recall('sound') !== 'off'); voices.load().then((found) => { $('voicing').hidden = $('soundKey').hidden = $('soundHelp').hidden = !found; });
 for (const b of document.querySelectorAll('[data-light]')) b.onclick = () => changeMood(b.dataset.light);
 for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { pace.done = true; $('slow').hidden = true; remember('quality', b.dataset.quality); setQuality(b.dataset.quality); };
-// If the first seconds are slow and nobody has chosen, draw less.
+// The best picture is what you get until you choose. If it is slow, the Menu says what would help.
 const pace = { done: Boolean(recall('quality')), frames: 0, time: 0, skip: 45 };
 function watchPace(ms) {
   if (pace.done || document.hidden || ms > 400) return;
   if (pace.skip > 0) { pace.skip -= 1; return; }
   pace.frames += 1; pace.time += ms;
   if (pace.time < 4000) return;
-  if (pace.time / pace.frames > 30) { setQuality('faster'); $('slow').hidden = false; pace.done = true; }
+  if (pace.time / pace.frames > 30) { $('slow').hidden = false; pace.done = true; }
   else if (!$('start').hidden) { pace.time = pace.frames = 0; } else pace.done = true;
 }
 setMood(light.moods[new URLSearchParams(location.search).get('light')] ? new URLSearchParams(location.search).get('light') : light.moods[recall('light')] ? recall('light') : 'day');
@@ -1046,7 +1056,7 @@ function step(dt) {
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   if (temple && !ride.on) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
-  moveCamera(dt); works?.tick?.(); paths?.film(dt); updateLabels(); together.find(ride.on || look.rise > 0.3, $('start').hidden && !replay.on && shot.at < 0.2 && $('map').hidden); updateWhere(); updateHere(); updateSteps();
+  moveCamera(dt); sky.tick(dt, camera, replay.on || Boolean(paths?.on) || shot.at > 0.05); works?.tick?.(); paths?.film(dt); updateLabels(); together.find(ride.on || look.rise > 0.3, $('start').hidden && !replay.on && shot.at < 0.2 && $('map').hidden); updateWhere(); updateHere(); updateSteps();
   if (!$('start').hidden) {                      // the view from the sea, before you land
     const a = 0.5 + 0.06 * Math.sin(clock * 0.13);
     if (temple) { const { from, to } = world.view(clock); camera.position.copy(from); camera.lookAt(to); light.follow(0, 120); } else {

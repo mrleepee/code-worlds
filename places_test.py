@@ -6,7 +6,7 @@ from itertools import combinations
 from pathlib import Path
 
 from extract import City
-from places import AVENUE, BLOCK
+from places import AVENUE, BLOCK, Places, footprint, height
 
 
 class Staying(unittest.TestCase):
@@ -55,7 +55,27 @@ class Staying(unittest.TestCase):
         for name, lines in {"a/three.py": 4000, "a/one.py": 10, "c/six.py": 3000, "main.py": 900}.items():
             self.write(name, lines)
             self.assertEqual(self.build(), before)
-        self.assertGreater(self.world["modules"]["a/three.py"]["h"], 16)
+        self.assertGreater(self.world["modules"]["a/three.py"]["h"], 14.9)
+
+    def test_each_doubling_is_one_equal_step(self):
+        sides, heights = ([f(16 * 2**i) for i in range(9)] for f in (lambda n: footprint(n)[0], height))
+        for sizes in (sides, heights):
+            steps = [b - a for a, b in zip(sizes, sizes[1:])]
+            self.assertAlmostEqual(min(steps), max(steps), delta=0.02)
+        self.assertEqual((footprint(0), height(1)), (footprint(16), height(16)))
+        self.assertEqual((footprint(90000), height(90000)), (footprint(4096), height(4096)))
+
+    def test_plots_made_for_other_sizes_are_laid_out_again_in_the_same_order(self):
+        self.build()
+        kept = json.loads((self.here / "places.json").read_text())
+        old = {k: v for k, v in kept.items() if k != "scale"}
+        old["bands"].reverse()
+        for row in old["rows"]["a"]:
+            row["plots"] = [[key, 1.0] for key, _ in row["plots"]]
+        again = Places(old)
+        self.assertTrue(again.resized)
+        self.assertEqual((again.bands, again.rows, again.starts), (old["bands"], {}, {}))
+        self.assertFalse(Places(kept).resized)
 
     def test_a_new_file(self):
         before = self.build()

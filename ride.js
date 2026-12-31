@@ -46,7 +46,7 @@ export class Ride {
   /** How far above the ground. */
   get up() { const f = this.flight; return Math.max(0, f.y - this.ground(f.x, f.z)); }
   /** From 0 to 1, for widening the view. */
-  get rush() { return this.calm.matches ? 0 : Math.max(0, (this.speed - 16) / (SPRINT - 16)); }
+  get rush() { return this.calm.matches ? 0 : Math.min(1, Math.max(0, (this.speed - 16) / (SPRINT - 16))); }
 
   start(you) { this.aboard = true; this.flight.start(you.position.x, you.position.z, you.heading); this.turned = this.flight.yaw; this.beside = null; this.carpet.visible = true; }
   /** Off at once: you are going somewhere else, or have landed. */

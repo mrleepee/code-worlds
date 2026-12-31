@@ -107,3 +107,14 @@ test('lines that were written since the page was opened are taken over', () => {
   const all = new Jobs(structuredClone(world)), now = structuredClone(world.modules); now['tasks.py'].fns[1].says = ['I do the job.', 'code'];
   assert.equal(all.hear(now), true); assert.equal(all.hear(now), false); assert.equal(all.ask(at('tasks.py', 1), JOB).text, 'I do the job.');
 });
+
+test('who someone works with is said of others, not of buildings, and each group knows which way its calls go', () => {
+  const jobs = new Jobs(world);
+  for (const id of Object.keys(world.modules)) {
+    const { text, groups } = jobs.ask({ kind: 'module', id }, WHO);
+    assert.doesNotMatch(text, /building|come first/);
+    const calls = groups.filter((g) => g.way); for (const g of calls) assert.ok(['in', 'out'].includes(g.way) && g.ends.length);
+    const m = world.modules[id], count = (way) => new Set(calls.filter((g) => g.way === way).flatMap((g) => g.ends.map((e) => e.id))).size;
+    if (calls.length) assert.match(text, new RegExp(`${count('in') || 'Nobody'}.*call.* on me and I call on ${count('out') || 'nobody'}`), `${id} ${m.name}: ${text}`);
+  }
+});

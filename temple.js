@@ -172,7 +172,7 @@ export function buildTemple(scene, data) {
   for (const s of [-1, 1]) for (let z = SHORE; z < BANK; z += 3.2) plain.box(0.4, 0.8, 0.4, SANDL, [s * 5, 2.2, z]).box(0.42, 0.34, 3.3, SAND, [s * 5, 2.95, z + 1.5]);
   put(plain);
 
-  const earth = new Pile(), far = new THREE.Shape([[-560, -560], [560, -560], [560, 560], [-560, 560]].map(([x, y]) => new THREE.Vector2(x, y))); far.holes.push(new THREE.Path([[-BANK, -BANK], [-BANK, BANK], [BANK, BANK], [BANK, -BANK]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const earth = new Pile(), far = new THREE.Shape([[-2600, -2600], [2600, -2600], [2600, 2600], [-2600, 2600]].map(([x, y]) => new THREE.Vector2(x, y))); far.holes.push(new THREE.Path([[-BANK, -BANK], [-BANK, BANK], [BANK, BANK], [BANK, -BANK]].map(([x, y]) => new THREE.Vector2(x, y))));
   earth.add(new THREE.ShapeGeometry(far).rotateX(-Math.PI / 2), C('#6f7c43'), [0, 1.2, 0]).box(SHORE * 2, 8, SHORE * 2, C('#7d8a4a'), [0, ISLAND - 8, 0]).box(16, 0.05, 17, PAVING, [0, 1.17, BANK + 9]);
   const ground = put(earth, soft, false);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(BANK * 2, BANK * 2), float(new THREE.MeshStandardMaterial({ color: '#3f6558', roughness: 0.16 }), ripples())); sea.rotation.x = -Math.PI / 2; sea.position.y = -1.1; scene.add(sea);
@@ -197,6 +197,8 @@ export function buildTemple(scene, data) {
   const holds = ([x0, z0, x1, z1], { x, z }, by) => x > x0 - by && x < x1 + by && z > z0 - by && z < z1 + by;
   return {
     name: 'temple', solids, nav, tall, air: { x0: -BANK, x1: BANK, z0: -BANK, z1: BANK + 18 }, levels, modules, ground: laid.ground, start: laid.start, landmarks: {}, ships: {}, levers: [], ghosts: new THREE.Group(), lamps: lanterns.filter(([, y]) => y < 25).map(([x, y, z]) => [x, z, laid.ground(x, z)]),
+    areas: [...levels.map((R, k) => ({ text: R === SUMMIT ? 'The summit' : `The ${['outer', 'middle', 'inner'][k]} court`, sub: R === SUMMIT ? 'What most of the code rests on' : '', color: '#7a4a1e', x: 0, y: R === SUMMIT ? 40 : 14, z: R === SUMMIT ? 0 : R.p - 4, big: R === SUMMIT })),
+      { text: 'The park', sub: '', color: '#3f6b2a', x: 0, y: 14, z: 100, big: false }, { text: 'The gates', sub: '', color: '#8f3b22', x: 0, y: 20, z: WALL, big: false }, { text: 'The causeway', sub: '', color: '#2d6a80', x: 0, y: 12, z: 172, big: false }],
     surfaces: { ground, sea, byWater: (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > 112 || p.y > 22 },
     tick() {}, setPower() {}, showPapers() {}, openRoof() {}, stand() {}, wardAt: () => null,
     setNight(k) { flame.emissiveIntensity = 0.3 + 3.2 * k; lightSigns(k); },
