@@ -1,6 +1,6 @@
 // Names projected into the sky, each on a beam of light from the part of the world it names. areas.js says which and where.
 import * as THREE from 'three';
-import { uncrowd } from './areas.js';
+import { hang, uncrowd } from './areas.js';
 
 const FONT = 'Ubuntu, sans-serif', CELL = [1000, 150], COLS = 2, END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const SIZE = { true: { h: 11, least: 34, most: 74 }, false: { h: 6.5, least: 24, most: 44 } };        // metres high, and the fewest and most dots on the screen
@@ -55,7 +55,7 @@ export class SkyNames {
     this.ghost.value = 0.3 * Math.min(1, Math.max(0, (camera.position.y - 12) / 20));         // from the air they are also seen through what stands in front; down in the street that would be a jumble
     camera.updateMatrixWorld(); const high = innerHeight, dot = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / high, p = new THREE.Vector3(), boxes = [], rise = smooth(this.up);
     for (const a of this.areas) {
-      a.top = a.foot + 1 + (a.y - 1) * rise; p.set(a.x, a.top, a.z); a.far = p.distanceTo(camera.position); p.applyMatrix4(camera.matrixWorldInverse); const deep = -p.z, s = SIZE[a.big];
+      a.top = a.foot + 1 + (hang(a, camera.position.y - a.foot, Math.hypot(a.x - camera.position.x, a.z - camera.position.z)) - 1) * rise; p.set(a.x, a.top, a.z); a.far = p.distanceTo(camera.position); p.applyMatrix4(camera.matrixWorldInverse); const deep = -p.z, s = SIZE[a.big];
       a.h = Math.max(s.least, Math.min(s.most, s.h / (dot * Math.max(1, deep)))) * dot * Math.max(1, deep); a.w = a.h * a.aspect;
       a.seen = deep > 6; if (!a.seen) continue;
       p.applyMatrix4(camera.projectionMatrix); boxes.push({ id: a.id, x: p.x * innerWidth / 2, y: p.y * high / 2, w: a.w / (dot * deep), h: a.h / (dot * deep), far: a.far, big: a.big, on: a.on });
