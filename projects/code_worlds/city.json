@@ -14,7 +14,7 @@
    "of": "extract.py",
    "at": "extract.py",
    "talk": [
-    ["What do you do?", "I read a codebase and decide where everything stands. One module becomes one building, and longer modules get bigger ones.", "places.py::footprint"],
+    ["What do you do?", "I read a codebase and decide where everything stands. One module becomes one unit, and longer modules get bigger ones.", "places.py::footprint"],
     ["What if the code changes?", "Anything a person wrote about the code can point at a line of it. If that line is gone, I stop and say so.", "extract.py::City::resolve"]
    ]
   }
