@@ -173,7 +173,7 @@
   "extract.py::City.resolve#self.problems.append(f\"{ref}: no such function or class\")": "a problem: no such function",
   "extract.py::City.resolve#number, line in enumerate(path.read_text().splitlines(), 1)": "every line of the file",
   "extract.py::City.resolve#what in line": "the text is in this line",
-  "extract.py::City.resolve#not at[\"module\"]": "the file has no building",
+  "extract.py::City.resolve#not at[\"module\"]": "the file is not one of the units",
   "extract.py::City.resolve#at": "found the text",
   "extract.py::City.resolve#self.problems.append(f\"{ref}: text not found\")": "a problem: text not found"
  }

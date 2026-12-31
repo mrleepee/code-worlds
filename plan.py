@@ -181,7 +181,7 @@ class Plan(Difference):
             a, b = (path and self.key(path) for path in ends)
             if a not in modules or b not in modules:
                 names = [path for path, key in zip((given["from"], given["to"]), (a, b)) if key not in modules]
-                self.mended.append(f"The route from {given['from']} to {given['to']} can't be drawn, because the city has no building for {' or '.join(names)}.")
+                self.mended.append(f"The route from {given['from']} to {given['to']} can't be drawn, because there is no unit for {' or '.join(names)}.")
                 continue
             if a == b or (a, b) in out:
                 continue
