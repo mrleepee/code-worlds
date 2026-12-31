@@ -697,12 +697,17 @@ function overGround(pitch) {
 }
 const above = { at: 0.36, v: 0 };
 const reach = { at: 9, v: 0, held: 0, near: 9 }, lift = { at: 0, v: 0 }, rise = { at: 0, v: 0 };
+/** How steeply to look down from high up: at the middle of the world if it is ahead, and otherwise at what is below, so that you never fly over an empty view. */
+function overMiddle() {
+  const { x0, x1, z0, z1 } = ride.flight.bounds, ahead = (you.position.x - (x0 + x1) / 2) * Math.sin(look.yaw) + (you.position.z - (z0 + z1) / 2) * Math.cos(look.yaw);
+  return Math.max(0.8, Math.atan2(ride.up, Math.max(0, ahead)));
+}
 function moveCamera(dt) {
   // The replay's panel covers the bottom, so the courier goes in the middle of what is left.
   const down = replay.on ? $('replay').offsetHeight / 2 : 0;
   if (down !== moveCamera.down) { moveCamera.down = down; if (down) camera.setViewOffset(innerWidth, innerHeight, 0, down, innerWidth, innerHeight); else camera.clearViewOffset(); }
   look.lift = glide(lift, inside && !temple ? 1 : 0, 0.55, dt);
-  const flat = Math.min(1.35, look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift + (ride.on ? 0.75 * THREE.MathUtils.smoothstep(ride.up, 40, 420) : 0));        // from high up, what there is to see is below
+  const low = look.pitch + (Math.max(look.pitch, 0.98) - look.pitch) * look.lift, flat = Math.min(1.45, low + (ride.on ? (overMiddle() + look.pitch - 0.36 - low) * THREE.MathUtils.smoothstep(ride.up, 40, 420) : 0));
   aim.lerp(eye.set(you.position.x, you.position.y + 1.55, you.position.z), Math.min(1, dt * 12));
   if (aim.distanceTo(eye) > 12) aim.copy(eye);
   const pitch = temple ? glide(above, overGround(flat), 0.5, dt) : flat, dir = new THREE.Vector3(Math.sin(look.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(look.yaw) * Math.cos(pitch));

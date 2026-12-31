@@ -24,10 +24,10 @@ The Menu has a Faster setting for slower machines, which leaves out reflections,
 It is never chosen for you: if the first few seconds are slow, the Menu suggests it. The light is all in `light.js`.
 
 Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
-Hold Space and it goes up to 600 metres, ever faster, so the whole city fits below you. From up there it also flies faster.
+Hold Space and it goes up to 600 metres, ever faster, so the whole city fits below you. The view tilts towards its middle, or straight down if you face away. From up there it also flies faster.
 Click the ground or the map and it takes you there. F again lands, at the door if you are over a building. Claude flies beside you on jets. `flight.js` decides how it flies and `ride.js` draws it.
 
-Press H, or Names in the sky in the Menu, to project the name of every borough, district and square into the sky, each on a beam from its own ground. They keep a readable size
+Press H, or Names in the sky in the Menu, to project the name of every borough, district and square into the sky, each on a beam from its own ground. They hang lower when you are low. They keep a readable size
 however far off they are, and where two would overlap, the larger or the nearer one shows. `areas.js` says which names there are and where, and `sky.js` draws them. In the temple they name its courts.
 
 Everyone has a job. Ask any of them what they are responsible for, how it works, whom they work with directly and what breaks

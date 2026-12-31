@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { areasOf, uncrowd } from './areas.js';
+import { areasOf, hang, uncrowd } from './areas.js';
 
 const data = {
   modules: { a: { district: 'x', h: 12 }, b: { district: 'x', h: 5 }, c: { district: 'y', h: 4 } }, plazas: [{ id: 'sq', name: 'Market', z0: -10, z1: -30 }],
@@ -25,4 +25,13 @@ test('names that would cover each other give way, the larger and the nearer firs
 test('one that shows stays until it is really in the way', () => {
   const pair = (on) => uncrowd([{ id: 'a', x: 0, y: 0, w: 100, h: 20, far: 1, big: false, on: true }, { id: 'b', x: 97, y: 0, w: 100, h: 20, far: 2, big: false, on }]);
   assert.ok(pair(true).has('b')); assert.ok(!pair(false).has('b'));
+});
+
+test('a name comes down for someone low, but never into the roofs', () => {
+  const harbour = areasOf(data).find((a) => a.text === 'Harbour');
+  assert.equal(harbour.low, 20);
+  assert.equal(hang(harbour, 5, 30), 20);
+  assert.ok(Math.abs(hang(harbour, 24, 200) - 26) < 1e-9);
+  assert.equal(hang(harbour, 300, 200), 38);
+  assert.equal(hang({ y: 9 }, 2, 10), 9);
 });
