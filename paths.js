@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Runs, SIZE, same } from './logic.js';
 import { Trip } from './trip.js';
-import { many, meadow, scenery } from './country.js';
+import { blank, many, meadow, scenery } from './country.js';
 
 const NOW = '#fff0bf', OTHER = '#b98f58', NEVER = '#5c8f4a', PART = '#ff2e5f';
 const KIND = { if: 'IF', loop: 'LOOP', try: 'TRY', match: 'MATCH' }, HOW = { return: 'RETURN', raise: 'RAISE', continue: 'NEXT ROUND', break: 'LEAVE THE LOOP', finish: 'END' };
@@ -67,7 +67,7 @@ export class Paths {
   }
 
   constructor(world, sets) {
-    Object.assign(this, world);                                      // $, el, scene, camera, home, north, byId, you, look, talk, shut, showCode, travel, busy, still, canvas
+    Object.assign(this, world);                                      // bare, for no countryside, $, el, scene, camera, home, north, byId, you, look, talk, shut, showCode, travel, busy, still, canvas
     this.sets = sets.map((one) => new Runs(one)); this.on = false; this.above = 0; this.wantAbove = false; this.trip = null; this.turnTo(0);
     this.been = new Set(); this.out = 0;                             // the calls gone into on this journey, and the seconds until it comes out of this one
     this.ground = new THREE.Group(); this.tags = []; this.old = new Map(); this.zoom = 1; this.pan = { x: 0, z: 0 };
@@ -197,7 +197,7 @@ export class Paths {
     this.known = { roads: new Set(), nodes: new Set() }; runs.maps[fn].calls.forEach((_, i) => { const w = runs.walk(fn, i); for (const kind of ['roads', 'nodes']) w[kind].forEach((r) => this.known[kind].add(r)); });
     this.parted = this.parting();
     const flat = (mesh, x, z, y) => { mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y, z); this.ground.add(mesh); return mesh; };
-    const field = { x0: -((x1 - x0) * scale) / 2 - 9, x1: ((x1 - x0) * scale) / 2 + 9, z0: this.south - y1 * scale - 9, z1: this.south + 9 }, grass = meadow(field.x1 - field.x0, field.z1 - field.z0); grass.position.set(0, 0.04, (field.z0 + field.z1) / 2); this.ground.add(grass);
+    const field = { x0: -((x1 - x0) * scale) / 2 - 9, x1: ((x1 - x0) * scale) / 2 + 9, z0: this.south - y1 * scale - 9, z1: this.south + 9 }, grass = (this.bare ? blank : meadow)(field.x1 - field.x0, field.z1 - field.z0); grass.position.set(0, 0.04, (field.z0 + field.z1) / 2); this.ground.add(grass);
     const place = (points) => round(points).map(([x, y]) => { const p = this.at({ x, y }); return [p.x, p.z]; });
     this.stands = {}; const lines = [];
     for (const road of logic.roads) {
@@ -211,7 +211,7 @@ export class Paths {
       this.build('door', p.x - 2.6 * scale, p.z, 0, 1.1 * scale); this.tag('door', { x: node.x, y, side: 0 }, 8.5, 'GOES INTO', short(names.join(', '), 60));
     }
     for (const [name, spots] of Object.entries(this.stands)) this.ground.add(many(name, spots));
-    this.ground.add(scenery(field, lines, logic.nodes.map((n) => { const { x, z } = this.at(n); return [x, z, (n.item.t === 'do' ? 9 : 4.5) * scale]; }), logic.roads.length));
+    if (!this.bare) this.ground.add(scenery(field, lines, logic.nodes.map((n) => { const { x, z } = this.at(n); return [x, z, (n.item.t === 'do' ? 9 : 4.5) * scale]; }), logic.roads.length));
     // Which building this function lives in
     const m = this.byId.get(runs.maps[fn].module), a = new THREE.Vector3(m.x, m.h, m.z), b = new THREE.Vector3(start[0][0], 0.2, start[0][1]), mid = a.clone().lerp(b, 0.5).setY(m.h + 16);
     this.ground.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 40, 0.16, 6), new THREE.MeshBasicMaterial({ color: NOW })));

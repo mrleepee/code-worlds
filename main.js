@@ -3,10 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildWorld, connections } from './world.js';
 import { buildTemple, sort } from './temple.js';
 import { TempleMap } from './temple-map.js';
+import { BOARD, buildCircuit, neon } from './circuit.js';
 import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
 import { NARRATOR, Voices, voiceOf } from './voices.js';
-import { Light, MOODS } from './light.js';
+import { Light } from './light.js';
 import { portrait } from './faces.js';
 import { ENDS, Sim } from './sim.js';
 import { JOB, Jobs, nameOf } from './jobs.js';
@@ -32,18 +33,20 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const loader = new GLTFLoader();
 const wantedChange = new URLSearchParams(location.search).get('change'), wantedTime = new URLSearchParams(location.search).get('time'), past = wantedTime !== null && !wantedChange;
-let cities, home, data, kit, cast3d, colliders, clawd;
+// The same code can stand as a city, as a temple, or as a circuit board on the city's own plots.
+const TEMPLE = 'temple', CIRCUIT = 'circuit', wantedWorld = new URLSearchParams(location.search).get('world'), circuit = wantedWorld === CIRCUIT;
+let cities, home, data, kit, cast3d, colliders, clawd, parts;
 try {
   cities = await fetch('data/cities.json').then((r) => { if (!r.ok) throw new Error('None has been read yet. Run extract.py with a project folder.'); return r.json(); });
   const wanted = new URLSearchParams(location.search).get('city') ?? cities[0].id;
   if (!cities.some((c) => c.id === wanted)) throw new Error(`There is no city called ${wanted}. Try ${cities.map((c) => c.id).join(' or ')}.`);
   if (wantedChange && !/^\w[\w.-]*$/.test(wantedChange)) throw new Error('There is no such change.');
   home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : past ? '/timeline' : ''}`;
-  [data, colliders, kit, cast3d, clawd] = await Promise.all([
+  [data, colliders, kit, cast3d, clawd, parts] = await Promise.all([
     fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? (wantedChange.startsWith('plan-') ? 'plan.py' : 'compare.py') : past ? 'timeline.py' : 'extract.py'} again.`); return r.json(); }),
     fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
-    document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
+    circuit ? fetch('assets/parts.json').then((r) => r.json()) : null, document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
   ]);
 } catch (error) { $('load').textContent = `The city could not be built. ${error.message}`; throw error; }
 
@@ -55,11 +58,11 @@ renderer.domElement.setAttribute('aria-label', 'The city. Use W, A, S and D to w
 $('view').append(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 1300);
-const light = new Light(renderer, scene, camera);
+const light = new Light(renderer, scene, camera, circuit ? BOARD : undefined), calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// The same code can stand as a city or as a temple. What compares versions is only drawn in the city so far.
-const TEMPLE = 'temple', wantedWorld = new URLSearchParams(location.search).get('world'), noTemple = data.change || past ? 'versions' : sort(data.modules).why;
-const temple = wantedWorld === TEMPLE && !noTemple, world = temple ? buildTemple(scene, data) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
+// What compares versions is not drawn in the temple so far.
+const noTemple = data.change || past ? 'versions' : sort(data.modules).why;
+const temple = wantedWorld === TEMPLE && !noTemple, world = temple ? buildTemple(scene, data) : circuit ? buildCircuit(scene, data, kit, parts, { camera, calm }) : buildWorld(scene, data, kit, colliders), groundAt = world.ground ?? (() => 0);
 const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
@@ -100,7 +103,6 @@ const claude = makeClaude(people, scene, clawd);
 claude.position.set(you.position.x + 1.4, 0, you.position.z); claude.root.visible = false;
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const ride = new Ride(scene, world.tall, world.air ?? { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm, groundAt);
 
 // ---- panels ----
@@ -231,8 +233,8 @@ function askCast(person) {
 }
 
 let links = null, linked = null, works = null, timebar = null;
-function clearLinks() { if (works) works.group.visible = true; if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
-function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
+function clearLinks() { if (works) works.group.visible = true; world.trace?.(null); if (links) { scene.remove(links); links.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } links = linked = null; look.over = null; if ($('bLinks')) $('bLinks').textContent = 'Show connections'; }
+function showLinks(m) { const same = linked === m; clearLinks(); if (same) return; if (m.in.length + m.out.length) did('links'); if (works) works.group.visible = false; links = world.trace ? world.trace(m) : connections(m, byId); linked = m; scene.add(links); look.over = m; if ($('bLinks')) $('bLinks').textContent = 'Hide connections'; }
 
 /** A building that is only planned has no code to tell anything from. */
 function showPlanned(m) {
@@ -249,14 +251,14 @@ function showPlanned(m) {
 }
 function showModule(m) {
   if (linked && linked !== m) clearLinks();
-  const go = (id) => el('button', { textContent: id.slice(0, id.lastIndexOf('.')), onclick: () => { travel(byId.get(id)); showModule(byId.get(id)); } });
+  const go = (id) => el('button', { textContent: id.slice(0, id.lastIndexOf('.')), onclick: () => { const to = byId.get(id); if (!glideTo(m, to)) travel(to); showModule(to); } });
   if (changes?.unbuilt?.(m.id)) { showPlanned(m); return; }
   const facts = timebar ? [['Lines', m.lines], ['Functions and classes', m.count]] : [['Lines', m.lines], ['Functions', m.fns.filter((f) => f.k !== 'class').length], ['Changes in 90 days', m.churn], ['Test files using it', m.tests]];
   const group = (title, ids, cls) => el('div', {}, el('h3', {}, title, ' ', el('i', { textContent: ids.length })), ids.length ? el('div', { className: `list ${cls}` }, ...ids.map(go)) : el('p', { textContent: 'Nothing in this package', style: 'font-size:15px' }));
   const bLinks = el('button', { id: 'bLinks', textContent: linked === m ? 'Hide connections' : 'Show connections', onclick: () => showLinks(m) });
   $('card').replaceChildren(
     el('button', { className: 'close', textContent: 'Close', onclick: () => shut('card') }),
-    el('div', { style: 'padding-right:76px' }, el('h2', { textContent: m.name }), el('div', { className: 'path', textContent: m.id }), el('div', { className: 'ward' }, el('i', { style: `background:${colourOf(m)}` }), `${jobs.ward(m.id).name}, ${districtOf.get(m.district).label}`)),
+    el('div', { style: 'padding-right:76px' }, el('h2', { textContent: m.name }), el('div', { className: 'path', textContent: m.id }), el('div', { className: 'ward' }, el('i', { style: `background:${colourOf(m)}` }), `${jobs.ward(m.id).name}, ${districtOf.get(m.district).label}${world.partOf ? `. ${capital(world.partOf(m))} on the board` : ''}`)),
     ...(changes?.status(m.id) ? [el('p', { className: 'altered', style: `border-color:${TINT[changes.status(m.id)]}`, textContent: changes.ask({ kind: 'module', id: m.id }).text })] : []),
     el('p', { textContent: m.doc || m.job?.a || 'This module has no description of itself yet.' }),
     el('dl', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: num(v) })))),
@@ -289,6 +291,21 @@ function travel(to, then = null) {
   if (ride.on && !then) { flyTo({ x: p.x, z: p.z + on }, true); return; }
   $('fade').style.opacity = 1;
   setTimeout(() => { hopOff(); journey.auto = false; you.path = null; you.position.set(p.x, groundAt(p.x, p.z + on), p.z + on); you.heading = you.root.rotation.y = Math.PI + turn; look.yaw = turn; look.d = look.want; $('fade').style.opacity = 0; then?.(); }, 230);
+}
+
+// ---- along the tracks of the circuit board ----
+/** From one part to another by the track between them, with a walk to it and from it. Null if there is none, as in the other worlds. */
+function byTrack(a, b, from = a.door) {
+  const there = world.route?.(a, b), way = there ?? world.route?.(b, a)?.reverse(); if (!way?.length) return null;
+  const on = nav.path(from, way[0]), off = nav.path(way.at(-1), atDoor(b)); return on && off && [...on, ...way.slice(1), ...off.slice(1)];
+}
+/** Glide along the track, standing on a disc of light. Your own steps, or going anywhere else, end it. */
+const surf = { on: false, disc: null };
+function glideTo(a, b) {
+  const path = !ride.on && !replay.on && !calm.matches && dist(you.position, a.door) < 16 && byTrack(a, b, you.position); if (!path) return false;
+  if (!linked) look.over = null; trailTo(null); journey.auto = false; you.path = path; surf.on = true; surf.path = path;
+  if (!surf.disc) { surf.disc = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 8, 40).rotateX(Math.PI / 2).translate(0, 0.07, 0), new THREE.MeshBasicMaterial({ color: '#b9f4ff' })); scene.add(surf.disc); }
+  return true;
 }
 
 // ---- the flying carpet ----
@@ -563,7 +580,8 @@ function movePlayer(dt) {
   walkPlayer(dt);
   if (!you.path?.length) { standClear(p, dt); nav.collide(p); }        // a planned route is already clear, and being pushed off it is what made you shake
   const covered = Math.hypot(p.x - x0, p.z - z0);
-  you.stride(covered, dt);
+  if (surf.disc) { surf.disc.visible = surf.on; surf.disc.position.copy(p); }
+  you.stride(surf.on ? 0 : covered, dt);
 }
 function walkPlayer(dt) {
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
@@ -571,7 +589,7 @@ function walkPlayer(dt) {
   if (turn) { look.yaw += turn * dt * 1.9; look.touched = clock; }
   const p = you.position;
   if (f || s) {
-    you.path = null; you.trailing = false; journey.auto = false; look.over = null;
+    you.path = null; surf.on = false; you.trailing = false; journey.auto = false; look.over = null;
     const a = look.yaw, x = -Math.sin(a) * f + Math.cos(a) * s, z = -Math.cos(a) * f - Math.sin(a) * s, l = Math.hypot(x, z);
     const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 14 : 5.6;
     you.speed += (speed - you.speed) * Math.min(1, dt * 9);
@@ -581,6 +599,9 @@ function walkPlayer(dt) {
   }
   if (journey.auto && courier.root.visible && journey.state === 'walk') { trailGuide(dt); return; }
   if (you.trailing) { you.trailing = false; you.path = null; }
+  if (surf.on && (you.path !== surf.path || !you.path.length)) { surf.on = false; surf.turn = you.path?.length ? 0 : 1.6; }
+  if (surf.turn > 0 && !you.path?.length) { surf.turn -= dt; you.heading = Math.PI; easeYaw(0, dt, 1.5); }          // there, you face the part
+  if (surf.on) { you.speed += (30 - you.speed) * Math.min(1, dt * 1.6); you.follow(dt, you.speed, true); easeBehind(dt); return; }
   if (you.path?.length) { you.speed += (6.4 - you.speed) * Math.min(1, dt * 9); you.follow(dt, you.speed, true); easeBehind(dt); return; }
   you.speed = 0;
   if (talkingTo) { you.face(talkingTo.position.x, talkingTo.position.z); easeYaw(Math.atan2(p.x - talkingTo.position.x, p.z - talkingTo.position.z) + 0.55, dt, 0.8); }
@@ -727,9 +748,9 @@ function updateCrowd(dt) {
     if (!from.length) { r.root.visible = false; continue; }
     const a = from[Math.floor(Math.random() * from.length)], ends = outOf(a).map((id) => byId.get(id)).filter((b) => dist(a.door, b.door) < 130);
     if (!ends.length) continue;
-    const b = ends[Math.floor(Math.random() * ends.length)], path = nav.path(a.door, b.door);
+    const b = ends[Math.floor(Math.random() * ends.length)], path = byTrack(a, b) ?? nav.path(a.door, b.door);
     if (!path) continue;
-    if (!r.root.visible || dist(r.position, you.position) > 60) { r.position.set(a.door.x, 0, a.door.z); r.root.visible = true; r.path = path; } else r.path = nav.path(r.position, b.door);
+    if (!r.root.visible || dist(r.position, you.position) > 60) { r.position.set(a.door.x, 0, a.door.z); r.root.visible = true; r.path = path; } else r.path = dist(r.position, a.door) < 3 ? path : nav.path(r.position, b.door);
     r.trip = [a, b];
   }
   for (const c of cast) { const d = dist(c.position, you.position); if (d < 7) c.face(you.position.x, you.position.z); else c.heading = c.home; c.play('Idle'); }
@@ -839,24 +860,25 @@ function drawMap(hover) {
   mg.textAlign = 'left'; mg.textBaseline = 'middle'; mg.font = '700 23px Ubuntu, sans-serif'; for (const { id, name, position: p } of together.found) { const colour = hueOf(id), [x, y] = onMap(p); dot(p, colour); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(name, x + 24, y); mg.fillStyle = colour; mg.fillText(name, x + 24, y); }
 }
 function drawStreets(hover) {
-  mg.fillStyle = '#dde6f2'; mg.fillRect(0, 0, map.width, map.height);
-  mg.fillStyle = '#f7f9fd'; mg.fillRect(0, my(-7), map.width, 14 * scale);
-  mg.fillStyle = '#2f9fc0'; mg.fillRect(0, 0, mx(0), map.height);
-  for (const b of data.boroughs) { mg.globalAlpha = 0.2; mg.fillStyle = b.color; for (const [x0, z0, x1, z1] of b.areas) mg.fillRect(mx(z1), my(x0), (z1 - z0) * scale, (x1 - x0) * scale); mg.globalAlpha = 1; }
-  for (const d of data.districts) { mg.fillStyle = '#ffffff88'; mg.fillRect(mx(d.z0), my(d.x0), (d.z0 - d.z1) * scale, (d.x1 - d.x0) * scale); }
-  for (const m of modules) { mg.fillStyle = m === hover ? '#ff2e5f' : changes ? TINT[changes.status(m.id)] ?? '#c3ccd9' : colourOf(m); mg.fillRect(mx(m.z + m.d / 2), my(m.x - m.w / 2), m.d * scale, m.w * scale); }
+  const [land, road, sea, plot, still, ink] = circuit ? ['#08121d', '#0d1a28', '#03070d', '#ffffff0d', '#2b3d50', '#cfe6f7'] : ['#dde6f2', '#f7f9fd', '#2f9fc0', '#ffffff88', '#c3ccd9', '#0a377d'], tint = (color) => (circuit ? `#${neon(color).getHexString()}` : color);
+  mg.fillStyle = land; mg.fillRect(0, 0, map.width, map.height);
+  mg.fillStyle = road; mg.fillRect(0, my(-7), map.width, 14 * scale);
+  mg.fillStyle = sea; mg.fillRect(0, 0, mx(0), map.height);
+  for (const b of data.boroughs) { mg.globalAlpha = 0.2; mg.fillStyle = tint(b.color); for (const [x0, z0, x1, z1] of b.areas) mg.fillRect(mx(z1), my(x0), (z1 - z0) * scale, (x1 - x0) * scale); mg.globalAlpha = 1; }
+  for (const d of data.districts) { mg.fillStyle = plot; mg.fillRect(mx(d.z0), my(d.x0), (d.z0 - d.z1) * scale, (d.x1 - d.x0) * scale); }
+  for (const m of modules) { mg.fillStyle = m === hover ? '#ff2e5f' : changes ? TINT[changes.status(m.id)] ?? still : tint(colourOf(m)); mg.fillRect(mx(m.z + m.d / 2), my(m.x - m.w / 2), m.d * scale, m.w * scale); }
   const shown = data.landmarks.filter((l) => l.map);
   for (const { x, z, map: { size } } of shown) { mg.fillStyle = '#46c3d7'; mg.beginPath(); mg.arc(mx(z), my(x), size * scale, 0, 7); mg.fill(); }
-  mg.fillStyle = '#0a377d'; mg.font = '500 24px Ubuntu, sans-serif'; mg.textBaseline = 'middle';
+  mg.fillStyle = ink; mg.font = '500 24px Ubuntu, sans-serif'; mg.textBaseline = 'middle';
   for (const b of data.boroughs) {                // names stand beyond each borough's outer edge
     const side = b.signs[0]?.[0] ?? 1, zs = b.areas.flatMap(([, z0, , z1]) => [z0, z1]), edge = side * Math.max(...b.areas.flatMap(([x0, , x1]) => [Math.abs(x0), Math.abs(x1)])), wide = Math.max(130, (Math.max(...zs) - Math.min(...zs)) * scale - 10);
-    mg.textAlign = 'center'; mg.fillStyle = b.color; mg.font = '700 29px Ubuntu, sans-serif';
+    mg.textAlign = 'center'; mg.fillStyle = tint(b.color); mg.font = '700 29px Ubuntu, sans-serif';
     if (!b.districts.length) { mg.save(); mg.translate(mx((Math.max(...zs) + Math.min(...zs)) / 2), my(-60)); mg.rotate(-Math.PI / 2); mg.fillText(b.name, 0, 0); mg.restore(); continue; }
     const lines = [], mid = mx((Math.max(...zs) + Math.min(...zs)) / 2);
     for (const word of b.name.split(' ')) { const next = lines.length ? `${lines.at(-1)} ${word}` : word; if (lines.length && mg.measureText(next).width <= wide) lines[lines.length - 1] = next; else lines.push(word); }
     lines.forEach((line, i) => mg.fillText(line, mid, my(edge) + (side < 0 ? -20 - (lines.length - 1 - i) * 32 : 26 + i * 32)));
   }
-  mg.fillStyle = '#0a377d';
+  mg.fillStyle = ink;
   mg.textAlign = 'center'; mg.font = '700 23px Ubuntu, sans-serif';
   for (const { x, z, map: { text, dy } } of shown) mg.fillText(text, mx(z), my(x) + dy);
 }
@@ -874,7 +896,7 @@ function showPlans(more = {}) {
   open('plans'); openPlans({ $, el, city: data.id, current: data.change?.id, ...more, go: (change) => { if (change === wantedChange) location.reload(); else goTo({ change }); } });
 }
 function togglePulls() { if (!$('pulls').hidden) { shut('pulls'); return; } if (replay.on) replay.leave(); for (const id of ['map', 'help', 'talk', 'card', 'levers', 'history', 'plans', 'together']) if (!$(id).hidden) shut(id); open('pulls'); choosePull({ $, el, city: data.id, current: data.change?.id, go: (change) => goTo({ change }) }); }
-function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = `${temple ? 'The front gate is at the bottom.' : 'The harbour is on the left.'} You are the red dot.`; open('map'); } else shut('map'); }
+function toggleMap() { if ($('map').hidden) { drawMap(); $('mapname').textContent = `${temple ? 'The front gate is at the bottom.' : circuit ? 'The edge with the sockets is on the left.' : 'The harbour is on the left.'} You are the red dot.`; open('map'); } else shut('map'); }
 function atMap(e) {
   const b = map.getBoundingClientRect();
   if (chart) { const { p, m } = chart.at(((e.clientX - b.left) / b.width) * map.width, ((e.clientY - b.top) / b.height) * map.height), [name, more] = world.where(p, m); return { m, name: `${name}. ${more}`, to: m ?? p }; }
@@ -890,7 +912,7 @@ map.onclick = (e) => { const { to } = atMap(e); const open_ = to.door ? to : nav
 // ---- others in the city ----
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };        // private windows may refuse
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* it only lasts for this visit */ } };
-const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, ground: groundAt, world: temple ? TEMPLE : '', open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
+const together = new Together({ $, el, scene, people, clawd, you, claude, ride, data, change: wantedChange, past, modules, travel, nav, recall, remember, camera, ground: groundAt, world: temple ? TEMPLE : circuit ? CIRCUIT : '', open: () => showTogether(), clear: clearFor, shut, short: (id) => jobs.short(id) }), invited = together.invited();
 function clearFor(what) { if (replay.on) replay.leave(); for (const id of ['menu', 'map', 'help', 'talk', 'card', 'levers', 'history', 'pulls', 'plans', 'spec', 'start', 'together', 'chat']) if (id !== what && !$(id).hidden) shut(id); }
 function showTogether() { clearFor('together'); together.show(); }
 
@@ -919,8 +941,8 @@ for (const p of document.querySelectorAll('.others')) p.replaceChildren(...citie
 if (!data.stories.length) $('bFree').textContent = 'Start exploring';
 // ---- which world the code stands in ----
 for (const box of document.querySelectorAll('.worlds')) {
-  box.replaceChildren(...[['', 'City'], [TEMPLE, 'Temple']].map(([id, name]) => el('button', { textContent: name, ariaPressed: String((id === TEMPLE) === temple), disabled: id === TEMPLE && Boolean(noTemple), onclick: () => { if ((id === TEMPLE) === temple) return; const to = new URLSearchParams(location.search); if (id) to.set('world', id); else to.delete('world'); location.search = to; } })));
-  if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline are only drawn in the city so far.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
+  box.replaceChildren(...[['', 'City'], [CIRCUIT, 'Circuit'], [TEMPLE, 'Temple']].map(([id, name]) => { const here = id === (world.name ?? ''); return el('button', { textContent: name, ariaPressed: String(here), disabled: id === TEMPLE && Boolean(noTemple), onclick: () => { if (here) return; const to = new URLSearchParams(location.search); if (id) to.set('world', id); else to.delete('world'); location.search = to; } }); }));
+  if (noTemple) box.after(el('p', { className: 'small', textContent: noTemple === 'versions' ? 'Pull requests, plans and the timeline aren’t drawn in the temple yet.' : `This code doesn’t fit in the temple yet: ${noTemple}.` }));
 }
 if (temple) {
   $('bLevers').hidden = true;
@@ -928,13 +950,15 @@ if (temple) {
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
   $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
 }
+if (circuit) { document.body.classList.add('circuit'); document.title = `${data.title} circuit`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a circuit board.`; }
+const scenery = circuit ? 'board' : 'city';
 $('bFree').onclick = () => { shut('start'); works?.summary(); };
-if (!temple) $('intro').textContent = data.change?.plan ? `This is the city with a plan in it: ${data.change.title}. None of it is built. What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out. Ask the people there what it would change for them.` : data.change ? `This is the city with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. What stays the same is nearly white, and what is new, changed or removed stands out. Ask the people there what it changes for them.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}. Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
+if (!temple) $('intro').textContent = data.change?.plan ? `This is the ${scenery} with a plan in it: ${data.change.title}. None of it is built. ${circuit ? 'What would stay the same is dim, new parts are only outlines, and what would change or go shines.' : 'What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out.'} Ask the people there what it would change for them.` : data.change ? `This is the ${scenery} with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. ${circuit ? 'What stays the same is dim, and what is new, changed or removed shines.' : 'What stays the same is nearly white, and what is new, changed or removed stands out.'} Ask the people there what it changes for them.` : `${circuit ? `Every part on this board is one of ${modules.length} modules, in the place where its building stands in the city. The tracks are the imports, and walking into a part shows its functions.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}.`} Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- time of day ----
 const press = (kind, value) => { for (const b of document.querySelectorAll(`[data-${kind}]`)) b.setAttribute('aria-pressed', b.dataset[kind] === value); };
-function setMood(name) { light.set(name); world.setNight(MOODS[name].night); press('light', name); }
+function setMood(name) { light.set(name); world.setNight(light.mood.night); press('light', name); }
 function changeMood(name) {
   if (name === light.name) return;
   remember('light', name); $('fade').style.opacity = 1;
@@ -957,7 +981,7 @@ function watchPace(ms) {
   if (pace.time / pace.frames > 30) { setQuality('faster'); $('slow').hidden = false; pace.done = true; }
   else if (!$('start').hidden) { pace.time = pace.frames = 0; } else pace.done = true;
 }
-setMood(MOODS[new URLSearchParams(location.search).get('light')] ? new URLSearchParams(location.search).get('light') : MOODS[recall('light')] ? recall('light') : 'day');
+setMood(light.moods[new URLSearchParams(location.search).get('light')] ? new URLSearchParams(location.search).get('light') : light.moods[recall('light')] ? recall('light') : 'day');
 setQuality(recall('quality') === 'faster' ? 'faster' : 'best');
 claude.away = recall('claude') === 'away';
 
@@ -994,7 +1018,7 @@ function updateSteps() {
 $('stepsClose').onclick = () => { progress.close(); thisTime.set(progress.keep); renderer.domElement.focus({ preventScroll: true }); };
 $('stepsAgain').onclick = () => { progress.again(); walked = 0; insisted = true; thisTime.set(progress.keep); };
 
-function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function size() { moveCamera.down = -1; light.size(innerWidth, innerHeight); if (world.screen) renderer.getDrawingBufferSize(world.screen.value); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 
 function step(dt) {
@@ -1020,10 +1044,10 @@ function step(dt) {
   }
 }
 if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, ghosts: world.ghosts, plans: showPlans, $, el, scene, changes, byId, jobs, talk, shut, showCode, look, recall, meet: (ref) => { asked = null; meet(ref); }, askClaude: (about, q) => (q ? (showClaude(true), putToClaude(about, q)) : askClaude(about)), back: wantedTime !== null ? 'Back to the timeline' : 'Leave', leave: () => goTo({ time: wantedTime }) });
-if (!temple) Paths.load({ $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
+if (!temple) Paths.load({ bare: circuit, $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { together, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { world, together, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 if (past) {
   nav.keep();                                                          // what is always there. The buildings come and go
   timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {

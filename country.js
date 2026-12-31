@@ -39,6 +39,13 @@ export function many(name, spots) {
   spots.forEach(([x, z, turn = 0, size = 1], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, 0.08, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(size, size, size))));
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
 }
+/** On the circuit board the field is a bare piece of board: dark, with a grid. */
+export function blank(w, d) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 256; g.fillStyle = '#0b1826'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#1b3a52'; g.lineWidth = 3; g.strokeRect(0, 0, 256, 256);
+  g.fillStyle = '#24475f'; for (let x = 32; x < 256; x += 64) for (let y = 32; y < 256; y += 64) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(w / 16, d / 16); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map }));
+}
 /** Mown stripes, with the odd darker tuft. */
 export function meadow(w, d) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 256; const random = chance(7);

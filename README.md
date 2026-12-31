@@ -225,7 +225,7 @@ Open the city in a second window and you meet yourself, without an invitation. K
 
 **A test user** is a made-up colleague for when you are alone. Press Add a test user, up to three times, and someone comes in through the meeting like a real person, with a Claude of their own, and goes from building to building. Write to them and they write back, played by your own Claude Code with only the tools that read files. Say hello and someone answers: the nearest test user, if no real person is there, or whoever you name. They only answer you, and Claude is only told what you wrote yourself. Claude also chooses where they go, once for each version of the code. Without Claude Code they only walk about. They go when you send them home or close the page.
 
-- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, whether you see the code as a city or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room.
+- **What the others get:** your name, where you and your Claude are, your commit, the number of the pull request or merge you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room.
 - **What stays with you:** your code, what you ask Claude and what it answers. Each Claude is its owner's, with their own sign-in, and answers only them.
 - **Who can join:** on your own computer, any window with the same city. From other computers, whoever has the invitation to your team's meeting.
 
@@ -243,6 +243,21 @@ Someone near a building that your city doesn't have is only listed. Buildings go
 
 What it can't do yet: talk, point, or go round a pull request or a plan as a group. Each person has their own runners, levers and doors. The panel isn't offered on phones.
 
+## The same code as a circuit board
+
+Press Circuit in the Menu, or on the start screen, and the same modules stand on a dark board with glowing copper. `?world=circuit` in the address opens it that way. Every part is where its building stands in the city, so you find your way in both.
+
+- **A part** is a module, as large as its building's plot. Each district has a kind of part of its own. With fewer than eight districts, the kind also shows what a module is to the others: a start, shared by many, plain, or only data.
+- **A gold pad** round a part is a function or class, and **a green ring** is a test file that imports the module. A warm floor means that the code changes often, and a dim outline that nothing else imports it.
+- **A track** is an import. All the importers of one module share its track. Connections, or C, lights the ones that lead to and from a part, and pressing a module under Uses or Used by takes you there along its track.
+- **Walk into a part** and it lifts off, so you see the people at its pads.
+- **What works there:** everything that works in the city, with pull requests, plans, the timeline, What if, stories and levers. People who have the city open stand in the same places.
+
+The tracks are laid in the page while you look on: under a second for a small codebase, a few seconds for 700 imports, and most of a minute for 3,000. They are laid again where a pull request or a moment in the timeline changes the imports.
+`circuit-plan.js` says which part goes where, `tracks.js` lays the tracks, `copper.js` draws them and `circuit.js` builds the board, answering to the same names as `buildWorld` in `world.js`.
+
+The parts come from the [Electronic Parts 3D Library](https://sin1.studio/electronic-parts-3d/en/) by sin1's studio (CC BY 4.0), and some in it from KiCad's library (CC BY-SA 4.0). `blender/circuit_parts.py` thins them out into `assets/parts.json`, and starts with its command.
+
 ## The same code as a temple
 
 A codebase isn't tied to the city. Press Temple in the Menu, or on the start screen, and the same modules stand as a temple inspired by Angkor Wat. City brings you back. `?world=temple` in the address opens it that way.
@@ -252,7 +267,7 @@ A codebase isn't tied to the city. Press Temple in the Menu, or on the start scr
 - **What works there:** walking, the people at the doors and pillars, connections, search, the code, Claude, the flying carpet, the map, other people and the chat, and day or dusk.
 - **What doesn't yet:** pull requests, plans, the timeline, What if, stories and levers. Their buttons are hidden, and an address with a pull request, plan or moment in it opens the city.
 
-You also meet people who have the other world open. Metres mean nothing between the two, so someone in the city stands at the door of the same module in your temple, walks to the next one when they do, and hovers over its roof when they fly. The list says which world they are in.
+You also meet people who have the other world open. Metres mean nothing between the two, so someone in the city or on the circuit board stands at the door of the same module in your temple, walks to the next one when they do, and hovers over its roof when they fly. The list says which world they are in.
 
 The temple has room for only so much. A codebase that doesn't fit is told why, and its Temple button is off. A module can move to another gallery when imports change, because places aren't remembered there as they are in the city.
 `temple-plan.js` decides where everything stands and `temple.js` builds it, answering to the same names as `buildWorld` in `world.js`.

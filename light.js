@@ -164,8 +164,8 @@ const pass = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMa
 const draw = (quad, renderer, target, values) => { for (const [k, v] of Object.entries(values)) quad.material.uniforms[k].value = v; renderer.setRenderTarget(target); quad.render(renderer); };
 
 export class Light {
-  constructor(renderer, scene, camera) {
-    Object.assign(this, { renderer, scene, camera, best: true, clock: 0 });
+  constructor(renderer, scene, camera, moods = MOODS) {
+    Object.assign(this, { renderer, scene, camera, moods, best: true, clock: 0 });
     camera.layers.enable(1);
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.info.autoReset = false;
@@ -224,7 +224,7 @@ export class Light {
   }
 
   set(name) {
-    const m = MOODS[name]; this.mood = m; this.name = name;
+    const m = this.moods[name]; this.mood = m; this.name = name;
     const paint = (u, under, disc) => { for (const k of ['low', 'top', 'glow', 'cloud', 'shade', 'sun']) u[k].value.copy(m[k]); for (const k of ['clouds', 'halo', 'stars']) u[k].value = m[k]; u.under.value.copy(under); u.disc.value = disc; };
     paint(this.sky.material.uniforms, m.low, m.disc);
     if (!this.around[name]) {
@@ -232,13 +232,14 @@ export class Light {
       paint(dome.material.uniforms, m.bounce, 0); dome.material.uniforms.stars.value = 0;
       dome.material.uniforms.top.value.lerp(m.low, m.night ? 0.25 : 0.5);         // haze, so that shade is not pure sky blue
       room.add(dome);
+      if (m.strips) for (const [c, k, x, y, z, w, h, d] of [['#9fe6ff', 9, 0, 9, 0, 16, 0.2, 1.2], ['#bcd2ff', 7, -9, 5, 2, 0.2, 1, 14], ['#ffd9b0', 5, 9, 4, -3, 0.2, 0.8, 12], ['#7fd8ff', 4, 0, 3, 10, 12, 0.6, 0.2]]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: color(c).multiplyScalar(k) })); strip.position.set(x, y, z); room.add(strip); }      // lights overhead, for metal to reflect
       this.around[name] = oven.fromScene(room, 0, 1, 1000).texture; oven.dispose(); dome.material.dispose();
     }
     this.scene.environment = this.around[name]; this.scene.environmentIntensity = m.sky;
     this.scene.fog.color.copy(m.low); [this.scene.fog.near, this.scene.fog.far] = m.fog;
     this.sun.color.set(m.sunColor); this.sun.intensity = m.sunPower;
     this.renderer.toneMappingExposure = m.exposure;
-    this.bloom.strength = m.bloom; this.bloom.threshold = m.threshold;
+    this.bloom.strength = m.bloom; this.bloom.threshold = m.threshold; this.bloom.radius = m.spread ?? 0.65;
     for (const l of this.lamps) l.visible = m.night > 0;
     surface.night.value = m.night; surface.wet.value = m.wet;
   }
@@ -278,7 +279,7 @@ export class Light {
     this.size(innerWidth, innerHeight);
   }
 
-  /** surfaces holds the ground and the sea, and what lies flat on them. `byWater` says whether the water is in view, where that isn't a matter of being by the harbour. */
+  /** surfaces holds the ground and the sea, if there is one, and what lies flat on them. `byWater` says whether the water is in view, where that isn't a matter of being by the harbour. */
   render(dt, { ground, sea, flat = [], byWater = null }) {
     const { renderer, scene, camera } = this;
     this.clock += dt; surface.time.value = this.sky.material.uniforms.time.value = this.clock;
@@ -286,10 +287,10 @@ export class Light {
     if (!this.best) { surface.mirrorGround.value = surface.mirrorSea.value = 0; renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     // One reflection a frame: the wet ground, or the sea when you are beside it or above it.
     const south = camera.matrixWorld.elements[10] < 0, near = camera.position.z > -45;
-    const water = byWater ? byWater(camera.position) : camera.position.z > 24 || (near && (south || !this.mood.wet)), wet = this.mood.wet && !byWater;
+    const water = Boolean(sea) && (byWater ? byWater(camera.position) : camera.position.z > 24 || (near && (south || !this.mood.wet))), wet = this.mood.wet && !byWater;
     surface.mirrorSea.value = water && this.mirror.target.texture === surface.mirror.value ? 1 : 0; surface.mirrorGround.value = !water && wet && surface.mirror.value ? 1 : 0;
     const lit = this.sun.shadow.map;                                // the first frame has no shadows to reflect yet
-    if (lit && (water || wet)) this.mirror.render(renderer, scene, camera, water ? -1.1 : -0.03, [ground, sea, ...flat]);
+    if (lit && (water || wet)) this.mirror.render(renderer, scene, camera, water ? -1.1 : -0.03, [ground, sea, ...flat].filter(Boolean));
     renderer.setRenderTarget(this.frame); renderer.clear(); renderer.render(scene, camera);
     const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), [hx, hy] = this.half;
     this.corners.material.uniforms.lens.value.set(tall * camera.aspect, tall); this.corners.material.uniforms.texel.value.set(1 / hx, 1 / hy);

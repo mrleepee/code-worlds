@@ -111,7 +111,7 @@ export class Together {
       const o = heard(said); if (!o) continue;
       let g = this.guests.get(o.id); if (g && g.told.name !== o.name) { this.away(o.id); g = null; } g ??= this.welcome(o); const m = this.near.known.get(o.by), t = now(); here.add(o.id);
       Object.assign(g, { told: o, known: Boolean(m) }); if (!m) continue;
-      if (o.world !== this.mine.world) { g.double ??= new Double(this.nav, o.id); g.double.be(m, o.flying); continue; }      // the same building stands elsewhere there
+      if (o.world !== this.mine.world && [o.world, this.mine.world].includes('temple')) { g.double ??= new Double(this.nav, o.id); g.double.be(m, o.flying); continue; }      // the same building stands elsewhere there. A city and a circuit board have the same plots
       if (g.double) Object.assign(g, { double: null, walk: new Walk(), beside: new Walk() });
       g.walk.add(o.t, t, { ...this.near.find(m, o.at), up: o.flying });
       if (o.claude) g.beside.add(o.t, t, { ...this.near.find(m, o.claude), up: o.flying });
@@ -254,7 +254,7 @@ export class Together {
       el('div', { className: 'row' }, ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
     if (held) (held.isConnected && box.contains(held) ? held : box.querySelector(`[data-does="${does}"]`))?.focus({ preventScroll: true });
   }
-  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
+  get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. Your code, what you ask Claude and the answers stay on your computer.'; }
   /** Where to paste an invitation, for those already here. */
   drawInvited(say) {
     const { el } = this, where = el('input', { type: 'text', required: true, placeholder: 'Paste an invitation', ariaLabel: 'Invitation', autocomplete: 'off', spellcheck: false }), problem = say('', { className: 'told', role: 'alert', hidden: true });
