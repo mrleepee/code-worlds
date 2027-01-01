@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MARKS, OTHER, PLUG, PLUGS, KINDS, fit, partsOf, raise, railOf, wayAlong } from './circuit-plan.js';
 import { Copper, Outlines, haze, screen, printed } from './copper.js';
+import { HOMES, homes, under } from './elder-seats.js';
 import { surface } from './light.js';
 import { Nav } from './nav.js';
 import { HIGH } from './robot-body.js';
@@ -231,12 +232,16 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   }
   ticks.push((t, dt) => { for (const m of every) { const to = m === opened ? 1 : 0; if (m.raised === to) continue; m.raised = calm.matches ? to : Math.max(0, Math.min(1, m.raised + (to ? dt : -dt) / LIFT)); setBody(m); } });
 
+  // The elders' sheds get their places first, so that the tracks go round them. They don't stand on the name of a district.
+  const sheds = homes(data.elders ?? [], data, nav, 'shed', data.cast.map(({ at: [x, z] }) => ({ x, z })), [...tall, ...data.districts.map((d) => ({ x0: d.x0 < 0 ? d.x1 - 16 : d.x0, x1: d.x0 < 0 ? d.x1 : d.x0 + 16, z0: d.z0 - 3.2, z1: d.z0 + 0.2 }))]);
+
   // ---- the tracks ----
   const copper = new Copper(scene, calm), nets = new Map(), routes = new Map((data.change?.routes ?? []).map((r) => [`${r.from}\n${r.to}`, r.status])), byId = new Map(every.map((m) => [m.id, m])); flat.push(copper.mesh, copper.joins);
   const tracks = { busy: true, count: 0, asked: 0 }; let worker = null, stale = true, traced = null;
   try {
+    const shedAt = (at, i) => { const { half, back, front } = HOMES.shed, [x0, z0, x1, z1] = under(at, [-half, back, half, front]); return [`@shed ${i}`, { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }]; };
     worker = new Worker(new URL('./tracks-worker.js', import.meta.url), { type: 'module' });
-    worker.postMessage({ blocks: { ...plots, ...Object.fromEntries(data.landmarks.flatMap((l) => [...(MARKS[l.kind] ?? OTHER).parts.map(([part, x, z, wide, deep, high], i) => { const f = fit(library[part].size, wide, deep, high); return [`@${l.id} ${i}`, { x: l.x + x, z: l.z + z, w: f.w, d: f.d }]; }), ...((MARKS[l.kind] ?? OTHER).solid ?? []).filter(([a, , c]) => c - a < 30).map(([a, b, c, d], i) => [`@${l.id} s${i}`, { x: l.x + (a + c) / 2, z: l.z + (b + d) / 2, w: c - a, d: d - b }])])) }, bounds: { x0: -EDGE.x, x1: EDGE.x, z0: north, z1: 0 } });
+    worker.postMessage({ blocks: { ...plots, ...Object.fromEntries(sheds.flatMap((at, i) => (at ? [shedAt(at, i)] : []))), ...Object.fromEntries(data.landmarks.flatMap((l) => [...(MARKS[l.kind] ?? OTHER).parts.map(([part, x, z, wide, deep, high], i) => { const f = fit(library[part].size, wide, deep, high); return [`@${l.id} ${i}`, { x: l.x + x, z: l.z + z, w: f.w, d: f.d }]; }), ...((MARKS[l.kind] ?? OTHER).solid ?? []).filter(([a, , c]) => c - a < 30).map(([a, b, c, d], i) => [`@${l.id} s${i}`, { x: l.x + (a + c) / 2, z: l.z + (b + d) / 2, w: c - a, d: d - b }])])) }, bounds: { x0: -EDGE.x, x1: EDGE.x, z0: north, z1: 0 } });
     worker.onmessage = ({ data: said }) => {
       if (said.gone?.length) { for (const to of said.gone) nets.delete(to); copper.keep((t) => !said.gone.includes(t.to)); }
       if (said.tracks?.length) {
@@ -294,7 +299,7 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   // From high up you see further.
   ticks.push((t, dt) => { const k = 1 + Math.max(0, camera.position.y - 10) / 26; haze.value = 0.0062 / k; copper.tick(dt); });
   return {
-    name: 'circuit', stand: standAt, ghosts, nav, tall, modules, landmarks, ships, levers, setPower, setNight, lamps, surfaces: { ground, sea: null, flat }, showPapers, wardAt, openRoof, trace, route, tracks, screen,
+    name: 'circuit', homes: sheds, stand: standAt, ghosts, nav, tall, modules, landmarks, ships, levers, setPower, setNight, lamps, surfaces: { ground, sea: null, flat }, showPapers, wardAt, openRoof, trace, route, tracks, screen,
     partOf: (m) => `${/^(LED|echo)/.test(KINDS[m.part][0]) ? 'an' : 'a'} ${KINDS[m.part][0]}`, tick: (t, dt) => ticks.forEach((f) => f(t, dt)),
   };
 }

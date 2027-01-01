@@ -30,21 +30,25 @@ export const inHome = ({ x, z, turn }, a, b) => { const c = Math.round(Math.cos(
 export const under = (home, [x0, z0, x1, z1]) => { const [a, b] = inHome(home, x0, z0), [c, d] = inHome(home, x1, z1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
 
 const NEAR = 48, DOORS = 2.4;
-/** Free ground for the home of each elder: near where you come in, or near where their area begins. There is room to walk all round, and no door gets a wall in front of it. An elder that no home fits for gets null. */
-export function homes(elders, data, nav, kind, taken = []) {
+/** Free ground for the home of each elder: near where you come in, or near where their area begins. There is room to walk all round, and no door gets a wall in front of it. `over` lists what it may not stand under or on, as { x0, z0, x1, z1 }. An elder that no home fits for gets null. */
+export function homes(elders, data, nav, kind, taken = [], over = []) {
   const { half, back, front } = HOMES[kind], used = [], road = data.avenue / 2, doors = Object.values(data.modules ?? {}).map((m) => m.door ?? { x: m.x, z: m.z + m.d / 2 + 1.2 });
   const within = ([x0, z0, x1, z1], p, by) => p.x > x0 - by && p.x < x1 + by && p.z > z0 - by && p.z < z1 + by;
+  // Ground that is marked out, whose edge is better not built over.
+  const plots = [...data.boroughs.flatMap((b) => b.areas ?? []), ...(data.districts ?? []).map((d) => [d.x0, Math.min(d.z0, d.z1), d.x1, Math.max(d.z0, d.z1)])], ground = (at) => under(at, [-half, back, half, front]), meets = ([x0, z0, x1, z1], [a, b, c, d]) => x0 < c && x1 > a && z0 < d && z1 > b;
+  const edges = (box) => plots.filter((p) => meets(box, p) && !(box[0] >= p[0] && box[1] >= p[1] && box[2] <= p[2] && box[3] <= p[3])).length;
   const free = (at) => {
-    const box = under(at, [-half, back, half, front]), [x0, z0, x1, z1] = box; if (x0 < road + 0.5 && x1 > -road - 0.5) return false;
+    const box = ground(at), [x0, z0, x1, z1] = box; if (x0 < road + 0.5 && x1 > -road - 0.5) return false;
     if (x0 < nav.x0 + 3 || x1 > nav.x0 + nav.w - 3 || z0 < nav.z0 + 3 || z1 > nav.z0 + nav.h - 3) return false;
     for (let x = x0 - 1; x <= x1 + 1; x += 0.5) for (let z = z0 - 1; z <= z1 + 1; z += 0.5) if (nav.blocked[nav.cell(x, z)]) return false;
-    return !taken.some((p) => within(box, p, 1)) && !doors.some((p) => within(box, p, DOORS)) && !used.some((o) => within(under(o, [-half, back, half, front]), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, 6));
+    if (over.some((o) => meets(box, [o.x0, o.z0, o.x1, o.z1]))) return false;
+    return !taken.some((p) => within(box, p, 1)) && !doors.some((p) => within(box, p, DOORS)) && !used.some((o) => within(ground(o), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, 6));
   };
   return elders.map((elder) => {
     const area = data.boroughs.find((b) => b.id === elder.area), sign = area?.signs?.[0], from = { x: (sign ? sign[0] : 1) * (road + 4.5), z: sign ? sign[1] - 5 : -18 }, tries = [];
     for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) for (const turn of [0, 1]) {
       const x = from.x + i, z = from.z + j, off = area?.areas && !area.areas.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
-      tries.push({ x, z, turn: turn ? 0 : (x > 0 ? -Math.PI : Math.PI) / 2, far: Math.hypot(i, j) + 3 * turn + (off ? 12 : 0) });       // it looks at the avenue, or else at whoever comes up it
+      const at = { x, z, turn: turn ? 0 : (x > 0 ? -Math.PI : Math.PI) / 2 }; tries.push({ ...at, far: Math.hypot(i, j) + 3 * turn + (off ? 12 : 0) + 8 * Math.min(2, edges(ground(at))) });       // it looks at the avenue, or else at whoever comes up it
     }
     const at = tries.sort((a, b) => a.far - b.far).find((t) => t.far < NEAR && free(t)); if (!at) return null; used.push(at); return at;
   });

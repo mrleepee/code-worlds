@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Outlines } from './copper.js';
 import { NOISE } from './faces.js';
 import { dice } from './robot-plan.js';
+import { signBoards } from './world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -97,14 +98,14 @@ export function house(seed = 1) {
   for (let i = 0; i < 9; i++) { const a = ROOF.back - 0.05 + ((ROOF.front - ROOF.back + 0.1) * i) / 9; y.board(V(y.off(0.03), ROOF.high + 0.04, a), V(y.off(0.03), ROOF.high + 0.05, a + 0.62), 0.3, 0.07, UP, y.pick(SLATE), { rough: 0.02 }); }
 
   // ---- windows, the door, and repairs ----
-  const window_ = (at, out, w, h, shutters = true) => {
+  const window_ = (at, out, w, h, shutters = true, glow = y.pick(GLOW)) => {
     const side = UP.clone().cross(out), tilt = y.off(0.04), put = (a, b) => at.clone().addScaledVector(side, a + b * tilt).addScaledVector(UP, b - a * tilt), on = (p, by) => p.addScaledVector(out, by);
-    y.solid([put(-w / 2, 0), put(w / 2, 0), put(w / 2, h), put(-w / 2, h)].map((p) => on(p, 0.06)), [put(-w / 2, 0), put(w / 2, 0), put(w / 2, h), put(-w / 2, h)].map((p) => on(p, 0.10)), y.pick(GLOW), { lit: true });
+    y.solid([put(-w / 2, 0), put(w / 2, 0), put(w / 2, h), put(-w / 2, h)].map((p) => on(p, 0.06)), [put(-w / 2, 0), put(w / 2, 0), put(w / 2, h), put(-w / 2, h)].map((p) => on(p, 0.10)), glow, { lit: true });
     for (const [a, b] of [[put(-w / 2 - 0.1, 0), put(w / 2 + 0.12, 0)], [put(-w / 2 - 0.08, h), put(w / 2 + 0.08, h)], [put(-w / 2, -0.03), put(-w / 2, h + 0.03)], [put(w / 2, -0.03), put(w / 2, h + 0.03)]]) y.board(on(a, 0.05), on(b, 0.05), 0.1, 0.12, out, BEAM);
     for (const [a, b] of [[put(0, 0), put(0, h)], [put(-w / 2, h * 0.52), put(w / 2, h * 0.52)]]) y.board(on(a, 0.09), on(b, 0.09), 0.04, 0.03, out, BEAM);
     if (shutters) for (const s of [-1, 1]) { const hang = s > 0 ? 0.13 : -0.02, x = s * (w / 2 + 0.08 + w * 0.28); for (const k of [-1, 0, 1]) y.board(on(put(x + k * w * 0.18 + hang * 0.4, -0.06 - Math.abs(hang)), 0.09), on(put(x + k * w * 0.18 - hang * 0.4, h + 0.04 - Math.abs(hang)), 0.09), w * 0.17, 0.03, out, '#4f6a66', { rough: 0.006 }); for (const b of [0.2, 0.75]) y.board(on(put(x - w * 0.27, h * b - hang), 0.115), on(put(x + w * 0.27, h * b - hang * 0.4), 0.115), 0.07, 0.03, out, '#3f5552'); }
   };
-  window_(V(-1.0, 1.12, BODY.front), V(0, 0, 1), 0.62, 0.72, false); window_(V(0, 3.0, LOFT.front), V(0, 0, 1), 0.72, 0.85); window_(V(0, 4.95, LOFT.front - 0.03), V(0, 0, 1), 0.36, 0.4, false);
+  window_(V(-1.25, 1.12, BODY.front), V(0, 0, 1), 0.62, 0.72, false, '#a8752f'); window_(V(0, 3.0, LOFT.front), V(0, 0, 1), 0.72, 0.85); window_(V(0, 4.95, LOFT.front - 0.03), V(0, 0, 1), 0.36, 0.4, false);
   for (const s of [-1, 1]) { window_(V(s * BODY.x, 1.1, -1.0 - 0.3 * s), V(s, 0, 0), 0.6, 0.72); window_(V(s * LOFT.x, 2.95, -0.1 - 0.9 * s), V(s, 0, 0), 0.55, 0.7, s < 0); } window_(V(0.5, 2.98, LOFT.back), V(0, 0, -1), 0.6, 0.7);
   for (let i = 0; i < 4; i++) y.board(V(0.55 + i * 0.245, DECK, BODY.front + 0.06), V(0.58 + i * 0.245, 2.02 + y.off(0.02), BODY.front + 0.06), 0.235, 0.05, V(0, 0, 1), '#5d3a2c', { rough: 0.008 });
   for (const h of [0.5, 1.72]) y.board(V(0.45, h, BODY.front + 0.11), V(1.4, h + y.off(0.06), BODY.front + 0.11), 0.13, 0.03, V(0, 0, 1), '#43291f'); y.board(V(0.55, 0.55, BODY.front + 0.11), V(1.3, 1.68, BODY.front + 0.11), 0.11, 0.025, V(0, 0, 1), '#43291f'); y.pole(V(1.27, 1.08, BODY.front + 0.1), V(1.27, 1.08, BODY.front + 0.22), 0.035, '#a58a45');
@@ -142,7 +143,7 @@ export function house(seed = 1) {
 
 const TIN = ['#39424c', '#414a52', '#333b45', '#4a4540'], RUST = ['#6b4028', '#7c4a2a', '#56382a'], AMBER = '#ffa83d', GREEN = '#58ff9c';
 /** A shed of old tin and parts that nobody else wanted. Its front is open, and an old robot stands in it. */
-export function shed(seed = 1) {
+export function shed(seed = 1, name = 'The elder') {
   const bend = (p) => { p.x += 0.045 * p.y + 0.02 * Math.sin(p.z * 2); p.z -= 0.02 * p.y; p.y -= 0.07 * ease(0.5, 2, p.y) * ease(0, 2.2, p.x); return p; }, y = new Yard(seed, bend), edge = { line: true };
   const X = 2.05, BACK = -1.95, FRONT = 0.95, top = (z) => 2.35 + 0.19 * (z - BACK);            // the roof rises to the front
   /** Corrugated sheet between two edges: `a` to `b` along the top of one end, and the same at the other. */
@@ -174,6 +175,7 @@ export function shed(seed = 1) {
 
   const group = new THREE.Group(), tin = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }); new Outlines(group, [{ shape: { solid: y.geometry(), edges: Float32Array.from(y.lines) }, at: new THREE.Matrix4(), color: new THREE.Color(AMBER), dim: 0.55 }], tin); group.add(glowing(y, 1.3));
   for (const [at, size] of glass) { const bulb = new THREE.Mesh(new THREE.LatheGeometry([[0.14, 0], [0.17, 0.12], [0.17, 0.42], [0.11, 0.56], [0.03, 0.62], [0, 0.66]].map(([r, h]) => new THREE.Vector2(r * size, h * size)), 20), new THREE.MeshStandardMaterial({ color: '#ffce9a', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide })); bulb.position.copy(at); group.add(bulb); }
+  const h = top(FRONT) + 0.01, plate = signBoards([{ text: name, x: 0, y: 0, z: 0, w: 1.0, h: 0.26 }], { cols: 1, cw: 400, ch: 104, font: 62, bg: '#10161d', fg: '#ffc27a' }); plate.position.copy(y.bend(V(0.02, h - 0.13, FRONT + 0.36))); plate.rotation.z = 0.055; plate.material.emissiveIntensity = 0.5; group.add(plate);
   const light = new THREE.PointLight('#ffb35c', 5, 6, 1.6); light.position.copy(y.bend(lamp.clone())).add(V(0, -0.15, 0.1)); group.add(light);
   return { group, step: (t) => { light.intensity = 5 * (Math.sin(t * 7.3) * Math.sin(t * 2.1) > 0.93 ? 0.45 : 1); }, lamp: null };
 }
