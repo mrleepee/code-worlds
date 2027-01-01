@@ -1,8 +1,9 @@
 """People for the city: one skeleton, one body that can take many shapes, a costume per job.
 
-    blender -b --factory-startup -P blender/people.py -- human.npz assets/people.glb [preview.png]
+    blender -b --factory-startup -P blender/people.py -- dressed.npz assets/people.glb
 
-human.npz comes from human.py. people.js mixes the body's shapes into a person and grows the hair.
+dressed.npz comes from human.py by way of tailor.py. people.js mixes the body's shapes into a person, sews one outfit
+from the pieces that looks.js names, and grows the hair.
 Each costume part belongs to one bone and is named role__part; the page shows the ones for the role it needs.
 Figures face -Y here, which is +Z in the GLB.
 """
@@ -108,7 +109,7 @@ def ball(group, bone, mat, at, size, rot=(0, 0, 0), cut=None):
     return finish(obj, group, bone, mat, rot, at)
 
 
-def rod(group, bone, mat, at, r0, r1, length, rot=(0, 0, 0), sides=16):
+def rod(group, bone, mat, at, r0, r1, length, rot=(0, 0, 0), sides=32):
     bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=r0, radius2=r1, depth=length)
     obj = bpy.context.object
     mod = obj.modifiers.new("b", "BEVEL")
@@ -161,11 +162,9 @@ shaped("hands", "hands", ["skin"])
 shaped("coat", "coat", ["coat"])
 shaped("trousers", "trousers", ["trousers"])
 shaped("shoes", "shoes", ["shoe"])
-shaped("vest", "foreman__kit_vest", ["accent"])
-shaped("vest", "gate__kit_plate", ["metal"])
-shaped("bib", "desk__kit_bib", ["white"])
-shaped("apron", "desk__kit_apron", ["white"])
-shaped("robe", "robe__kit_skirt", ["coat"])
+SEWN = sorted({str(k).split("|")[0] for k in human if "|v" in k} - {"face", "head", "hands", "coat", "trousers", "shoes", "vest"})
+for piece in SEWN:
+    shaped(piece, piece, ["coat"])
 
 # ---- costumes, drawn for the old round-headed figure and fitted to this one ----
 skull = human["head|v"][human["head|v"][:, 1] > at["neck"][2] + 0.14]
@@ -184,9 +183,14 @@ def fitted(obj, bone):
 
 
 def strap(group, mat, middle, up, wide, a0=0, a1=360, steps=48):
-    """A band lying on the coat, found by looking out from inside the chest. up is its highest direction."""
-    coat = bpy.data.objects["coat"].data
-    tree = BVHTree.FromPolygons([v.co for v in coat.vertices], [p.vertices for p in coat.polygons])
+    """A band lying on a shirt tucked into trousers, found by looking out from inside the chest. up is its highest direction."""
+    verts, faces = [], []
+    for worn in ("tucked", "slacks"):
+        sleeve = human[f"{worn}|w"][:, 3:7].sum(1) > 0.3
+        data = bpy.data.objects[worn].data
+        faces += [[i + len(verts) for i in p.vertices] for p in data.polygons if not any(sleeve[i] for i in p.vertices)]
+        verts += [v.co.copy() for v in data.vertices]
+    tree = BVHTree.FromPolygons(verts, faces)
     core, front, up = Vector((middle[0], SPACE["spine"][2][1], middle[1])), Vector((0, -1, 0)), Vector(up).normalized()
     side, verts = front.cross(up), []
     for i in range(steps + 1):
@@ -213,8 +217,6 @@ def strap(group, mat, middle, up, wide, a0=0, a1=360, steps=48):
 ring("you__kit", "spine", "coat", (0, 0.05, 1.38), 0.105, 0.048, rot=(14, 0, 0))
 box("you__kit", "spine", "accent", (0, 0.185, 1.17), (0.29, 0.16, 0.36), taper=(0.85, 0.8), bevel=0.06)
 box("you__kit", "spine", "dark", (0, 0.268, 1.11), (0.2, 0.05, 0.15), bevel=0.02)
-for s in (1, -1):
-    strap("you__kit", "dark", (0.1 * s, 1.24), (0, 0, 1), 0.042, -40, 215)
 # courier: cap, satchel and strap
 rod("courier__kit", "head", "accent", (0, 0.01, 1.735), 0.165, 0.15, 0.1)
 box("courier__kit", "head", "accent", (0, -0.17, 1.695), (0.22, 0.15, 0.025), bevel=0.012, rot=(10, 0, 0))
@@ -225,21 +227,18 @@ ball("gate__kit", "head", "metal", (0, 0.015, 1.665), (0.37, 0.37, 0.4), cut=0.0
 ring("gate__kit", "head", "metal", (0, 0.015, 1.667), 0.185, 0.02)
 box("gate__kit", "head", "accent", (0, 0.03, 1.9), (0.04, 0.26, 0.11), bevel=0.018)
 ring("gate__kit", "hips", "metal", (-0.19, -0.05, 0.84), 0.05, 0.011, rot=(0, 90, 0))
-# desk: apron, visor, badge
+# desk: visor
 ring("desk__kit", "head", "accent", (0, 0.004, 1.7), 0.152, 0.01)
 box("desk__kit", "head", "accent", (0, -0.185, 1.695), (0.21, 0.12, 0.01), bevel=0.005, rot=(12, 0, 0))
-# sorting: peaked cap, sleeve garters
+# sorting: peaked cap
 rod("sorting__kit", "head", "trousers", (0, -0.004, 1.722), 0.163, 0.195, 0.1, rot=(-6, 0, 0))
 box("sorting__kit", "head", "dark", (0, -0.185, 1.682), (0.2, 0.1, 0.012), bevel=0.006, rot=(14, 0, 0))
-for s in (1, -1):
-    ring("sorting__kit", f"arm_{'L' if s > 0 else 'R'}", "accent", (0.235 * s, 0, 1.15), 0.064, 0.012)
 # clock: top hat, pocket watch
 rod("clock__kit", "head", "dark", (0, -0.004, 1.785), 0.16, 0.166, 0.25)
 rod("clock__kit", "head", "dark", (0, -0.004, 1.665), 0.24, 0.24, 0.018)
 rod("clock__kit", "head", "accent", (0, -0.004, 1.7), 0.17, 0.17, 0.045)
 rod("clock__kit", "spine", "metal", (0.09, -0.12, 1.06), 0.04, 0.04, 0.02, rot=(90, 0, 0))
-# records and archive: spectacles, a long robe
-# foreman: hard hat, waistcoat
+# foreman: hard hat
 ball("foreman__kit", "head", "accent", (0, 0.005, 1.64), (0.38, 0.4, 0.4), cut=0.02)
 rod("foreman__kit", "head", "accent", (0, -0.01, 1.652), 0.215, 0.215, 0.018)
 # harbour: beanie
@@ -285,9 +284,10 @@ def hold(pose, amount=1.0):
 
 
 def idle(p):
+    """Standing at ease: the weight on one leg, the other a little forward with its knee loose."""
     b = S(p)
-    return {"spine": (0.012 * b, 0, 0), "head": (-0.015 * b, 0, 0.1 * S(p * 1 + 0.8)), "arm_L": (0.03 * b, 0.06, 0), "arm_R": (0.03 * b, -0.06, 0),
-            "fore_L": (-0.16, 0, 0), "fore_R": (-0.16, 0, 0), "_up": 0.004 * b - 0.004}
+    return {"hips": (0, 0.035, 0.05), "spine": (0.012 * b, -0.06, -0.03), "head": (-0.015 * b, 0.02, 0.1 * S(p * 1 + 0.8)), "arm_L": (0.05 + 0.03 * b, 0.03, 0), "arm_R": (-0.05 + 0.03 * b, -0.09, 0),
+            "fore_L": (-0.22, 0, 0), "fore_R": (-0.34, 0, 0), "leg_L": (0.02, -0.075, 0), "leg_R": (-0.13, 0.03, -0.1), "shin_R": (0.2, 0, 0), "_up": 0.004 * b - 0.006}
 
 
 def work(p):
@@ -325,47 +325,6 @@ for name, (frames, pose_at) in CLIPS.items():
         hips = arm.pose.bones["hips"]
         hips.location = rest["hips"].inverted() @ Vector((0, 0, pose.get("_up", 0)))
         hips.keyframe_insert("location", frame=frame)
-
-if len(args) > 2:  # contact sheet of poses, for checking by eye
-    shots = [("Walk", 7), ("Run", 5), ("Carry", 22), ("Hold", 20), ("Idle", 10), ("Work", 10)]
-    outfits = [("you__kit",), ("courier__kit",), ("gate__kit",), ("desk__kit",), ("harbour__kit",), ("foreman__kit",)]
-    copies = []
-    for i, ((clip, frame), kit) in enumerate(zip(shots, outfits)):
-        arm.animation_data.action = bpy.data.actions[clip]
-        scene.frame_set(frame)
-        deps = bpy.context.evaluated_depsgraph_get()
-        extra = {"foreman__kit": ["foreman__kit_vest"], "gate__kit": ["gate__kit_plate"], "desk__kit": ["desk__kit_bib", "desk__kit_apron"], "archive": ["robe__kit_skirt"]}.get(kit[0], [])
-        for group in ("head", "hands", "coat", "trousers", "shoes", *kit, *extra, *(("paper__kit",) if clip == "Carry" else ())):
-            mesh = bpy.data.meshes.new_from_object(bpy.data.objects[group].evaluated_get(deps))
-            still = bpy.data.objects.new(f"still{i}{group}", mesh)
-            still.location, still.rotation_euler = (i * 0.95, 0, 0), (0, 0, 0.6)
-            scene.collection.objects.link(still)
-            copies.append(still)
-    for obj in arm.children:
-        obj.hide_render = True
-    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
-    cam.data.lens, cam.location, cam.rotation_euler = 45, (2.4, -7.2, 1.9), (math.radians(82), 0, 0)
-    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.rotation_euler = 3.2, 0.2, (0.8, 0.3, 0.4)
-    world = bpy.data.worlds.new("w")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.75, 0.84, 1, 1)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.7
-    scene.world, scene.camera = world, cam
-    scene.collection.objects.link(cam)
-    scene.collection.objects.link(sun)
-    scene.render.resolution_x, scene.render.resolution_y = 1300, 560
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 24
-    scene.view_settings.view_transform = "Standard"
-    scene.render.filepath = args[2]
-    bpy.ops.render.render(write_still=True)
-    for still in copies:
-        bpy.data.objects.remove(still)
-    for obj in (cam, sun):
-        bpy.data.objects.remove(obj)
-    for obj in arm.children:
-        obj.hide_render = False
 
 bpy.ops.export_scene.gltf(filepath=args[1], export_format="GLB", export_morph=True, export_morph_normal=False, export_try_sparse_sk=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_texcoords=False, export_animation_mode="ACTIONS", export_force_sampling=True,
                           export_yup=True, export_apply=False, export_cameras=False, export_lights=False)

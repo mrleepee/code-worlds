@@ -2,23 +2,30 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-import { EXPRESSIONS, clothMaterial, eyeMaterial, eyeball, eyesOf, growHair, hairMaterial, lashMaterial, mould, mouthMaterial, recipe, skinMaterial, spectacles } from './faces.js';
+import { DRAWN, EXPRESSIONS, FABRICS, clothMaterial, eyeMaterial, eyeball, eyesOf, growHair, hairMaterial, lashMaterial, mould, mouthMaterial, recipe, skinMaterial, spectacles } from './faces.js';
 import { bender } from './likeness.js';
 
 const SPEED = { Walk: 1.7, Run: 4.1, Carry: 1.7, CarryRun: 3.8 };   // metres per second the clip was drawn for
 
 const KITS = ['clock__kit', 'courier__kit', 'desk__kit', 'foreman__kit', 'gate__kit', 'harbour__kit', 'paper__kit', 'robe__kit', 'sorting__kit', 'you__kit'];
-const BODY = ['head', 'hands', 'coat', 'trousers', 'shoes'], FAR = { count: 230, width: 0.012, steps: 5 }, NEAR = { count: 7500, width: 0.0013, steps: 10 };
-const groupOf = (o) => ['face', ...BODY, ...KITS].find((g) => o.name === g || o.name.startsWith(g + '_') || o.parent?.name === g);
+const BODY = ['head', 'hands'], FAR = { count: 230, width: 0.012, steps: 5 }, NEAR = { count: 7500, width: 0.0013, steps: 10 };
+// What is drawn on a piece of clothing, and what a job's own things are made of when their colour does not say.
+const SEWN = { coat: 'shirt', tucked: 'shirt', trousers: 'trousers', slacks: 'trousers', jacket: 'jacket', shoes: 'shoe', waistcoat: 'waistcoat' }, KIT = { harbour__kit: 'knit', clock__kit: 'wool', courier__kit: 'wool', sorting__kit: 'wool', foreman__kit: 'plastic', desk__kit: 'plastic', gate__kit: 'plastic' };
+const PLAIN = (look) => ({ coat: [look.coat, 'cotton'], trousers: [look.trousers, 'cotton'], shoes: ['#1c2231', 'leather'], soles: ['#0d1017', 'plastic'] });
+const groupOf = (o) => ['face', ...BODY, ...KITS].find((g) => o.name === g || o.name.startsWith(g + '_') || o.parent?.name === g) ?? 'clothes';
 
 export class People {
   constructor(gltf) {
     this.gltf = gltf; this.materials = new Map(); this.shapes = new Map(); this.all = new Set(); this.ball = eyeball(12);
     this.face = {}; const spare = [];
     gltf.scene.traverse((o) => { if (o.isMesh) { o.userData.group = groupOf(o); if (o.userData.group === 'face') { this.face[o.material.name] = o; spare.push(o); } } });
+    this.moulds = new Map(); this.kits = new Map();
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh || o.userData.group === 'face') return; const { group } = o.userData;
+      if (o.morphTargetDictionary) this.moulds.set(BODY.includes(group) ? group : o.name, o); else if (group !== 'paper__kit') this.kits.set(group, [...(this.kits.get(group) ?? []), o]);
+      if (group === 'clothes' ? o.name !== 'coat' : group.endsWith('__kit') && group !== 'paper__kit') spare.push(o);                       // one mesh is left, to hold whatever somebody wears
+    });
     for (const o of spare) o.removeFromParent();                       // the full face is only built for someone you talk to
-    gltf.scene.traverse((o) => { if (o.isMesh) o.userData.shape = BODY.includes(o.userData.group) ? o.userData.group : o.name; });
-    this.moulds = new Map(); gltf.scene.traverse((o) => { if (o.isMesh && o.morphTargetDictionary) this.moulds.set(o.userData.shape, o); });
   }
 
   _once(store, key, make) { if (!store.has(key)) store.set(key, make()); return store.get(key); }
@@ -57,6 +64,29 @@ export class People {
     const image = new Image(), t = new THREE.Texture(image); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; image.onload = () => { t.needsUpdate = true; }; image.src = `data:image/jpeg;base64,${jpeg}`; return t;
   }
   mesh(set, name) { return this._once(set.meshes, name, () => mould(this.moulds.get(name), set.parts)); }
+  /** Everything somebody wears, sewn into one mesh: the pieces named in the look, in their colours and fabrics, and the things that go with the job. */
+  outfit(set, look) {
+    return this._once(set.meshes, 'clothes', () => {
+      const all = Object.entries(look.wear ?? PLAIN(look)).map(([name, [color, fabric, drawn]]) => { const mould1 = this.moulds.get(name); return { g: mould(mould1, set.parts), color, fabric, drawn: drawn ?? (['knit', 'rib'].includes(fabric) ? '' : SEWN[name]) ?? '', done: true }; });
+      for (const kit of look.parts) for (const o of this.kits.get(kit) ?? []) { const { name } = o.material; all.push({ g: o.geometry, color: look.kit?.[name] ?? look[name] ?? `#${o.material.color.getHexString()}`, fabric: FABRICS.includes(name) ? name : KIT[kit] ?? 'cotton', drawn: '' }); }
+      const many = all.reduce((n, { g }) => n + g.attributes.position.count, 0), corners = all.reduce((n, { g }) => n + g.index.count, 0), g = new THREE.BufferGeometry(), c = new THREE.Color(), index = new Uint16Array(corners);
+      const out = { position: new Float32Array(many * 3), normal: new Float32Array(many * 3), ref: new Float32Array(many * 3), color: new Float32Array(many * 3), cloth: new Float32Array(many * 3), skinIndex: new Uint8Array(many * 4), skinWeight: new Float32Array(many * 4) };
+      const arms = this.moulds.get('coat').skeleton.bones.map((b) => /^(arm|fore)/.test(b.name)); let at = 0, corner = 0;
+      for (const { g: from, color, fabric, drawn } of all) {
+        const { position, normal, ref = position, skinIndex, skinWeight } = from.attributes, kind = FABRICS.indexOf(fabric), sewn = DRAWN.indexOf(drawn); c.set(color);
+        for (let i = 0; i < position.count; i++) {
+          const k = at + i; let arm = 0;
+          for (let j = 0; j < 4; j++) { const bone = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j); out.skinIndex[4 * k + j] = bone; out.skinWeight[4 * k + j] = w; if (arms[bone]) arm += w; }
+          for (let j = 0; j < 3; j++) { out.position[3 * k + j] = position.getComponent(i, j); out.normal[3 * k + j] = normal.getComponent(i, j); out.ref[3 * k + j] = ref.getComponent(i, j); }
+          out.color.set([c.r, c.g, c.b], 3 * k); out.cloth.set([kind, sewn, arm], 3 * k);
+        }
+        for (let i = 0; i < from.index.count; i++) index[corner++] = at + from.index.getX(i);
+        at += position.count;
+      }
+      for (const [name, a] of Object.entries(out)) g.setAttribute(name, name === 'skinIndex' ? new THREE.Uint8BufferAttribute(a, 4) : new THREE.BufferAttribute(a, name === 'skinWeight' ? 4 : 3));
+      g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
+    });
+  }
 
   make(look, scene, Kind = Person) {
     const person = new Kind(SkeletonUtils.clone(this.gltf.scene), this);
@@ -96,14 +126,15 @@ export class Person {
 
   dress(look) {
     this.close(false);
-    this.look = look; const set = this.set = this.people.shape(look), show = new Set([...BODY, ...look.parts]), { moulds } = this.people;
+    this.look = look; const set = this.set = this.people.shape(look), show = new Set([...BODY, 'clothes', ...look.parts]), { moulds } = this.people;
     this.root.scale.setScalar(look.tall ?? 0.99);
     this.root.traverse((o) => {
       if (!o.isMesh || !o.userData.first) return;
-      const first = o.userData.first, { name } = first;
-      o.visible = show.has(o.userData.group);
-      if (o.visible && moulds.has(o.userData.shape)) o.geometry = this.people.mesh(set, o.userData.shape);
-      o.material = name === 'skin' ? set.skin : ['coat', 'trousers'].includes(o.userData.shape) ? this.people._once(this.people.materials, 'cloth' + look[name], () => clothMaterial(first, look[name])) : look[name] && typeof look[name] === 'string' ? this.people._material(first, look[name]) : first;
+      const first = o.userData.first, { name } = first, { group } = o.userData;
+      o.visible = show.has(group);
+      if (group === 'clothes') { o.geometry = this.people.outfit(set, look); o.material = this.people._once(this.people.materials, 'cloth', clothMaterial); return; }
+      if (moulds.has(group)) o.geometry = this.people.mesh(set, group);
+      o.material = name === 'skin' ? set.skin : look[name] && typeof look[name] === 'string' ? this.people._material(first, look[name]) : first;
     });
     this.hair.geometry = set.hair; this.hair.material = set.hairs;
     this.glasses.visible = Boolean(set.glasses); if (set.glasses) this.glasses.geometry = set.glasses;
@@ -114,7 +145,7 @@ export class Person {
   detail(on) {
     if (this.fine === on) return;
     this.fine = on; this.eyes.forEach((e) => { e.visible = on; });
-    this.root.traverse((o) => { if (o.userData.first) o.castShadow = on ? o.userData.group !== 'hands' : o.userData.group === 'coat' || o.userData.group === 'trousers'; });
+    this.root.traverse((o) => { if (o.userData.first) o.castShadow = on ? o.userData.group !== 'hands' : o.userData.group === 'clothes'; });
   }
 
   /** Swap in the full face, with every hair, or put it away again. It is the same head, so the change does not show. */

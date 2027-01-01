@@ -223,7 +223,7 @@ export function growHair(head, { hair: styles = [], hat = Infinity, seed = 1 }, 
       v.forEach((q, k) => q.fromBufferAttribute(P, ix[i + k]));
       area += d.copy(v[1]).sub(v[0]).cross(e.copy(v[2]).sub(v[0])).length(); faces.push(i); fits.push(area);
     }
-    const many = Math.round(count * (S.beard ? 0.22 : 1)), broad = width * (S.beard ? 0.8 : 1);
+    const rough = steps < 8, many = Math.round(count * (S.beard ? (rough ? 0.8 : 0.22) : 1)), broad = width * (S.beard ? (rough ? 0.34 : 0.8) : 1);          // from further off a beard needs more and finer strands than hair does
     for (let k = 0; k < many; k++) {
       const pick = rnd() * area; let lo = 0, hi = fits.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (fits[m] < pick) lo = m + 1; else hi = m; }
       const i = faces[lo]; let a = rnd(), b = rnd(); if (a + b > 1) { a = 1 - a; b = 1 - b; }
@@ -261,18 +261,65 @@ export function growHair(head, { hair: styles = [], hat = Infinity, seed = 1 }, 
   return g;
 }
 
-/** Cloth: creases where the body bends, and a weave when you are close. */
-export function clothMaterial(source, color) {
-  const m = source.clone(); m.color.set(color); m.roughness = 0.88;
+// ---- clothes ----
+/** What things are made of. The shader below knows them by their place in this list. */
+export const FABRICS = ['cotton', 'wool', 'knit', 'rib', 'denim', 'leather', 'metal', 'plastic', 'hivis'];
+/** What is drawn on a piece, as well as the cloth itself. */
+export const DRAWN = ['', 'shirt', 'trousers', 'jacket', 'shoe', 'waistcoat', 'hoodie'];
+
+/** One material for all clothes. Each point says its colour, its fabric, what is drawn there and how much it belongs to an arm. Folds come where the body bends; seams, buttons, laces and the weave show as you get closer. */
+export function clothMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ref; varying vec3 vRef;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRef = ref;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRef; ${NOISE}
-      vec3 dent(vec3 at, vec3 n, float h){ vec3 dx = dFdx(at), dy = dFdy(at), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float fine = length(fwidth(vRef)), bend = exp(-pow((vRef.y - 1.17) / .1, 2.)) * step(.17, abs(vRef.x)) + exp(-pow((vRef.y - 1.) / .12, 2.)) + .7 * exp(-pow((vRef.y - .53) / .1, 2.)) + exp(-pow((vRef.y - .14) / .07, 2.)) + .25;
-        float crease = n3(vec3(vRef.x * 9., vRef.y * 34. + n3(vRef * 7.) * 9., vRef.z * 9.)) * .009 * bend * (1. - smoothstep(.006, .03, fine));
-        float weave = (sin(vRef.x * 5200.) * sin(vRef.y * 5200.)) * .00007 * (1. - smoothstep(.0002, .0006, fine));
-        normal = dent(-vViewPosition, normal, crease + weave);`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ref, cloth; varying vec3 vRef; varying float vArm; flat varying vec2 vCloth;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRef = ref; vCloth = cloth.xy; vArm = cloth.z;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRef; varying float vArm; flat varying vec2 vCloth; float high = 0., rough = .88, shine = 0., fuzz = 0.; ${NOISE}
+      vec3 dent(vec3 at, vec3 n, float h){ vec3 dx = dFdx(at), dy = dFdy(at), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }
+      float line(float d, float wide, float px){ return 1. - smoothstep(wide, wide + max(px, .0004), abs(d)); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        int made = int(vCloth.x + .5), drawn = int(vCloth.y + .5); vec3 tone = diffuseColor.rgb; float fine = length(fwidth(vRef)), ax = abs(vRef.x), y = vRef.y, px = fine * .7;
+        float near = 1. - smoothstep(.0005, .0018, fine), mid = 1. - smoothstep(.003, .012, fine), front = step(.03, vRef.z), light1 = dot(tone, vec3(.33));
+        bool leg = y < .98 && vArm < .5; vec3 hub = vArm > .5 ? vec3(mix(.226, .195, clamp((y - .93) / .47, 0., 1.)), 0., .025) : leg ? vec3(.104, 0., -.002) : y > 1.5 ? vec3(0., 0., .045) : vec3(0., 0., .02);
+        float round1 = atan((vArm > .5 || leg ? ax : vRef.x) - hub.x, vRef.z - hub.z) * (vArm > .5 ? .045 : leg ? .075 : y > 1.5 ? .095 : .15);      // how far round the limb or body
+        // folds
+        float bend = exp(-pow((y - 1.17) / .09, 2.)) * smoothstep(.3, .7, vArm) * 1.2 + exp(-pow((y - 1.02) / .1, 2.)) * (1. - vArm) + .9 * exp(-pow((y - .53) / .1, 2.)) + 1.1 * exp(-pow((y - .14) / .07, 2.)) + .9 * exp(-pow((y - 1.4) / .07, 2.)) * smoothstep(.1, .17, ax) + .3;
+        if (made >= 5) bend *= .12; if (drawn == 4) bend = 0.;
+        float fold = n3(vec3(vRef.x * 11. + y * 8., y * 30. + n3(vRef * 7.) * 9., vRef.z * 11.)) * .7 + n3(vec3(vRef.x * 26., y * 52. + 4. * n3(vRef * 12.), vRef.z * 26.)) * .3;
+        high += fold * .0125 * bend * (1. - smoothstep(.01, .04, fine));
+        tone *= mix(1., .7 + .6 * fold, min(1., bend) * .55) * (.95 + .1 * n3(vRef * 16.));
+        float stitch = smoothstep(.25, .5, abs(fract((y + round1) * 330.) - .5));
+        if (made == 0) { tone *= 1. + .1 * near * (n3(vec3(vRef.x * 1500., y * 420., vRef.z * 1500.)) - .5); high += sin(round1 * 5200.) * sin(y * 5200.) * .00006 * (1. - smoothstep(.0002, .0006, fine)); }
+        else if (made == 1) { float fleck = n3(vRef * 900.) * near + n3(vRef * 260.) * mid; tone *= 1. + .32 * (fleck - .5 * near - .5 * mid); tone += (tone * .8 + .004) * smoothstep(.72, .9, n3(vRef * 620.)) * near; high += fleck * .00018 * near; rough = .95; fuzz = .5; }
+        else if (made == 2) { float u = round1 / .0068, v = y / .0062 + abs(fract(u) - .5) * 1.3, loop = sin(fract(u) * 3.1416) * (.62 + .38 * abs(sin(v * 3.1416))), show = 1. - smoothstep(.0012, .0035, fine); tone *= mix(1., .68 + .46 * loop, show); high += loop * .0011 * show; rough = .96; fuzz = .8; }
+        else if (made == 3) { float rib = abs(sin(round1 / .0068 * 1.5708)), show = 1. - smoothstep(.0012, .004, fine); tone *= mix(1., .62 + .5 * rib, show); high += rib * .0016 * show; rough = .96; fuzz = .7; }
+        else if (made == 4) { float twill = sin((round1 + y) * 5200.) * (1. - smoothstep(.0002, .0007, fine)); tone = mix(tone, tone * .8 + vec3(.07, .085, .11), smoothstep(.3, .8, n3(vRef * vec3(24., 9., 24.))) * .5 + .6 * exp(-pow((y - .62) / .15, 2.)) * smoothstep(.02, .07, vRef.z)); tone *= 1. + .12 * twill + .22 * near * (n3(vec3(round1 * 900., y * 120., 0.)) - .5); rough = .9; }
+        else if (made == 5) { float grain = n3(vRef * 420.) * .6 + n3(vRef * 980.) * .4; tone *= mix(1., .8 + .35 * grain, mid); high += grain * .0003 * near; rough = .44; }
+        else if (made == 6) { rough = .3 + .14 * n3(vRef * 90.); shine = .85; tone *= .85 + .25 * n3(vRef * 45.); }
+        else if (made == 7) { rough = .38; }
+        else if (made == 8) { rough = .7; float band = max(max(line(y - 1.04, .019, px), line(y - 1.17, .019, px)), line(ax - .1, .016, px) * step(1.17, y)), mesh1 = sin(round1 * 3000.) * sin(y * 3000.) * near; tone = mix(tone * (1. + .12 * mesh1), vec3(.66, .69, .7) * (.9 + .2 * mesh1), band); rough = mix(rough, .28, band); }
+        // what is sewn on
+        float seam = 0., button = 0.; vec2 b = vec2(9.);
+        if (drawn == 1 && front > 0. && vArm < .5) { seam = line(ax - .0155, .0005, px) * .6 + line(vRef.x - .0155, .001, px) * .4; b = vec2(vRef.x, mod(y - 1.465, .083) - .0415) / .0054; }
+        if (drawn == 5 && front > 0. && vArm < .5) { seam = line(vRef.x - .012, .0007, px); b = vec2(vRef.x + .004, mod(y - .99, .062) - .031) / .0068; if (y > 1.24) b = vec2(9.); seam = max(seam, line(y - 1.07 - .1 * (ax - .09), .0012, px) * step(.055, ax) * step(ax, .135)); }
+        if (drawn == 3) {
+          if (front > 0. && vArm < .5) { b = vec2(vRef.x + .006, abs(y - 1.06) - .045) / .0098; seam = line(y - 1.305 - .12 * (vRef.x - .085), .0045, px) * step(abs(vRef.x - .088), .032) * .7; }
+          if (vArm > .6 && vRef.z < .005) { b = vec2(ax - .236, mod(y - .922, .017) - .0085) / .0058; if (y > .973 || y < .922) b = vec2(9.); }
+        }
+        if (drawn == 2) { float side = line(vRef.z + .002, .0007, px) * step(.125, ax), slant = line(vRef.z - .062 + .42 * (y - .99), .001, px) * step(.12, ax) * step(.95, y) * step(y, 1.07), fly = line(vRef.x - .016, .0006, px) * front * step(.95, y); seam = max(max(side, slant), fly * .7);
+          if (made == 4) { float gold = max(max(line(vRef.z - .003, .0006, px) * step(.125, ax), line(y - .112, .0008, px)), max(line(vRef.z - .058 + .42 * (y - .99), .0007, px) * step(.12, ax) * step(.95, y) * step(y, 1.07), line(vRef.x - .019, .0006, px) * front * step(.95, y))); tone = mix(tone, vec3(.62, .33, .1), gold * stitch * mid); }
+          else high += line(ax - .104, .0004, px) * front * .0012 * step(y, .9); }
+        if (drawn == 4) { float along = vRef.z, over = ax - .105 - .012 * smoothstep(.05, .15, along), laces = step(.028, along) * step(along, .1) * step(abs(over), .021) * step(.05, y), k = fract(along / .0125 + abs(over) * 9.); seam = max(line(along - .125 + 6. * over * over, .0008, px), line(abs(over) - .025, .0008, px) * step(along, .1) * step(.02, along)) * .7; float cord = laces * smoothstep(.28, .38, k) * (1. - smoothstep(.62, .72, k)); tone = mix(tone, light1 > .3 ? vec3(.3, .36, .5) : tone * 2.2 + .03, cord * mid); high += cord * .0016; }
+        if (drawn == 6 && front > 0. && vArm < .5) { float cord = line(ax - .032 - .004 * sin(y * 40.), .0026, px) * step(1.3, y); float tip = cord * step(y, 1.318); tone = mix(tone, mix(vec3(.9), vec3(.35), tip), cord); high += cord * .002; }
+        tone *= 1. - .62 * seam * mid; high -= seam * .0012 * mid;
+        float r = length(b); button = (1. - smoothstep(1. - 30. * px, 1., r)) * mid;
+        if (button > 0.) { float holes = 1. - smoothstep(.1, .17, length(abs(b) - .24)); vec3 horn = light1 > .35 && drawn != 3 ? vec3(.72, .7, .66) : mix(tone * .35, vec3(.05, .035, .028), .6); tone = mix(tone, horn * (1. + .5 * smoothstep(.62, .8, r)) * (1. - .8 * holes), button); rough = mix(rough, .3, button); high += button * (.0012 + .0005 * smoothstep(.62, .85, r)); }
+        else if (r < 1.5) tone *= mix(1., .72, mid * (1.5 - r) * 2. * step(1., r));
+        if (drawn == 2) tone *= 1. - .3 * smoothstep(.07, .02, ax) * smoothstep(.5, .85, y);          // less light gets between the legs
+        if (vArm < .5 && y > 1.) tone *= 1. - .3 * smoothstep(.13, .18, ax) * (1. - smoothstep(1.3, 1.4, y));          // or under the arms
+        diffuseColor.rgb = tone;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = shine;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = dent(-vViewPosition, normal, high);')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); reflectedLight.indirectDiffuse *= 1. + fuzz * 1.6 * rim; reflectedLight.directDiffuse *= 1. + fuzz * rim; }`);
   };
   m.customProgramCacheKey = () => 'cloth';
   return m;
