@@ -126,8 +126,13 @@ class Remembering(compare_test.Shop):
         with unittest.mock.patch("subprocess.run", claude), unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda c: {}), contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(elder.remember(self.home, "sonnet", True))
             self.assertFalse(elder.remember(self.home, "sonnet", True))  # not a week old
+            self.assertEqual(len(asked), 2)
+            with unittest.mock.patch.object(elder, "WHO", [("elder", "elder-ash")]):
+                self.assertFalse(elder.remember(self.home, "sonnet", True))
+            self.assertEqual(json.loads((self.home / "elders.json").read_text())["elders"][0]["voice"], "elder-ash")  # the same story in another voice
+            self.assertFalse(elder.remember(self.home, "sonnet", True))
         made = json.loads((self.home / "elders.json").read_text())
-        self.assertEqual([(e["name"], e["voice"], len(e["chapters"])) for e in made["elders"]], [("The elder", "elder-oak", 1)])
+        self.assertEqual([(e["name"], e["voice"], len(e["chapters"])) for e in made["elders"]], [("The elder", "elder-pine", 1)])
         self.assertEqual(made["elders"][0]["chapters"][0]["steps"][0]["commit"], self.first)
         self.assertIn("What the README said", elder.facts(self.world, {"area": None, "units": 2}, elder.remembered(self.repo, "shop", {}), [], True, "One")[3])
         self.assertNotIn("def ", "".join(asked))  # no code is sent

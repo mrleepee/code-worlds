@@ -34,7 +34,7 @@ from speak import alone
 HERE = Path(__file__).resolve().parent
 WAY = 1  # raise it when the stories have to be told again
 WEEK = timedelta(days=7)
-WHO = [("elder", "elder-oak"), ("grandmother", "elder-willow"), ("elder", "elder-ash"), ("grandmother", "elder-birch")]  # how each looks in looks.js, and sounds in recite.py
+WHO = [("elder", "elder-pine"), ("grandfather", "elder-oak"), ("grandmother", "elder-willow"), ("elder", "elder-ash")]  # how each looks in looks.js, and sounds in recite.py
 LARGE, AREA, OWN, MAINLY = 150, 25, 25, 0.6  # units in a city with more than one elder, units in an area with its own, how many steps that area must have to itself, and which part of a step makes it the area's
 ROOM, LONG, QUIET = 200_000, 1500, 21  # letters of history in one question, the most of one step, and the days without a step that are worth a word
 MONTHS = "January February March April May June July August September October November December".split()
@@ -332,6 +332,9 @@ def remember(home: Path, model: str, weekly: bool) -> bool:
     repo = Path(json.loads((home / "repo.json").read_text(encoding="utf-8"))["path"])
     commit, now, before = run(repo, "rev-parse", "HEAD").decode().strip(), datetime.now().astimezone(), read(home / "elders.json")
     if weekly and fresh(before, commit, now):
+        now_so = [{**one, "look": look, "voice": voice} for one, (look, voice) in zip(before["elders"], WHO)]
+        if now_so != before["elders"]:  # another look or voice doesn't need another story
+            introduce.save(home / "elders.json", {**before, "elders": now_so})
         return False
     import serve
     steps = remembered(repo, world["root"], whose(world))
