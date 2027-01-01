@@ -39,6 +39,17 @@ Building a city ends with this: `extract.py` has your own Claude Code write the 
 Somebody whose line isn't written yet says what the code shows by itself, such as what they are given and give back, and the page says that too. If Claude Code isn't there, or your limit is reached, the city is built all the same and the next build goes on from there.
 `--no-lines` and `--no-voices` leave these steps out. The first build of a large city writes a line for everyone, a few thousand people in an hour or so.
 
+Every city has an elder, who sits by the road near the entrance and remembers how the code came to be. Walk up, or press Hear the elder in the Menu, and listen to one chapter or the whole story.
+How do you know? under a chapter shows the merges and commits it rests on, and the words in them that say why. Where nobody wrote down why, the elder says so. A large area with a history mostly of its own has its own elder: with fewer than 150 units there is one, and never more than four.
+`elder.py` has your own Claude Code write the story from the history of the branch in git. It sends what was written about each merge, in git and in its pull request if `gh` is signed in, when it was, how many files of which area it touched, and the plans and decisions that were added in the merges that mattered most. It sends no code, and leaves out addresses and what looks like a key. Names of people and customers are neither told nor shown. Claude lists those it finds, and you can add more in `data/<city>/unspoken.json`, as a list of words.
+Then Claude reads each chapter again beside what was written in its merges, and the program checks that those commits exist, that dates and numbers are in them, and that a reason is there word for word. A chapter that can't pass is left out.
+`extract.py` runs it after a build and `serve.py` while it is running, but a story less than a week old is left alone. For a history of 800 merges and commits with two elders it takes about ten minutes, and a fair part of a five-hour limit. `--no-lines` leaves it out too. By hand:
+
+    python3 elder.py <city> --count       how many elders there would be
+    python3 elder.py <city>               tell the story again now
+
+`recite.py` records the elders with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), which is slower than what everyone else uses but is only needed once a week, and makes the voice old: lower, slower and croaky. `uv run recite.py --samples <folder>` lets you hear each of the six voices. A copy of the repository without its full history gives an elder who came later and doesn't remember the beginning.
+
 When you open a pull request, `serve.py` has lines written for the people whose code is new or different there, 300 at most each time you open it. They appear while you look round. Once it is merged, the next build uses the same lines.
 
 `introduce.py` does the writing, and can be run by itself:
@@ -66,6 +77,7 @@ Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes 
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
 Their clothes are cut from those bodies, so they fit everyone, and `looks.js` says who wears what.
 To rebuild them, run `blender/human.py`, `blender/tailor.py`, then `blender/people.py`; each file starts with its command.
+`blender/elder.py` makes the elders from the same bodies: it models every wrinkle, sits them down, and lets their cloaks fall with Blender's cloth. `elders.js` seats them. On the circuit board an elder is a robot too.
 A donkey stands at the queue, if the project has one. Each roll of paper in its baskets is a job that waits. It grazes when nothing does, and hangs its head when the queue is stopped. It isn't in the temple, where no work moves, and on the circuit board a robot with racks does its work. `donkey.js` is how both behave.
 It was made by [Quaternius](https://quaternius.com/packs/ultimateanimatedanimals.html) and is CC0. `blender/donkey.py` rounds it off and adds the baskets.
 The letters are [Ubuntu](https://design.ubuntu.com/font), served from `assets/fonts` under the Ubuntu Font Licence.
@@ -354,6 +366,6 @@ Project folders describe the code too, so git ignores everything in `projects/` 
 ## Tests
 
     node --test
-    python3 -m unittest chat_test compare_test extract_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test together_test
+    python3 -m unittest chat_test compare_test elder_test extract_test introduce_test places_test plan_test read_python_test record_paths_test record_test replay_test serve_test speak_test timeline_test together_test
     uv run --no-project --with tree-sitter --with tree-sitter-rust python -m unittest read_rust_test
     uv run --no-project --with tree-sitter --with tree-sitter-javascript python -m unittest compare_javascript_test read_javascript_test

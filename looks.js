@@ -33,6 +33,15 @@ export const ROLES = {
     voice: 'am_michael', parts: ['foreman__kit'], coat: '#2f5fae', trousers: '#26324a', skin: '#ab7552', hair: ['short'], tint: '#1c1512', iris: '#3b2416', body: { asian: 0.35, african: 0.35, square: 0.4, fat: 0.25 }, hat: UNDER_HAT, stubble: 0.8 },
 };
 for (const [role, look] of Object.entries(ROLES)) look.role = role;
+/** Elders sit in their own clothes, which blender/elder.py let fall on them. Each has a head of its own in that file, named in `body`. */
+export const ELDERS = {
+  elder: { role: 'elder', wear: { coat: ['#8b7f6c', 'cotton', ''], trousers: ['#3a342c', 'wool'], shoes: ['#3b2a1c', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#6a5f4e', sleeve: '#6a5f4e', cloak: '#3c4a4f', hood: '#3c4a4f', rope: '#a58a55' },
+    coat: '#8b7f6c', skin: '#c99a7c', hair: ['fringe', 'flowing', 'drooping', 'bushy'], tint: '#dedad2', iris: '#7d97a6', body: { elder: 1 }, age: 1, bald: true, tall: 1 },
+  grandfather: { role: 'grandfather', wear: { coat: ['#b9a78c', 'cotton', ''], trousers: ['#33261f', 'wool'], shoes: ['#2c1f16', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#4f3a46', sleeve: '#4f3a46', cloak: '#8a4f2d', hood: '#8a4f2d', rope: '#c9a24e' },
+    coat: '#b9a78c', skin: '#7a4d34', hair: ['crop', 'bushy'], stubble: 0.5, tint: '#d8d4cd', iris: '#4a3320', body: { grandmother: 1 }, age: 1, tall: 0.97 },
+  grandmother: { role: 'grandmother', wear: { coat: ['#b9a78c', 'cotton', ''], trousers: ['#33261f', 'wool'], shoes: ['#2c1f16', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#4a4632', sleeve: '#4a4632', cloak: '#5b3f5e', hood: '#5b3f5e', rope: '#c9a24e' },
+    coat: '#b9a78c', skin: '#7a4d34', hair: ['bun'], tint: '#d8d4cd', iris: '#4a3320', body: { grandmother: 1 }, woman: 0.45, age: 1, tall: 0.97 },
+};
 export const VOICES = [['bm_george', 'am_michael', 'bm_fable', 'am_fenrir', 'am_puck'], ['bf_emma', 'af_heart', 'bf_isabella', 'af_bella']];   // men, women. speak.py says how each of them sounds
 const LANDS = [                                                     // skin, hair and eyes that go with each mix
   { mix: {}, skin: ['#ecc2a8', '#dfb094', '#d3a083'], tint: ['#3a2618', '#7a5230', '#a87c48', '#8a3f1f', '#1f1713'], iris: ['#4f7590', '#5d7f4e', '#5b3a22'] },

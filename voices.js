@@ -39,21 +39,22 @@ export function script(jobs) {
 
 /** One voice at a time. shape() is the sound being made now, so the mouth can follow it. */
 export class Voices {
-  constructor(home) { this.home = home; this.on = true; this.busy = false; this.lines = null; this.audio = null; this.waiting = null; }
+  constructor(home) { this.home = home; this.on = true; this.busy = false; this.ended = false; this.lines = null; this.old = null; this.audio = null; this.waiting = null; }
   async load() {
-    const r = await fetch(`${this.home}/voices/index.json`).catch(() => null);
-    if (!r?.ok) return false;                                         // a city without recordings is only silent
-    this.lines = await r.json(); this.audio = new Audio(); this.audio.preload = 'auto';
-    this.audio.onended = this.audio.onerror = () => { this.busy = false; };
+    const [r, old] = await Promise.all(['voices', 'elders'].map((name) => fetch(`${this.home}/${name}/index.json`).catch(() => null)));
+    if (!r?.ok && !old?.ok) return false;                             // a city without recordings is only silent
+    this.lines = r?.ok ? await r.json() : {}; this.old = old?.ok ? await old.json() : null;       // the elders are recorded on their own, by recite.py
+    this.audio = new Audio(); this.audio.preload = 'auto';
+    this.audio.onended = () => { this.busy = false; this.ended = true; }; this.audio.onerror = () => { this.busy = false; };
     return true;
   }
   /** Start a line. False if there is no recording of it. With `late`, look again for a while, because it may be being made, and call that if it starts. */
   say(voice, text, late = null) {
-    this.stop();
-    const key = this.lines && this.on && voice ? keyOf(voice, text) : null, marks = key && this.lines[key];
+    this.stop(); this.ended = false;                                  // true once it has been heard to its end
+    const key = this.lines && this.on && voice ? keyOf(voice, text) : null, marks = key && (this.lines[key] ?? this.old?.[key]);
     if (!marks) { if (key && late) this._wait(voice, text, late); return false; }
     this.marks = []; for (const [, sound, n] of marks.matchAll(/(\D)(\d*)/g)) for (let i = 0; i < Number(n || 1); i++) this.marks.push(sound);
-    this.busy = true; this.audio.src = `${this.home}/voices/${key}.m4a`; this._play();
+    this.busy = true; this.audio.src = `${this.home}/${this.lines[key] ? 'voices' : 'elders'}/${key}.m4a`; this._play();
     return true;
   }
   _play() { this.audio.play().catch((e) => { if (e.name !== 'AbortError') this.busy = false; }); }

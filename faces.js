@@ -195,6 +195,7 @@ const STYLES = {
   short: { long: 0.04, lift: 0.3, fall: 0.35, puff: 0.012 }, crop: { long: 0.016, lift: 0.75, fall: 0, puff: 0.004 }, swept: { long: 0.075, lift: 0.1, fall: 0, puff: 0.016, back: 1 },
   bob: { long: 0.21, lift: 0.12, fall: 2, puff: 0.012 }, long: { long: 0.31, lift: 0.12, fall: 2, puff: 0.014 }, bun: { long: 0.15, lift: 0.12, fall: 0, puff: 0.006, bun: 1 }, curls: { long: 0.05, lift: 1.1, fall: 0, puff: 0.03, curl: 0.007 },
   beard: { long: 0.045, lift: 0.5, fall: 0.8, puff: 0.004, beard: 1 }, moustache: { long: 0.02, lift: 0.35, fall: 0.6, puff: 0, beard: 2 },
+  flowing: { long: 0.27, lift: 0.5, fall: 0.3, puff: 0.004, beard: 1, hang: 1 }, drooping: { long: 0.085, lift: 0.3, fall: 0.5, puff: 0, beard: 2, hang: 1 }, fringe: { long: 0.2, lift: 0.12, fall: 2, puff: 0.012, bald: 1 }, bushy: { long: 0.02, lift: 0.9, fall: 0.5, puff: 0, brow: 1 },
 };
 const MID = new THREE.Vector3(0, 1.69, 0.045), HALF = new THREE.Vector3(0.079, 0.086, 0.103), KNOT = new THREE.Vector3(0, 1.735, -0.085);
 
@@ -218,33 +219,33 @@ export function growHair(head, { hair: styles = [], hat = Infinity, seed = 1 }, 
     for (let i = 0; i < ix.length; i += 3) {
       const [x, y, z] = [0, 1, 2].map((k) => (R.array[3 * ix[i] + k] + R.array[3 * ix[i + 1] + k] + R.array[3 * ix[i + 2] + k]) / 3), up = y - EYE.y;
       const ear = M.getZ(ix[i]) > 0.4 && z < 0.085 && up < 0.03, lip = M.getX(ix[i]) > 0.3;
-      const ok = S.beard ? up < beardline(z) && up > -0.112 && z > 0.07 && !lip && (S.beard === 1 || (up > -0.075 && Math.abs(x) < 0.03 && z > 0.14)) : up > hairline(z) + 0.002 && !ear;
+      const ok = S.brow ? Math.abs(up - 0.0185 + 0.05 * Math.max(0, Math.abs(x) - 0.036)) < 0.0042 && Math.abs(x) > 0.011 && Math.abs(x) < 0.05 && z > 0.08 : S.bald ? up > hairline(z) + 0.002 && up < 0.05 && z < 0.075 && !ear : S.beard ? up < beardline(z) && up > -0.112 && z > 0.07 && !lip && (S.beard === 1 || (up > -0.075 && Math.abs(x) < 0.03 && z > 0.14)) : up > hairline(z) + 0.002 && !ear;
       if (!ok) continue;
       v.forEach((q, k) => q.fromBufferAttribute(P, ix[i + k]));
       area += d.copy(v[1]).sub(v[0]).cross(e.copy(v[2]).sub(v[0])).length(); faces.push(i); fits.push(area);
     }
-    const rough = steps < 8, many = Math.round(count * (S.beard ? (rough ? 0.8 : 0.22) : 1)), broad = width * (S.beard ? (rough ? 0.34 : 0.8) : 1);          // from further off a beard needs more and finer strands than hair does
+    const rough = steps < 8, many = Math.round(count * (S.brow ? 0.045 : S.bald ? (rough ? 1.5 : 1.1) : S.hang ? (rough ? 1.3 : 0.5) : S.beard ? (rough ? 0.8 : 0.22) : 1)), broad = width * (S.beard || S.brow || S.bald ? (rough ? 0.34 : 0.8) : 1);          // from further off a beard needs more and finer strands than hair does
     for (let k = 0; k < many; k++) {
       const pick = rnd() * area; let lo = 0, hi = fits.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (fits[m] < pick) lo = m + 1; else hi = m; }
       const i = faces[lo]; let a = rnd(), b = rnd(); if (a + b > 1) { a = 1 - a; b = 1 - b; }
       const mix = (A, to) => to.set(0, 0, 0).addScaledVector(v[0].fromBufferAttribute(A, ix[i]), 1 - a - b).addScaledVector(v[1].fromBufferAttribute(A, ix[i + 1]), a).addScaledVector(v[2].fromBufferAttribute(A, ix[i + 2]), b);
       mix(P, at); mix(N, n).normalize();
-      if (at.y > hat && !S.beard) continue;
+      if (at.y > hat && !S.beard && !S.brow) continue;
       const root = n.clone(), clump = Math.sin(Math.floor(at.x * 90) * 12.9 + Math.floor(at.y * 70) * 78.2 + Math.floor(at.z * 90) * 37.7) * 0.5, tone = 0.35 + 0.65 * rnd(), reach = Math.max(inside(at), 0.93), phase = rnd() * 6.28;
-      const top = THREE.MathUtils.smoothstep(at.y, EYE.y + 0.04, EYE.y + 0.09), side = at.x + 0.02 > 0 ? 1 : -1, front = THREE.MathUtils.smoothstep(at.z, 0.075, 0.11), length = S.long * (0.75 + 0.4 * rnd()) * (S.beard || S.fall > 1 ? 1 : 0.55 + 0.45 * top), step = length / steps, points = [at.clone()];
+      const top = THREE.MathUtils.smoothstep(at.y, EYE.y + 0.04, EYE.y + 0.09), side = at.x + 0.02 > 0 ? 1 : -1, front = THREE.MathUtils.smoothstep(at.z, 0.075, 0.11), length = S.long * (0.75 + 0.4 * rnd()) * (S.bald ? 0.45 + 0.6 * rnd() : S.hang ? (S.beard === 1 ? 1.1 - 9 * Math.abs(at.x) : 1) : S.beard || S.brow || S.fall > 1 ? 1 : 0.55 + 0.45 * top), step = length / steps, points = [at.clone()];
       if (S.beard) d.set(at.x * 4, -1, 0.35); else if (S.bun) d.copy(KNOT).sub(at); else if (S.back) d.set(side * 0.25, 0.25 * top - 0.4 * (1 - top), -1);
       else if (S.fall > 1) d.set(side * (0.9 * top + 0.12), -0.35 - (1 - top), -0.35 * top - 0.12 - 1.6 * front); else d.set(0.8 * top + 0.1 * side * (1 - top), -0.9 * (1 - top), 0.4 * top - 0.45 * (1 - top));
-      if (S.beard === 2) d.set(Math.sign(at.x) * 0.9, -0.7, 0);
+      if (S.beard === 2) d.set(Math.sign(at.x) * 0.9, -0.7, 0); if (S.brow) d.set(side * 0.9, 0.25 - 12 * Math.max(0, Math.abs(at.x) - 0.03), 0.35);
       d.normalize(); d.x += clump * 0.3 + (rnd() - 0.5) * 0.22; d.y += (rnd() - 0.5) * 0.2; d.z += (rnd() - 0.5) * 0.22;
       d.addScaledVector(root, S.lift - Math.max(0, d.dot(root)));
       for (let j = 1; j <= steps; j++) {
-        d.normalize(); if (S.fall > 1) d.lerp(e.set(side * (at.y > EYE.y + 0.06 ? 0.03 + 0.45 * front : 0.03), -1, 0), j === 1 ? 0.1 - 0.07 * front : at.z > 0.08 ? 0.22 : 0.42).normalize(); at.addScaledVector(d, step); if (S.fall <= 1) d.y -= S.fall * step * 9;
+        d.normalize(); if (S.fall > 1) d.lerp(e.set(side * (at.y > EYE.y + 0.06 ? 0.03 + 0.45 * front : 0.03), -1, 0), j === 1 ? 0.1 - 0.07 * front : at.z > 0.08 ? 0.22 : 0.42).normalize(); at.addScaledVector(d, step); if (S.hang) { const in1 = S.beard === 1 ? -at.x * 2.2 : side * 0.12; d.lerp(e.set(in1 + 0.16 * Math.sin(phase * 0.3 + j * 0.9), -1, S.beard === 1 ? 0.05 : 0.02), 0.3); } else if (S.fall <= 1) d.y -= S.fall * step * 9;
         if (S.bun) { d.lerp(e.copy(KNOT).sub(at).normalize(), 0.35); if (at.distanceTo(KNOT) < 0.02) break; }
         const t = j / steps, floor = reach + (S.puff * (0.35 + 0.65 * tone) * Math.min(1, t * 3)) / 0.09;
-        if (!S.beard) { const q = inside(at); if (q < floor) { const y = at.y; at.sub(MID).multiplyScalar(floor / q).add(MID); if (y < MID.y) at.y = y; } }
+        if (!S.beard && !S.brow) { const q = inside(at); if (q < floor) { const y = at.y; at.sub(MID).multiplyScalar(floor / q).add(MID); if (y < MID.y) at.y = y; } }
         if (S.fall > 1 && at.z > 0.055 && at.y < EYE.y + 0.05) { at.x += (side * Math.max(Math.abs(at.x), 0.074 + 0.012 * tone) - at.x) * 0.5; at.z += (0.055 + 0.03 * tone - at.z) * 0.4; }   // hold it off the face
         if (S.fall > 1 && at.y < 1.6) { const r = Math.hypot(at.x, at.z - 0.01), keep = 0.074 + 0.012 * tone; if (r < keep) { at.x *= keep / r; at.z = 0.01 + ((at.z - 0.01) * keep) / r; } }
-        const p = at.clone(); if (S.curl) { const c = phase + t * 9; p.x += Math.cos(c) * S.curl * t; p.y += Math.sin(c) * S.curl * t; p.z += Math.sin(c + 1) * S.curl * t; }
+        const p = at.clone(); if (S.bald) p.x += 0.006 * t * Math.sin(phase * 0.5 + t * 7); if (S.curl) { const c = phase + t * 9; p.x += Math.cos(c) * S.curl * t; p.y += Math.sin(c) * S.curl * t; p.z += Math.sin(c + 1) * S.curl * t; }
         points.push(p);
       }
       if (points.length > 1) ribbon(points, root, tone, broad * (S.curl ? 1.3 : 1));

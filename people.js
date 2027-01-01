@@ -7,7 +7,7 @@ import { bender } from './likeness.js';
 
 const SPEED = { Walk: 1.7, Run: 4.1, Carry: 1.7, CarryRun: 3.8 };   // metres per second the clip was drawn for
 
-const KITS = ['clock__kit', 'courier__kit', 'desk__kit', 'foreman__kit', 'gate__kit', 'harbour__kit', 'paper__kit', 'robe__kit', 'sorting__kit', 'you__kit'];
+const KITS = ['clock__kit', 'courier__kit', 'desk__kit', 'elder__kit', 'foreman__kit', 'gate__kit', 'harbour__kit', 'paper__kit', 'robe__kit', 'sorting__kit', 'you__kit'];
 const BODY = ['head', 'hands'], FAR = { count: 230, width: 0.012, steps: 5 }, NEAR = { count: 7500, width: 0.0013, steps: 10 };
 // What is drawn on a piece of clothing, and what a job's own things are made of when their colour does not say.
 const SEWN = { coat: 'shirt', tucked: 'shirt', trousers: 'trousers', slacks: 'trousers', jacket: 'jacket', shoes: 'shoe', waistcoat: 'waistcoat' }, KIT = { harbour__kit: 'knit', clock__kit: 'wool', courier__kit: 'wool', sorting__kit: 'wool', foreman__kit: 'plastic', desk__kit: 'plastic', gate__kit: 'plastic' };
@@ -36,7 +36,7 @@ export class People {
   shape(look) {
     const key = JSON.stringify(look), had = this.shapes.get(key);
     if (had) { this.shapes.delete(key); this.shapes.set(key, had); return had; }
-    const parts = recipe(look.body), sex = { female: look.body.female ?? 0, old: look.body.old ?? 0 }, set = { key, parts, meshes: new Map() };
+    const parts = recipe(look.body), sex = { female: look.woman ?? look.body.female ?? 0, old: look.age ?? look.body.old ?? 0 }, set = { key, parts, meshes: new Map() };
     if (look.face) { set.bend = this._bend(look.face.shape, parts); set.picture = this._picture(look.face.picture); }
     set.skin = skinMaterial({ ...look, hair: look.tint, ...sex, picture: set.picture });
     set.hairs = hairMaterial(look.tint); set.eye = this._once(this.materials, 'eye' + look.iris, () => eyeMaterial(look.iris));

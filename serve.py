@@ -282,6 +282,23 @@ def record(city: Path, change: str) -> None:
         print(f"{change} could not be recorded.\n{done.stderr[-2000:]}", file=sys.stderr)
 
 
+def remember(data: Path, every: float = 6 * 3600, rest=time.sleep) -> None:
+    """While the server runs, have the elders take in what has happened since they last told their story. elder.py leaves a story alone that is less than a week old. Only cities that have elders get this."""
+    failed = {}  # by city, for how many rounds it is left alone: a telling that fails has its price, too
+    while True:
+        for story in sorted(data.glob("*/elders.json")):
+            if failed.get(story.parent.name, 0) > 0:
+                failed[story.parent.name] -= 1
+                continue
+            heard = (story.parent / "elders" / "index.json").exists()  # a city built without voices stays silent
+            done = subprocess.run([sys.executable, str(HERE / "elder.py"), story.parent.name, "--weekly", *([] if heard else ["--silent"])], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            if done.returncode:
+                failed[story.parent.name] = 3
+                print(f"The elders of {story.parent.name} tell what they told before.\n{done.stderr[-2000:]}", file=sys.stderr)
+        if rest(every):  # only a test ends this
+            return
+
+
 class Page(http.server.SimpleHTTPRequestHandler):
     claude, missing, model, data = None, MISSING, None, HERE / "data"
     making = threading.Lock()  # one comparison at a time
@@ -709,7 +726,9 @@ def main() -> None:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", chosen.port), Page)
     server.daemon_threads = True
     print(f"Open http://localhost:{chosen.port}/")
-    if not Page.claude:
+    if Page.claude:
+        threading.Thread(target=remember, args=(Page.data,), daemon=True).start()
+    else:
         print(Page.missing)
     try:
         server.serve_forever()

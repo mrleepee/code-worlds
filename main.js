@@ -30,6 +30,7 @@ import { colourOf as hueOf } from './company.js';
 import { atDoor } from './nav.js';
 import { Mirror } from './mirror.js';
 import { Together } from './together.js';
+import { Elders } from './elders.js';
 import { Donkey, MODEL as DONKEY, loadOf } from './donkey.js';
 
 const $ = (id) => document.getElementById(id);
@@ -146,15 +147,15 @@ async function showDifference(at) {
 const voices = new Voices(`data/${data.id}`);                         // a pull request's lines are recorded with those of its city
 let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
-function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '', above = false }) {
+function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '', below = null, wide = false, above = false }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
   if (person && !above) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; shot.side = null; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
-    el('p', { textContent: text }), ...(note ? [el('p', { className: 'note', textContent: note })] : []), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
+    el('p', { textContent: text }), ...(note ? [el('p', { className: 'note', textContent: note })] : []), ...(below ? [below] : []), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
     el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
-  $('talk').classList.toggle('wide', groups.length > 0 && !above); $('talk').classList.toggle('aside', above); $('talk').scrollTop = 0;
+  $('talk').classList.toggle('wide', (wide || groups.length > 0) && !above); $('talk').classList.toggle('aside', above); $('talk').scrollTop = 0;
   open('talk'); ($('talk').querySelector('.go') ?? $('talk').querySelector('.options button')).focus({ preventScroll: true });
   form?.querySelector('input').focus({ preventScroll: true });
 }
@@ -288,6 +289,10 @@ function showModule(m) {
 
 const askBench = (m, bench) => converse({ kind: 'fn', id: m.id, fn: m.fns.indexOf(bench.fn) }, hands.find((h) => h.root.visible && h.bench === bench) ?? null);
 const askKeeper = (m, person) => converse({ kind: 'module', id: m.id }, person);
+
+// Nobody in the past or in a change has lived through it yet, so the elders only sit in the city of today.
+const elders = new Elders({ scene, data, nav, people, el, talk, shut, travel, askClaude, voices, robots: circuit, start: temple ? world.start : null, ground: groundAt, lamps: temple || circuit ? null : world.lamps });
+if (!data.change && !past) elders.load(loader).then((found) => { $('bElder').hidden = !found; }, (e) => console.warn('The elders could not be loaded.', e));
 
 // ---- getting about ----
 let trail = null;
@@ -576,7 +581,7 @@ const nearestModule = (max) => { if (temple) return inside; let best = null, nea
 // People are solid: you slide round them, and step back if one walks into you.
 const ROOM = 0.95;
 function standClear(p, dt) {
-  for (const list of [cast, keepers, hands, [courier], together.solid, donkey?.solid ?? []]) for (const c of list) {
+  for (const list of [cast, elders.all, keepers, hands, [courier], together.solid, donkey?.solid ?? []]) for (const c of list) {
     if (!c.root.visible) continue;
     const x = p.x - c.position.x, z = p.z - c.position.z, d = Math.hypot(x, z);
     if (d >= ROOM || (c === courier && journey.state === 'walk' && c.path?.length)) continue;
@@ -831,6 +836,7 @@ function findTarget() {
   if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
+  elders.offer(add, p);
   if (donkey) add(dist(p, donkey.position), 3, circuit ? 'Look at the pack robot\'s load' : 'Look at the donkey\'s load', lookAtDonkey, donkey.position);
   options.sort((a, b) => a.score - b.score);
   target = $('talk').hidden && $('map').hidden && $('help').hidden && $('levers').hidden && $('code').hidden && $('start').hidden ? options[0] ?? null : null;
@@ -845,7 +851,7 @@ function place(tag, at, y) {
 }
 let shownPrompt = '';
 function updateLabels() {
-  for (const c of [...cast, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && Math.abs(c.position.y - you.position.y) < 60 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
+  for (const c of [...cast, ...elders.all, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && Math.abs(c.position.y - you.position.y) < 60 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
   if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, r.tall ? r.tall + 0.4 : 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
@@ -900,6 +906,7 @@ const onMap = (p) => (chart ? chart.to(p) : [mx(p.z), my(p.x)]);
 function drawMap(hover) {
   if (chart) chart.draw(hover); else drawStreets(hover);
   const dot = (p, c) => { const [x, y] = onMap(p); mg.fillStyle = '#fff'; mg.beginPath(); mg.arc(x, y, 17, 0, 7); mg.fill(); mg.fillStyle = c; mg.beginPath(); mg.arc(x, y, 12, 0, 7); mg.fill(); };
+  for (const p of elders.all) dot(p.position, '#7a5a34');
   if (courier.root.visible) dot(courier.position, '#f2bd4e'); dot(you.position, '#ff2e5f');
   mg.textAlign = 'left'; mg.textBaseline = 'middle'; mg.font = '700 23px Ubuntu, sans-serif'; for (const { id, name, position: p } of together.found) { const colour = hueOf(id), [x, y] = onMap(p); dot(p, colour); mg.lineWidth = 6; mg.strokeStyle = '#fff'; mg.strokeText(name, x + 24, y); mg.fillStyle = colour; mg.fillText(name, x + 24, y); }
 }
@@ -963,7 +970,7 @@ function showTogether() { clearFor('together'); together.show(); }
 function showFace() { clearFor('face'); open('face'); mirror.open(); }
 
 // ---- start ----
-$('bFace').hidden = circuit; $('bFace').onclick = showFace; $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bElder').onclick = () => { shut('menu'); elders.visit(); }; $('bFace').hidden = circuit; $('bFace').onclick = showFace; $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => open('help');
 // The menu goes away when something is chosen from it, but stays for the settings, and for a look at another panel from the bar.
 $('bMenu').onclick = () => {
@@ -1083,7 +1090,7 @@ function step(dt) {
   else if (temple) inside = world.inside(p, inside);
   else if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
-  updateTraffic(dt); donkey?.step(dt, queueNow(), you.position, talkingTo === donkey); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
+  updateTraffic(dt); donkey?.step(dt, queueNow(), you.position, talkingTo === donkey); updateClaude(dt); elders.step(dt, $('talk').hidden ? null : talkingTo); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   if (temple && !ride.on) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
@@ -1100,7 +1107,7 @@ if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, g
 if (!temple) Paths.load({ bare: circuit, $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { world, together, mirror, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, get donkey() { return donkey; }, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { world, elders, voices, together, mirror, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, get donkey() { return donkey; }, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 if (past) {
   nav.keep();                                                          // what is always there. The buildings come and go
   timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {
