@@ -29,10 +29,11 @@ export const inHome = ({ x, z, turn }, a, b) => { const c = Math.round(Math.cos(
 /** The ground under a part of a home, whichever way it is turned. */
 export const under = (home, [x0, z0, x1, z1]) => { const [a, b] = inHome(home, x0, z0), [c, d] = inHome(home, x1, z1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
 
-const NEAR = 48, DOORS = 2.4;
+const NEAR = 48, DOORS = 2.4, SIGNS = 4.5;
 /** Free ground for the home of each elder: near where you come in, or near where their area begins. There is room to walk all round, and no door gets a wall in front of it. `over` lists what it may not stand under or on, as { x0, z0, x1, z1 }. An elder that no home fits for gets null. */
 export function homes(elders, data, nav, kind, taken = [], over = []) {
   const { half, back, front } = HOMES[kind], used = [], road = data.avenue / 2, doors = Object.values(data.modules ?? {}).map((m) => m.door ?? { x: m.x, z: m.z + m.d / 2 + 1.2 });
+  const posts = data.boroughs.flatMap((b) => (b.signs ?? []).map(([s, at]) => ({ x: s * (road + 0.7), z: at - 0.4 })));          // of the big signs, which would stand in the view
   const within = ([x0, z0, x1, z1], p, by) => p.x > x0 - by && p.x < x1 + by && p.z > z0 - by && p.z < z1 + by;
   // Ground that is marked out, whose edge is better not built over.
   const plots = [...data.boroughs.flatMap((b) => b.areas ?? []), ...(data.districts ?? []).map((d) => [d.x0, Math.min(d.z0, d.z1), d.x1, Math.max(d.z0, d.z1)])], ground = (at) => under(at, [-half, back, half, front]), meets = ([x0, z0, x1, z1], [a, b, c, d]) => x0 < c && x1 > a && z0 < d && z1 > b;
@@ -42,7 +43,7 @@ export function homes(elders, data, nav, kind, taken = [], over = []) {
     if (x0 < nav.x0 + 3 || x1 > nav.x0 + nav.w - 3 || z0 < nav.z0 + 3 || z1 > nav.z0 + nav.h - 3) return false;
     for (let x = x0 - 1; x <= x1 + 1; x += 0.5) for (let z = z0 - 1; z <= z1 + 1; z += 0.5) if (nav.blocked[nav.cell(x, z)]) return false;
     if (over.some((o) => meets(box, [o.x0, o.z0, o.x1, o.z1]))) return false;
-    return !taken.some((p) => within(box, p, 1)) && !doors.some((p) => within(box, p, DOORS)) && !used.some((o) => within(ground(o), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, 6));
+    return !taken.some((p) => within(box, p, 1)) && !doors.some((p) => within(box, p, DOORS)) && !posts.some((p) => within(box, p, SIGNS)) && !used.some((o) => within(ground(o), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, 6));
   };
   return elders.map((elder) => {
     const area = data.boroughs.find((b) => b.id === elder.area), sign = area?.signs?.[0], from = { x: (sign ? sign[0] : 1) * (road + 4.5), z: sign ? sign[1] - 5 : -18 }, tries = [];

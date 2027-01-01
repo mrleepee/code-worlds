@@ -138,7 +138,7 @@ export function house(seed = 1) {
   const group = new THREE.Group(), frame = new THREE.Mesh(y.geometry(), timber()), lights = glowing(y, 1.15); frame.castShadow = frame.receiveShadow = true; group.add(frame, lights);
   const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }), 6), at = new THREE.Matrix4(); puffs.frustumCulled = false; group.add(puffs);
   const step = (t) => { for (let k = 0; k < 6; k++) { const s = (t * 0.13 + k / 6) % 1, size = 0.7 * (0.3 + 1.3 * s) * (1 - s ** 4); puffs.setMatrixAt(k, at.makeScale(size, size, size).setPosition(smoke.x + 1.3 * s * s, smoke.y + 3 * s, smoke.z + 0.2 * Math.sin(5 * s + k))); } puffs.instanceMatrix.needsUpdate = true; }; step(0);
-  return { group, step, lamp: y.bend(lantern.clone()) };
+  return { group, step, lamp: y.bend(lantern.clone()).add(V(0.5, 0.6, 1.7)) };          // its light comes from a little way off, or it would blind whoever sits beside it
 }
 
 const TIN = ['#39424c', '#414a52', '#333b45', '#4a4540'], RUST = ['#6b4028', '#7c4a2a', '#56382a'], AMBER = '#ffa83d', GREEN = '#58ff9c';
