@@ -1,4 +1,4 @@
-// Where the elders sit, and what is said about where their story comes from. elders.js puts them there.
+// Where the elders live and sit, and what is said about where their story comes from. elders.js puts them there.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const month = (on) => `${MONTHS[Number(on.slice(5, 7)) - 1]} ${on.slice(0, 4)}`;
 
@@ -16,6 +16,37 @@ export function seats(elders, data, nav, start = null, taken = []) {
     else for (let on = 0; on < 60; on++) for (const s of sign ? [sign[0]] : [1, -1]) for (const x of [5.2, 4.4]) tries.push([s * x, (sign ? sign[1] - 9 : -11) - on]);
     const [x, z] = tries.find(([a, b]) => clear(a, b)) ?? tries[0], at = { x, z, turn: start ? Math.atan2(start.x - x, start.z - z) : x > 0 ? -0.95 : 0.95 };
     used.push(at); return at;
+  });
+}
+
+/** How much room a home takes round its own middle, with its front along +z, and where its elder is in it. homes.js builds them. `walls` are [x0, z0, x1, z1, height]. */
+export const HOMES = {
+  house: { half: 2.5, back: -3.2, front: 3.2, seat: [-0.95, 0.2, 2.05], high: 7.6, walls: [[-2.1, -3.1, 2.4, 1, 6.5], [-2.3, 1, 2.3, 3.15, 0.5]] },
+  shed: { half: 2.3, back: -2.2, front: 1.75, seat: [-0.3, 0.05, 1.0], high: 4, walls: [[-2.15, -2.05, 2.15, 0.1, 2.6], [-2.15, 0.1, 2.15, 1.65, 0.5]] },
+};
+/** A place in a home as a place in the city. */
+export const inHome = ({ x, z, turn }, a, b) => { const c = Math.round(Math.cos(turn)), s = Math.round(Math.sin(turn)); return [x + a * c + b * s, z - a * s + b * c]; };
+/** The ground under a part of a home, whichever way it is turned. */
+export const under = (home, [x0, z0, x1, z1]) => { const [a, b] = inHome(home, x0, z0), [c, d] = inHome(home, x1, z1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
+
+const NEAR = 48, DOORS = 2.4;
+/** Free ground for the home of each elder: near where you come in, or near where their area begins. There is room to walk all round, and no door gets a wall in front of it. An elder that no home fits for gets null. */
+export function homes(elders, data, nav, kind, taken = []) {
+  const { half, back, front } = HOMES[kind], used = [], road = data.avenue / 2, doors = Object.values(data.modules ?? {}).map((m) => m.door ?? { x: m.x, z: m.z + m.d / 2 + 1.2 });
+  const within = ([x0, z0, x1, z1], p, by) => p.x > x0 - by && p.x < x1 + by && p.z > z0 - by && p.z < z1 + by;
+  const free = (at) => {
+    const box = under(at, [-half, back, half, front]), [x0, z0, x1, z1] = box; if (x0 < road + 0.5 && x1 > -road - 0.5) return false;
+    if (x0 < nav.x0 + 3 || x1 > nav.x0 + nav.w - 3 || z0 < nav.z0 + 3 || z1 > nav.z0 + nav.h - 3) return false;
+    for (let x = x0 - 1; x <= x1 + 1; x += 0.5) for (let z = z0 - 1; z <= z1 + 1; z += 0.5) if (nav.blocked[nav.cell(x, z)]) return false;
+    return !taken.some((p) => within(box, p, 1)) && !doors.some((p) => within(box, p, DOORS)) && !used.some((o) => within(under(o, [-half, back, half, front]), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, 6));
+  };
+  return elders.map((elder) => {
+    const area = data.boroughs.find((b) => b.id === elder.area), sign = area?.signs?.[0], from = { x: (sign ? sign[0] : 1) * (road + 4.5), z: sign ? sign[1] - 5 : -18 }, tries = [];
+    for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) for (const turn of [0, 1]) {
+      const x = from.x + i, z = from.z + j, off = area?.areas && !area.areas.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+      tries.push({ x, z, turn: turn ? 0 : (x > 0 ? -Math.PI : Math.PI) / 2, far: Math.hypot(i, j) + 3 * turn + (off ? 12 : 0) });       // it looks at the avenue, or else at whoever comes up it
+    }
+    const at = tries.sort((a, b) => a.far - b.far).find((t) => t.far < NEAR && free(t)); if (!at) return null; used.push(at); return at;
   });
 }
 

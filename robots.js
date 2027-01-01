@@ -9,6 +9,7 @@ import { build, crawler } from './robot-body.js';
 import { robotOf } from './robot-plan.js';
 
 const clock = { value: 0 }, LOUD = { '-': 0.06, m: 0.2, f: 0.3, a: 1, o: 0.85, u: 0.6, i: 0.7, e: 0.8 };   // how bright each sound is. speak.py says which letter is which
+const GLASS = new THREE.MeshStandardMaterial({ color: '#cfe9ff', transparent: true, opacity: 0.17, roughness: 0.04, metalness: 0.3, depthWrite: false });
 const WALKS = ['Walk', 'Run', 'Carry', 'CarryRun'], QUICKEST = 3.2;       // steps a second. Faster than that, only the steps get longer
 
 /** Painted plates, worn at the edges and grimy low down, bare metal, rubber, glass and lights, all in one material. Each robot has its own, for its voice and its tracks. */
@@ -76,7 +77,7 @@ export class Robot {
   constructor(robots) {
     this.people = robots; this.root = new THREE.Group(); this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), shell()); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.root.add(this.mesh);
     this.own = this.mesh.material.userData.own; this.heading = 0; this.path = null; this.clip = 'Idle'; this.speed = 0; this.near = null; this.carrying = false;
-    this.mood = { t: 100 * Math.random(), step: Math.random(), going: 0, v: 0, push: 0, spin: 0, yaw: 0, pitch: 0, toTilt: 0, toYaw: 0, toPitch: 0, tilt: 0, wait: 0, blink: 2, talk: 0, beat: 0, loud: 0, want: 0, hold: 0, work: 0, low: 0, long: 0.5, x: 0, z: 0, yawed: 0, braced: 0, voice: null };
+    this.mood = { t: 100 * Math.random(), step: Math.random(), going: 0, v: 0, push: 0, spin: 0, yaw: 0, pitch: 0, toTilt: 0, toYaw: 0, toPitch: 0, tilt: 0, wait: 0, blink: 2, talk: 0, beat: 0, loud: 0, want: 0, hold: 0, work: 0, tell: 0, reel: 0, low: 0, long: 0.5, x: 0, z: 0, yawed: 0, braced: 0, voice: null };
   }
   get position() { return this.root.position; }
 
@@ -87,6 +88,7 @@ export class Robot {
     for (const { name, parent } of body.bones) (parent ? bones[parent] : this.root).add(bones[name]);
     this.stood = Object.fromEntries(body.bones.map(({ name, at }) => [name, at])); this.mesh.geometry = body.geometry; this.mesh.skeleton?.dispose();
     this.mesh.bind(new THREE.Skeleton(Object.values(bones), Object.values(bones).map(() => new THREE.Matrix4())), new THREE.Matrix4());          // each point is kept as its bone sees it
+    for (const { r, at, low } of body.glass) { const bubble = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 20, 0, 2 * Math.PI, 0, Math.acos(low / r)), GLASS); bubble.position.fromArray(at); bones.head.add(bubble); }
     this.root.scale.setScalar(plan.size); this.tall = body.tall; this.frame = body.frame; this.position.label = this.tall + 0.5; this.carry(this.carrying); this.pose(0);
   }
 
@@ -108,7 +110,7 @@ export class Robot {
     const was = m.v; to('v', dt > 0 ? gone / dt : 0, 12); to('push', dt > 0 ? clamp((m.v - was) / dt / 12, -1, 1) : 0, 6); to('spin', dt > 0 ? clamp(spun / dt, -4, 4) : 0, 8); to('going', Math.min(1, Math.abs(m.v) * 1.6 + Math.abs(m.spin) * 0.35), 9);
     const feet = (Math.abs(gone) + Math.abs(spun) * 0.22) / size; m.long = body.stride * (1 + Math.min(0.9, Math.abs(m.v) / 5)); m.step = (m.step + Math.min(feet / m.long, QUICKEST * dt)) % 1; this.own.roll.value = (this.own.roll.value + gone / size) % 10;
     for (const { name, r } of body.wheels) this.bones[name].rotation.x = (this.bones[name].rotation.x + gone / size / r) % (2 * Math.PI);
-    to('hold', this.carrying ? 1 : 0, 7); to('work', this.clip === 'Work' ? 1 : 0, 5); to('low', this.clip === 'Graze' ? 0.55 : this.clip === 'Droop' ? 1 : 0, 3); to('braced', this.surfing ? 1 : 0, 5); this.own.power.value = 1 - 0.75 * (this.clip === 'Droop' ? m.low : 0);
+    to('hold', this.carrying ? 1 : 0, 7); to('work', this.clip === 'Work' ? 1 : 0, 5); to('tell', this.clip === 'Tell' ? 1 : 0, 3); m.reel = (m.reel + dt * (0.5 + 3.5 * m.tell)) % 1000; to('low', this.clip === 'Graze' ? 0.55 : this.clip === 'Droop' ? 1 : 0, 3); to('braced', this.surfing ? 1 : 0, 5); this.own.power.value = 1 - 0.75 * (this.clip === 'Droop' ? m.low : 0);
     this._speak(dt, m, to); this._look(dt, m, to); this.pose(dt);
   }
 
@@ -137,6 +139,7 @@ export class Robot {
     bones.head.rotation.set(m.pitch - lean * v * 0.7 + (m.talking ? 0.05 * m.loud : 0) + (bones.neck ? 0.5 * m.low : 0.35 * m.low), m.yaw, m.tilt, 'YXZ'); if (bones.neck) bones.neck.rotation.set(1.25 * m.low + 0.05 * Math.sin(m.t * 1.1) + 0.06 * go * Math.sin(2 * wave), m.yaw * 0.3, 0);
     const shut = m.blink < 0 ? 1 - 0.92 * Math.sin(Math.min(1, -m.blink / 0.16) * Math.PI) : 1; body.eyes.forEach(({ name, r }, i) => { const b = bones[name], [x, y, z] = stood[name]; b.scale.y = Math.max(0.08, shut); b.position.set(x + clamp(m.toYaw - m.yaw, -0.5, 0.5) * r * 0.4, y - clamp(m.toPitch - m.pitch, -0.5, 0.5) * r * 0.4, z); });
     if (bones.whip) bones.whip.rotation.set(-0.25 * m.push - 0.12 * v + 0.03 * Math.sin(m.t * 7) * go, 0, 0.1 * clamp(m.spin ?? 0, -2, 2) + 0.012 * Math.sin(m.t * 2)); if (bones.dish) bones.dish.rotation.y = 0.9 * Math.sin(m.t * 0.35); if (bones.beacon) bones.beacon.rotation.y = m.t * 3.4;
+    if (bones.reel0) { bones.reel0.rotation.z = bones.reel1.rotation.z = -m.reel; } if (bones.spinner) bones.spinner.rotation.y = 1.4 * m.reel; if (bones.needle) bones.needle.rotation.z = 1.3 - 2.2 * m.loud - 0.08 * Math.sin(m.t * 3.1);
     if (bones.hour) { const now = new Date(), min = now.getMinutes() + now.getSeconds() / 60; bones.minute.rotation.z = (-min * Math.PI) / 30; bones.hour.rotation.z = (-(now.getHours() % 12) - min / 60) * (Math.PI / 6); }
     bones.load.scale.setScalar(this.carrying ? 1 : 0.0001); bones.load.rotation.x = -trunk.rotation.x; trunk.updateMatrix(); for (const limb of body.limbs) this._reach(limb, m, go, size);
   }
@@ -149,6 +152,7 @@ export class Robot {
     } else {
       const t = m.t + phase * 9, [lx, ly, lz] = body.load, busy = m.work * (0.6 + 0.4 * Math.sin(t * 0.7)); END.fromArray(rest); END.x += side * 0.13 * m.braced; END.y += 0.12 * m.braced + 0.012 * Math.sin(t * 1.3); END.z += 0.03 * Math.sin(m.step * 2 * Math.PI + (side > 0 ? Math.PI : 0)) * go - 0.05 * clamp(m.v / 5, -1, 1);
       if (busy) { KNEE.set(at[0] * 0.5 + side * 0.03 + 0.06 * Math.sin(t * 2.1), at[1] - 0.12 + 0.045 * Math.abs(Math.sin(t * 5.3)), at[2] + (upper + lower) * 0.8 + 0.04 * Math.sin(t * 1.7)); END.lerp(KNEE, clamp(busy, 0, 1)); }
+      if (m.tell > 0.01) { const up = 0.5 + 0.5 * Math.sin(t * 1.5); END.x += m.tell * side * 0.05 * Math.sin(t * 2.3); END.y += m.tell * (side > 0 ? 0.26 : 0.1) * up; END.z += m.tell * (side > 0 ? 0.14 : 0.07) * (0.4 + 0.6 * up); }          // an old robot tells a story with its claws
       const one = this.plan.arms === 1; if (m.hold > 0.01 && (one || phase < 0.5)) { KNEE.set(one ? lx : lx + side * 0.15, ly + (one ? 0.07 : 0.045), lz - 0.02); END.lerp(KNEE, soft(m.hold)); }
       END.applyMatrix4(bones.body.matrix); POLE.fromArray(pole);
     }
