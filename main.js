@@ -156,7 +156,7 @@ function talk({ who, of, title, text, options, person, voice, groups = [], form 
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
     el('p', { textContent: text }), ...(note ? [el('p', { className: 'note', textContent: note })] : []), ...(below ? [below] : []), ...(form ? [form] : []), ...(groups.length ? [el('div', { className: 'groups' }, ...groups.map(drawGroup))] : []),
-    el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go]) => el('button', { textContent: name, className: go ? 'go' : '', onclick: run }))));
+    el('div', { className: 'options' }, ...options.filter(Boolean).map(([name, run, go, kind]) => el('button', { textContent: name, className: kind ?? (go ? 'go' : ''), onclick: run }))));
   $('talk').classList.toggle('wide', (wide || groups.length > 0) && !above); $('talk').classList.toggle('aside', above); $('talk').scrollTop = 0;
   open('talk'); ($('talk').querySelector('.go') ?? $('talk').querySelector('.options button')).focus({ preventScroll: true });
   form?.querySelector('input').focus({ preventScroll: true });

@@ -55,5 +55,8 @@ export function homes(elders, data, nav, kind, taken = [], over = []) {
   });
 }
 
+/** Whether there is anything to pause in a telling: a voice that is heard, or a next chapter that is about to follow. */
+export const holds = (telling, voices) => voices.busy || (telling.on && follows(voices));
+
 /** Whether the next chapter may follow by itself: only when this one was heard to its end. Muted, or with a recording that can't be played, you read at your own pace. */
 export const follows = (voices) => voices.on && voices.ended;

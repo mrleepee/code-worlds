@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { HOMES, basis, follows, homes, seats, span, under } from './elder-seats.js';
+import { HOMES, basis, follows, holds, homes, seats, span, under } from './elder-seats.js';
 import { ELDERS } from './looks.js';
 import { Nav } from './nav.js';
 import { Voices, keyOf } from './voices.js';
@@ -52,6 +52,10 @@ test('the next chapter only follows one that was heard to its end', async (t) =>
   v.say('elder-oak', 'Sit.'); v.audio.onerror(); assert.equal(v.busy, false); assert.equal(follows(v), false);       // the recording is gone
   v.say('elder-oak', 'Sit.'); v.audio.onended(); assert.equal(follows(v), true); v.on = false; assert.equal(follows(v), false); v.on = true;
   v.say('elder-oak', 'Sit.'); assert.equal(follows(v), false); v.stop(); assert.equal(follows(v), false);
+});
+test('there is something to pause while the voice is heard, and before the next chapter follows', () => {
+  assert.equal(holds({ on: false }, { busy: true, on: true }), true); assert.equal(holds({ on: true }, { busy: false, on: true, ended: true }), true);
+  assert.equal(holds({ on: false }, { busy: false, on: true, ended: true }), false); assert.equal(holds({ on: true }, { busy: false, on: false, ended: false }), false);
 });
 test('whoever elder.py and recite.py name is known here', () => {
   const who = [...readFileSync('elder.py', 'utf8').match(/^WHO = (.*)$/m)[1].matchAll(/\("(\w+)", "([\w-]+)"\)/g)], spoken = readFileSync('recite.py', 'utf8');

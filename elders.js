@@ -1,6 +1,6 @@
 // The elders, who remember how the codebase came to be. elder.py writes what they tell, recite.py records it, blender/elder.py makes them and what they sit on, and homes.js builds where they live.
 import * as THREE from 'three';
-import { HOMES, basis, follows, homes, inHome, month, seats, under } from './elder-seats.js';
+import { HOMES, basis, follows, holds, homes, inHome, month, seats, under } from './elder-seats.js';
 import { BUILD } from './homes.js';
 import { ELDERS } from './looks.js';
 import { People } from './people.js';
@@ -56,11 +56,14 @@ export class Elders {
   }
   /** One chapter. With `on`, the next follows by itself when it has been heard. */
   tell(p, i, on = false) {
-    const { story } = p, c = story.chapters[i], next = story.chapters[i + 1];
+    const { story } = p, c = story.chapters[i], next = story.chapters[i + 1], back = story.chapters[i - 1];
     this.talk({ who: story.name, of: `${i + 1} of ${story.chapters.length}`, person: p, voice: story.voice, title: c.title, text: c.text, note: basis(c), wide: true, about: { ref: { kind: 'city' }, said: { q: c.title, text: c.text } }, options: [
-      next && [`Next: ${next.title}`, () => this.tell(p, i + 1, on), true], ['How do you know?', () => this.prove(p, i, on)], ['Ask Claude', () => this.askClaude({ ref: { kind: 'city' }, said: { q: c.title, text: c.text } })], ['Something else', () => this.greet(p)], ['Goodbye', () => this.shut('talk')]] });
-    this.telling = { p, i, on: on && Boolean(next) && this.voices.busy, wait: REST };
+      next && [`Next: ${next.title}`, () => this.tell(p, i + 1, on), true], back && [`Back: ${back.title}`, () => this.tell(p, i - 1, on)], ['Pause', () => this.pause(), false, 'hold'], ['How do you know?', () => this.prove(p, i, on)], ['Ask Claude', () => this.askClaude({ ref: { kind: 'city' }, said: { q: c.title, text: c.text } })], ['Something else', () => this.greet(p)], ['Goodbye', () => this.shut('talk')]] });
+    this.telling = { p, i, on: on && Boolean(next) && this.voices.busy, held: false, wait: REST, button: document.querySelector('#talk .hold') };
+    this.telling.button.hidden = !this.voices.busy;                   // muted or not recorded, it is only read, and there is nothing to pause
   }
+  /** Stop where it is, the voice and the turning of the chapters, until asked to go on. */
+  pause() { const t = this.telling; if (!t || !holds(t, this.voices)) return; t.held = !t.held; this.voices.hold(t.held); }
   /** What a chapter rests on, in the words of the history itself. */
   prove(p, i, on) {
     const c = p.story.chapters[i], { el } = this; this.telling = null;
@@ -70,10 +73,12 @@ export class Elders {
   /** `talking` is whoever the conversation is with now. */
   step(dt, talking) {
     this.t = (this.t ?? 0) + dt; for (const h of this.homes) h.step(this.t);
-    for (const p of this.all) { const speaks = talking === p && this.voices.busy; p.heading = p.home; p.play(speaks ? 'Tell' : 'Idle'); }
+    for (const p of this.all) { const speaks = talking === p && this.voices.busy && !this.telling?.held; p.heading = p.home; p.play(speaks ? 'Tell' : 'Idle'); }
     const t = this.telling; if (!t) return;
     if (talking !== t.p) { this.telling = null; return; }
-    if (!t.on || this.voices.busy) return;
+    const can = holds(t, this.voices); t.held &&= can;                 // muted while paused, there is nothing left to go on with
+    t.button.disabled = !can; t.button.textContent = t.held ? 'Resume' : 'Pause';
+    if (!t.on || t.held || this.voices.busy) return;
     if (!follows(this.voices)) { t.on = false; return; }       // muted in the middle, or it couldn't be played: then you read, at your own pace
     if ((t.wait -= dt) <= 0) this.tell(t.p, t.i + 1, true);
   }
