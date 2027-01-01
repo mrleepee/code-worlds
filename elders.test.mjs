@@ -25,6 +25,7 @@ test('every elder gets a home near where they belong, off the road and with room
   for (const kind of ['house', 'shed']) {
     const nav = land(); nav.add([10, -34, 18, -26]); const clerk = { x: 12, z: -17 }, [first, west] = homes([{ area: null }, { area: 'west' }], town, nav, kind, [clerk]);
     assert.ok(first.x > 7 && Math.hypot(first.x - 11.5, first.z + 18) < 12); assert.ok(west.x < -7 && west.z < -60 && west.z > -75);
+    assert.ok(ground_(west, 'house')[3] < -62 || ground_(west, 'house')[2] < -10, 'clear of the sign');
     for (const at of [first, west]) { const [x0, z0, x1, z1] = ground_(at, kind, 0.9); for (let x = x0; x <= x1; x += 0.5) for (let z = z0; z <= z1; z += 0.5) assert.equal(nav.blocked[nav.cell(x, z)], 0); assert.ok(x0 > 6.5 || x1 < -6.5); }
     const [x0, z0, x1, z1] = ground_(first, kind); assert.ok(clerk.x < x0 || clerk.x > x1 || clerk.z < z0 || clerk.z > z1); assert.ok(z0 > -24 || z1 < -26 || x0 > 15 || x1 < 13, 'not in front of the shop door');
     const { seat, walls } = HOMES[kind]; assert.ok(walls.some(([a, b, c, d, high]) => high < 1 && seat[0] > a && seat[0] < c && seat[2] > b && seat[2] < d), 'the elder is at the front, not in the wall');

@@ -27,7 +27,7 @@ export class Elders {
       const look = ELDERS[story.look] ?? ELDERS.elder, p = people.make(look, this.scene), { x, z, turn } = places[i], y = this.ground(x, z) + (places[i].up ?? 0);
       p.position.set(x, y, z); p.heading = p.home = p.root.rotation.y = turn; p.story = story; this.people.all.add(p);
       if (!this.robots) { p.tall = 1.45; p.position.label = 1.85; const seat = new THREE.Group(); for (const o of things) seat.add(o.clone()); seat.position.copy(p.position); seat.rotation.y = turn; seat.scale.copy(p.root.scale); this.scene.add(seat); p.seat = seat;
-        const lamp = things.find((o) => o.name.startsWith('lamp')); if (lamp && this.lamps) { const at = new THREE.Box3().setFromObject(seat.children[things.indexOf(lamp)]).getCenter(new THREE.Vector3()); this.lamps.push([at.x, at.z, at.y - 3.3]); } }
+        const lamp = things.find((o) => o.name.startsWith('lamp')); if (lamp && this.lamps && !at[i]) { const at = new THREE.Box3().setFromObject(seat.children[things.indexOf(lamp)]).getCenter(new THREE.Vector3()); this.lamps.push([at.x, at.z, at.y - 3.3]); } }
       p.tag = this.el('span', { className: 'name', textContent: story.name }); document.getElementById('names').append(p.tag);
       p.shaded = Boolean(at[i]); if (!at[i]) this.nav.stand(x, z, 1.25); this.all.push(p);
     });
