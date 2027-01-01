@@ -141,14 +141,14 @@ What they might do there next:
 **What is done:**
 
 - **An old elder on a stump by the entrance**, with a croaky voice, tells the story in chapters. They are in the city, on the circuit board and in the temple, but not in a pull request, a plan or the timeline.
-- **The memory comes from git**, from the first commit on: what was written about each merge or commit, and when. When nobody wrote down why, the elder says so.
+- **The memory comes from git**, from the first commit on: what was written about each merge or commit, and when, with its pull request and the plans that were added in it. When nobody wrote down why, the elder says so.
 - **The story is checked** against the commits it names. Dates, numbers and reasons have to be in them, and anyone can ask how the elder knows.
 - **More than one elder** when a large area has a history mostly of its own. The first elder tells the rest.
 - **Told again once a week**, if something has been added.
 
 **Still to settle:**
 
-- **What was said outside git**, in pull request discussions, issues or documents, which an elder doesn't know yet.
+- **What was said elsewhere**, in review comments, issues or chats, which an elder doesn't know yet.
 - **Asking an elder something else.** For now Claude answers that, and Claude knows today's code better than its past.
 - **Whether elders also remember what people tell them.** That is close to the open question below of whether Claude should remember a city.
 

@@ -16,7 +16,7 @@ LONG = "I remember the day they opened. There was one table and a box of coins, 
 
 
 def step(n, on, title, body="", **areas):
-    return {"commit": f"{n:08d}" + "a" * 32, "on": f"{on}T10:00:00+00:00", "title": title, "body": body, "number": None, "url": "", "files": 2, "gone": 0, "areas": elder.Counter(areas), "done": []}
+    return {"commit": f"{n:08d}" + "a" * 32, "on": f"{on}T10:00:00+00:00", "title": title, "body": body, "number": None, "url": "", "files": 2, "gone": 0, "areas": elder.Counter(areas), "done": [], "papers": []}
 
 
 STEPS = [step(1, "2026-01-05", "Open the shop"), step(2, "2026-03-02", "Take cards", "Coins were too slow on a busy day, with 40 in the queue."), step(3, "2026-03-20", "Close the till")]
@@ -37,11 +37,25 @@ class Telling(unittest.TestCase):
         self.assertEqual(self.wrong(LONG + " It took them eight weeks.", ["00000001", "00000002"]), "")  # counted from one step to the other
 
     def test_what_is_not_there_is_refused(self):
-        for more, problem in (("In May 2026 it rained.", "the date May 2026"), ("There were 90 in the queue.", "number"), ("It took them three years.", "number"), ("Then Miller came.", "a person"), ("It was a fine building.", "building"), ("It was `total`.", "Markdown")):
-            self.assertIn(problem, self.wrong(f"{LONG} {more}"), more)
+        for more, problem in (("In May 2026 it rained.", "the date May 2026"), ("There were 90 in the queue.", "number"), ("It took them three years.", "number"), ("Then Miller came.", "a person"), ("It was a fine building.", "building"), ("It was `total`.", "Markdown"), ("Coins were too slow on a busy day, with 40.", "eight words")):
+            self.assertIn(problem, self.wrong(f"{LONG} {more}", ["00000001", "00000002"]), more)
         self.assertIn("don't exist", self.wrong(steps=["12345678"]))
         self.assertIn("word for word", self.wrong(steps=["00000002"], reasons=[("00000002", "because the coins were heavy")]))
         self.assertIn("names no step", self.wrong(steps=[]))
+        self.assertIn("only what was done", self.wrong(steps=["00000001"], reasons=[("00000001", "Open the shop")]))
+
+    def test_when_nobody_is_said_to_have_written_why_the_likely_lines_are_looked_at_again(self):
+        made, _, asked = self.told({"greeting": "Sit down.", "names": [], "chapters": [chapter(LONG + " Nobody wrote down why.", ["00000002"])]}, {"chapters": []})
+        self.assertIn("If one gives the reason, tell it instead:\n  Coins were too slow", asked[1])
+
+    def test_the_turns_are_picked_first_when_there_is_a_lot_and_names_are_not_shown(self):
+        long = [step(n, "2026-01-05", f"Help Bo with {n}", "It was too slow. " * 300) for n in range(1, 60)]
+        opened, asked, answers = [], [], iter([{"turns": ["00000002", "99999999"], "names": ["Bo Li", "Bo"]}, {"greeting": "Sit down.", "names": ["Bo", "Ann"], "chapters": [chapter(steps=["00000002"])]}, {"chapters": []}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            made, _ = elder.story(long, [], {}, {"Bo"}, lambda text, schema: asked.append(text) or next(answers), lambda some: opened.append([elder.name_of(s) for s in some]))
+        self.assertEqual(opened[0], ["00000002"])
+        self.assertLess(asked[1].count("too slow"), 59 * 2 + 250)  # one in full, and the titles of the rest
+        self.assertEqual(made["chapters"][0]["steps"][0]["title"], "Help (a name) with 2")
 
     def told(self, *answers):
         asked, answers = [], iter(answers)
@@ -54,7 +68,7 @@ class Telling(unittest.TestCase):
 
     def test_a_chapter_is_read_again_put_right_or_left_out(self):
         bad = f"{LONG} In May 2026 it rained."
-        made, left, asked = self.told({"greeting": "Sit down.", "chapters": [chapter(steps=["[00000001]"]), chapter(bad), chapter(bad)]}, {"chapters": []}, {"chapters": [{"n": 2, **chapter()}]}, {"chapters": []})
+        made, left, asked = self.told({"greeting": "Sit down.", "names": ["Bo"], "chapters": [chapter(steps=["[00000001]"]), chapter(bad), chapter(bad)]}, {"chapters": []}, {"chapters": [{"n": 2, **chapter()}]}, {"chapters": []}, {"chapters": []})
         self.assertEqual([len(made["chapters"]), len(left)], [2, 1])
         self.assertIn("Coins were too slow", asked[0])
         self.assertIn("2: it gives the date May 2026", asked[2])
@@ -62,12 +76,12 @@ class Telling(unittest.TestCase):
         self.assertEqual(made["chapters"][0]["steps"][0]["title"], "Open the shop")
 
     def test_the_reason_goes_with_its_step(self):
-        made, _, _ = self.told({"greeting": "Sit down.", "chapters": [chapter(steps=["00000001"], reasons=[("00000002", "Coins were too slow")])]}, {"chapters": []})
+        made, _, _ = self.told({"greeting": "Sit down.", "names": ["Bo"], "chapters": [chapter(steps=["00000001"], reasons=[("00000002", "Coins were too slow")])]}, {"chapters": []})
         self.assertEqual([s.get("why") for s in made["chapters"][0]["steps"]], [None, "Coins were too slow"])
 
     def test_a_long_history_is_cut_but_keeps_every_title(self):
         many = [step(n, "2026-01-05", f"Step {n}", "because " * 400) for n in range(1, 60)]
-        text = elder.history(many, {}, 20_000)
+        text = elder.history(many, {}, room=20_000)
         self.assertLess(len(text), 20_001)
         self.assertTrue(all(f"Step {n} " in text for n in range(1, 60)))
 
@@ -93,6 +107,8 @@ class Seats(unittest.TestCase):
     def test_one_for_a_small_codebase_and_more_for_an_area_with_its_own_story(self):
         steps = [step(n, "2026-01-05", "x", front=2) for n in range(100)] + [step(n, "2026-02-05", "x", back=3, front=1) for n in range(100, 140)] + [step(n, "2026-02-06", "x", side=1, front=3) for n in range(140, 180)]
         self.assertEqual([s["area"] for s in elder.seats(self.city({"front": 90, "back": 40, "side": 40}), steps)], [None, "back"])  # most of the story is about front, and side has none alone
+        knows = elder.about([*steps, step(900, "2026-04-01", "Move the ledger", front=4)] + [step(n, "2026-03-01", "Mend the ledger", back=2) for n in range(901, 931)], "back")
+        self.assertEqual(([s["title"] for s in knows].count("Move the ledger"), len(knows)), (1, 71))  # done elsewhere, with the word that stands for it
         self.assertEqual(len(elder.seats(self.city({"front": 60, "back": 40}), steps)), 1)
 
 
@@ -113,6 +129,22 @@ class Remembering(compare_test.Shop):
         self.assertEqual([first["areas"]["b"], last["areas"]["b"], last["gone"], last["number"]], [2, 1, 1, 7])
         self.assertIn("more than paying", last["body"])
 
+    def test_plans_and_pull_requests_say_why(self):
+        (self.repo / "plans").mkdir()
+        (self.repo / "plans/till.md").write_text("The old till lost money. Write to ann@example.com")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Plan a till (#8)")
+        steps = elder.remembered(self.repo, "shop", elder.whose(self.world), {8: "It lost money every day."})
+        self.assertIn("lost money every day", steps[-1]["body"])
+        elder.with_papers(self.repo, self.home, steps)
+        elder.with_papers(self.repo, self.home, steps)  # opened only once
+        self.assertEqual(steps[-1]["body"].count("The old till lost money. Write to (left out)"), 1)
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": ["Read(./plans/**)"]}}))
+        steps = elder.remembered(self.repo, "shop", elder.whose(self.world))
+        elder.with_papers(self.repo, self.home, steps)
+        self.assertNotIn("old till", steps[-1]["body"])
+
     def test_the_whole_way_with_a_made_up_claude(self):
         asked = []
 
@@ -120,7 +152,7 @@ class Remembering(compare_test.Shop):
             if "-p" not in command:
                 return real(command, **more)
             asked.append(more["input"])
-            said = {"chapters": []} if "colleague" in more["input"] else {"greeting": "Sit down by me.", "chapters": [chapter(steps=[self.first[:8]])]}
+            said = {"chapters": []} if "colleague" in more["input"] else {"greeting": "Sit down by me.", "names": [], "chapters": [chapter(steps=[self.first[:8]])]}
             return subprocess.CompletedProcess(command, 0, json.dumps({"type": "result", "structured_output": said, "usage": {"input_tokens": 5}}), "")
         real = subprocess.run
         with unittest.mock.patch("subprocess.run", claude), unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda c: {}), contextlib.redirect_stdout(io.StringIO()):

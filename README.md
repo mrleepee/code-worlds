@@ -41,8 +41,8 @@ Somebody whose line isn't written yet says what the code shows by itself, such a
 
 Every city has an elder, who sits by the road near the entrance and remembers how the code came to be. Walk up, or press Hear the elder in the Menu, and listen to one chapter or the whole story.
 How do you know? under a chapter shows the merges and commits it rests on, and the words in them that say why. Where nobody wrote down why, the elder says so. A large area with a history mostly of its own has its own elder: with fewer than 150 units there is one, and never more than four.
-`elder.py` has your own Claude Code write the story from the history of the branch in git. It sends what was written about each merge, when it was, and how many files of which area it touched, but no code and no names of people, and leaves out addresses and what looks like a key.
-Then Claude reads each chapter again beside what was written in its commits, and the program checks that those commits exist, that dates and numbers are in them, and that a reason is there word for word. A chapter that can't pass is left out.
+`elder.py` has your own Claude Code write the story from the history of the branch in git. It sends what was written about each merge, in git and in its pull request if `gh` is signed in, when it was, how many files of which area it touched, and the plans and decisions that were added in the merges that mattered most. It sends no code, and leaves out addresses and what looks like a key. Names of people and customers are neither told nor shown. Claude lists those it finds, and you can add more in `data/<city>/unspoken.json`, as a list of words.
+Then Claude reads each chapter again beside what was written in its merges, and the program checks that those commits exist, that dates and numbers are in them, and that a reason is there word for word. A chapter that can't pass is left out.
 `extract.py` runs it after a build and `serve.py` while it is running, but a story less than a week old is left alone. `--no-lines` leaves it out too. By hand:
 
     python3 elder.py <city> --count       how many elders there would be

@@ -38,7 +38,7 @@ export const ELDERS = {
   elder: { role: 'elder', wear: { coat: ['#8b7f6c', 'cotton', ''], trousers: ['#3a342c', 'wool'], shoes: ['#3b2a1c', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#6a5f4e', sleeve: '#6a5f4e', cloak: '#3c4a4f', hood: '#3c4a4f', rope: '#a58a55' },
     coat: '#8b7f6c', skin: '#c99a7c', hair: ['fringe', 'flowing', 'drooping', 'bushy'], tint: '#dedad2', iris: '#7d97a6', body: { elder: 1 }, age: 1, bald: true, tall: 1 },
   grandfather: { role: 'grandfather', wear: { coat: ['#b9a78c', 'cotton', ''], trousers: ['#33261f', 'wool'], shoes: ['#2c1f16', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#4f3a46', sleeve: '#4f3a46', cloak: '#8a4f2d', hood: '#8a4f2d', rope: '#c9a24e' },
-    coat: '#b9a78c', skin: '#7a4d34', hair: ['bun'], tint: '#d8d4cd', iris: '#4a3320', body: { grandmother: 1 }, age: 1, tall: 0.97 },
+    coat: '#b9a78c', skin: '#7a4d34', hair: ['crop', 'bushy'], stubble: 0.5, tint: '#d8d4cd', iris: '#4a3320', body: { grandmother: 1 }, age: 1, tall: 0.97 },
   grandmother: { role: 'grandmother', wear: { coat: ['#b9a78c', 'cotton', ''], trousers: ['#33261f', 'wool'], shoes: ['#2c1f16', 'leather'] }, parts: ['elder__kit'], kit: { gown: '#4a4632', sleeve: '#4a4632', cloak: '#5b3f5e', hood: '#5b3f5e', rope: '#c9a24e' },
     coat: '#b9a78c', skin: '#7a4d34', hair: ['bun'], tint: '#d8d4cd', iris: '#4a3320', body: { grandmother: 1 }, woman: 0.45, age: 1, tall: 0.97 },
 };

@@ -22,7 +22,7 @@ test('where there is no avenue they sit beside the way in', () => { const start 
 test('a chapter says what it rests on', () => {
   const step = (on, why) => ({ on, why });
   assert.equal(span([step('2026-03-09T10:00:00+00:00')]), 'March 2026'); assert.equal(span([step('2026-05-01'), step('2026-03-09')]), 'March to May 2026'); assert.equal(span([step('2025-11-01'), step('2026-03-09')]), 'November 2025 to March 2026');
-  assert.match(basis({ steps: [step('2026-03-09')] }), /^Told from 1 step in the history, March 2026\. No reason/); assert.match(basis({ steps: [step('2026-03-09', 'too slow'), step('2026-03-09')] }), /2 steps.*reasons are written/);
+  assert.match(basis({ steps: [step('2026-03-09')] }), /^Told from 1 step in the history, March 2026\.$/); assert.match(basis({ steps: [step('2026-03-09', 'too slow'), step('2026-03-09')] }), /2 steps.*says why/);
 });
 test('elders are heard from their own recordings, also in a city where nobody else is recorded', async (t) => {
   const key = keyOf('elder-oak', 'Sit.'), v = new Voices('data/x'), had = globalThis.Audio; globalThis.Audio = class { play() { return Promise.resolve(); } pause() {} }; t.after(() => { globalThis.Audio = had; });

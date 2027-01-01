@@ -47,7 +47,7 @@ export class Elders {
   /** One chapter. With `on`, the next follows by itself when it has been heard. */
   tell(p, i, on = false) {
     const { story } = p, c = story.chapters[i], next = story.chapters[i + 1];
-    this.talk({ who: story.name, of: `${i + 1} of ${story.chapters.length}`, person: p, voice: story.voice, title: c.title, text: c.text, note: basis(c), about: { ref: { kind: 'city' }, said: { q: c.title, text: c.text } }, options: [
+    this.talk({ who: story.name, of: `${i + 1} of ${story.chapters.length}`, person: p, voice: story.voice, title: c.title, text: c.text, note: basis(c), wide: true, about: { ref: { kind: 'city' }, said: { q: c.title, text: c.text } }, options: [
       next && [`Next: ${next.title}`, () => this.tell(p, i + 1, on), true], ['How do you know?', () => this.prove(p, i, on)], ['Ask Claude', () => this.askClaude({ ref: { kind: 'city' }, said: { q: c.title, text: c.text } })], ['Something else', () => this.greet(p)], ['Goodbye', () => this.shut('talk')]] });
     this.telling = { p, i, on: on && Boolean(next) && this.voices.busy, wait: REST };
   }
@@ -55,7 +55,7 @@ export class Elders {
   prove(p, i, on) {
     const c = p.story.chapters[i], { el } = this; this.telling = null;
     const steps = [...c.steps].sort((a, b) => a.on.localeCompare(b.on)).map((s) => el('li', {}, el('small', { textContent: `${Number(s.on.slice(8, 10))} ${month(s.on)}` }), /^https:\/\//.test(s.url) ? el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title }) : el('b', { textContent: s.title }), ...(s.why ? [el('q', { textContent: s.why })] : [])));
-    this.talk({ who: p.story.name, of: c.title, person: p, title: 'How do you know?', text: 'It was written down when it was done. This is what I go by.', below: el('ul', { className: 'steps' }, ...steps), options: [['Back to the story', () => this.tell(p, i, on), true], ['Goodbye', () => this.shut('talk')]] });
+    this.talk({ who: p.story.name, of: c.title, person: p, title: 'How do you know?', text: 'It was written down when it was done. This is what I go by.', wide: true, below: el('ul', { className: 'steps' }, ...steps), options: [['Back to the story', () => this.tell(p, i, on), true], ['Goodbye', () => this.shut('talk')]] });
   }
   /** `talking` is whoever the conversation is with now. */
   step(dt, talking) {
