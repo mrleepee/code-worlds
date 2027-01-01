@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { ROLES, workerLook } from './looks.js';
+import { ELDERS, ROLES, workerLook } from './looks.js';
 import { EXTRAS, FRAMES, HEADS, robotOf } from './robot-plan.js';
 
 const crew = Array.from({ length: 400 }, (_, i) => robotOf(workerLook(`module ${i}`, '#c9861a'))), body = readFileSync(new URL('./robot-body.js', import.meta.url), 'utf8');
@@ -11,7 +11,7 @@ const made = (table) => [...body.match(new RegExp(`\\nconst ${table} = \\{\\n([\
 
 test('every frame, head and extra that can be chosen can be built', () => {
   assert.deepEqual(made('FRAME'), [...FRAMES].sort()); assert.deepEqual(made('HEAD'), [...HEADS].sort()); assert.deepEqual(made('EXTRA'), [...EXTRAS].sort());
-  for (const r of [...crew, ...Object.values(ROLES).map(robotOf), robotOf({ role: 'claude' }), robotOf({ role: 'mule' })]) { assert.ok(FRAMES.includes(r.frame)); assert.ok(HEADS.includes(r.head)); assert.ok(r.extras.every((e) => EXTRAS.includes(e))); assert.ok(r.size > 0.7 && r.size < 1.4); assert.ok(r.number >= 0 && r.number < 100); }
+  for (const r of [...crew, ...Object.values(ROLES).map(robotOf), ...Object.values(ELDERS).map(robotOf), robotOf({ role: 'claude' }), robotOf({ role: 'mule' })]) { assert.ok(FRAMES.includes(r.frame)); assert.ok(HEADS.includes(r.head)); assert.ok(r.extras.every((e) => EXTRAS.includes(e))); assert.ok(r.size > 0.7 && r.size < 1.4); assert.ok(r.number >= 0 && r.number < 100); }
 });
 
 test('each job has a build of its own, in a colour of its own', () => {
@@ -20,8 +20,8 @@ test('each job has a build of its own, in a colour of its own', () => {
 
 test('robots differ, wear their borough’s colour, and stay the same for the same name', () => {
   assert.deepEqual(robotOf(workerLook('a.b', '#c9861a')), robotOf(workerLook('a.b', '#c9861a')));
-  for (const frame of FRAMES.filter((f) => f !== 'mule')) assert.ok(crew.filter((r) => r.frame === frame).length > 20, `${frame} is rare`);
-  assert.ok(new Set(crew.map((r) => [r.frame, r.head, r.shell, r.arms].join())).size > 200); assert.ok(crew.every((r) => r.trim === '#c9861a' && r.frame !== 'mule' && r.head !== 'dial'));
+  for (const frame of FRAMES.slice(0, FRAMES.indexOf('mule'))) assert.ok(crew.filter((r) => r.frame === frame).length > 20, `${frame} is rare`);
+  assert.ok(new Set(crew.map((r) => [r.frame, r.head, r.shell, r.arms].join())).size > 200); assert.ok(crew.every((r) => r.trim === '#c9861a' && FRAMES.indexOf(r.frame) < FRAMES.indexOf('mule') && !['dial', 'bubble', 'tin'].includes(r.head)));
 });
 
 test('those who run are one family, each with a number', () => {

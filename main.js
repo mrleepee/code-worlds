@@ -291,7 +291,7 @@ const askBench = (m, bench) => converse({ kind: 'fn', id: m.id, fn: m.fns.indexO
 const askKeeper = (m, person) => converse({ kind: 'module', id: m.id }, person);
 
 // Nobody in the past or in a change has lived through it yet, so the elders only sit in the city of today.
-const elders = new Elders({ scene, data, nav, people, el, talk, shut, travel, askClaude, voices, robots: circuit, start: temple ? world.start : null, ground: groundAt, lamps: temple || circuit ? null : world.lamps });
+const elders = new Elders({ scene, data, nav, people, el, talk, shut, travel, askClaude, voices, robots: circuit, start: temple ? world.start : null, ground: groundAt, lamps: temple || circuit ? null : world.lamps, tall: world.tall, home: temple ? null : circuit ? 'shed' : 'house' });
 if (!data.change && !past) elders.load(loader).then((found) => { $('bElder').hidden = !found; }, (e) => console.warn('The elders could not be loaded.', e));
 
 // ---- getting about ----

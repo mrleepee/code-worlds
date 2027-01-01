@@ -1,9 +1,9 @@
 // Which robot somebody is on the circuit board, where nobody is a person. Nothing here draws anything: robot-body.js builds what this describes.
 // A robot is a frame that gets it about, a head, arms, colours and a few things bolted on. The same name always gives the same robot.
 
-/** How each frame gets about. The first eight are for anyone, and the last only carries the queue. */
-export const FRAMES = ['barrel', 'wheel', 'crate', 'probe', 'tracks', 'stick', 'spider', 'bell', 'mule'];
-export const HEADS = ['dome', 'saucer', 'visor', 'twin', 'lens', 'turret', 'dial'];
+/** How each frame gets about. The first eight are for anyone, the mule only carries the queue, and the last two are as robots were on television around 1960: only elders are that old. */
+export const FRAMES = ['barrel', 'wheel', 'crate', 'probe', 'tracks', 'stick', 'spider', 'bell', 'mule', 'boiler', 'tinman'];
+export const HEADS = ['dome', 'saucer', 'visor', 'twin', 'lens', 'turret', 'dial', 'bubble', 'tin'];
 export const EXTRAS = ['whip', 'dish', 'pack', 'satchel', 'beacon', 'lamp', 'plates', 'pipes'];
 const SHELLS = ['#d8d4c8', '#c4beb0', '#8b939c', '#b39b73', '#59626d', '#8e967f', '#e2dfd6', '#7d6350', '#a9b3ba'], AMBER = '#ffb347', ICE = '#9fe8ff';
 
@@ -20,6 +20,9 @@ const JOBS = {
   records: { frame: 'crate', head: 'visor', shell: '#8b939c', trim: '#5b79d6', light: '#a8c4ff', arms: 2, extras: ['pipes', 'lamp'], number: 8 },
   archive: { frame: 'stick', head: 'dome', shell: '#9c7b4a', trim: '#27457f', light: '#ffd27a', arms: 2, extras: ['plates', 'pipes'], number: 0, size: 1.08 },
   foreman: { frame: 'tracks', head: 'lens', shell: '#d7a23a', trim: '#2b3038', light: AMBER, arms: 2, extras: ['beacon', 'lamp', 'pipes'], number: 21, size: 1.1 },
+  elder: { frame: 'boiler', head: 'bubble', shell: '#8d979c', trim: '#a8432f', light: '#ffb347', arms: 2, extras: [], number: 1, size: 1.3 },
+  grandfather: { frame: 'tinman', head: 'tin', shell: '#7f9a94', trim: '#c9963a', light: '#ffd27a', arms: 2, extras: [], number: 2, size: 1.24 },
+  grandmother: { frame: 'boiler', head: 'tin', shell: '#b59a7a', trim: '#4f6f8c', light: '#9fe8ff', arms: 2, extras: [], number: 3, size: 1.2 },
   mule: { frame: 'mule', head: 'lens', shell: '#b39b73', trim: '#7a5330', light: AMBER, arms: 0, extras: ['whip'], number: 48 },
 };
 // Heads that suit a frame. A dial is only for who keeps the time.
@@ -33,7 +36,7 @@ export function dice(seed) { let h = seed >>> 0; const next = () => { h = (Math.
 /** The robot for a look from looks.js: one of the jobs above, or one made up from the name, trimmed in the borough's colour. */
 export function robotOf({ role = null, name = '', coat = '#2f7fe0' } = {}) {
   const job = JOBS[role], seed = hashed(`${role ?? ''} ${name}`), next = dice(seed), pick = (list) => list[Math.floor(next() * list.length)];
-  const frame = job?.frame ?? FRAMES[Math.floor(next() * (FRAMES.length - 1))], shell = pick(SHELLS), head = pick(SUITS[frame] ?? HEADS), arms = pick(ARMS[frame] ?? [0]), size = 0.86 + 0.26 * next(), number = Math.floor(next() * 100);
+  const frame = job?.frame ?? FRAMES[Math.floor(next() * FRAMES.indexOf('mule'))], shell = pick(SHELLS), head = pick(SUITS[frame] ?? HEADS), arms = pick(ARMS[frame] ?? [0]), size = 0.86 + 0.26 * next(), number = Math.floor(next() * 100);
   const spare = [...EXTRAS].filter((e) => e !== 'satchel' && e !== 'beacon'), extras = []; for (let n = 1 + Math.floor(next() * 3); n > 0; n--) extras.push(...spare.splice(Math.floor(next() * spare.length), 1));
   const plan = { frame, head, shell, trim: coat, light: null, arms, size, number, extras, two: next() < 0.45, ...job };
   if (role === 'courier' && name) Object.assign(plan, { shell, number, size: 0.9 + 0.15 * next() });                   // those who run are a family, but no two are the same

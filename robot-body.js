@@ -96,8 +96,13 @@ class Maker {
   }
 
   /** An arm or a leg of two parts. robots.js puts its end where it has to be and bends it on the way. */
-  limb(key, { on = 'body', at, upper, lower, pole, rest, kind, thick = 0.022, end, phase = 0, side = 1 }) {
+  limb(key, { on = 'body', at, upper, lower, pole, rest, kind, thick = 0.022, end, phase = 0, side = 1, bellows = false }) {
     const was = this.on;
+    if (bellows) {                                                       // rubber rings round a rod, as arms were once made
+      const rings = (long, from, to) => { const n = Math.round(long / 0.034); for (let i = 0; i < n; i++) this.add(hoop(thick * (from + ((to - from) * i) / n), thick * 0.42, 18), i % 2 ? TYRE : ['#2b2e33', RUBBER], [0, -((i + 0.5) * long) / n, 0], ALONG); this.bar([0, 0, 0], [0, -long, 0], thick * 0.9, TYRE); };
+      this.bone(`${key}1`, null, at); this.add(ball(thick * 1.9, 16), this.trim); rings(upper, 1.45, 1.3); this.bone(`${key}2`, null, at); this.add(ball(thick * 1.5, 14), TYRE); rings(lower * 0.72, 1.3, 1.1); this.add(turned([[0, -lower], [thick * 1.5, -lower], [thick * 1.9, -lower * 0.72], [0, -lower * 0.7]], { n: 18, round: 0.004 }), this.shell);
+      this.bone(`${key}3`, null, at); end?.(); this.limbs.push({ key, on, at, upper, lower, pole, rest, kind, phase, side }); this.on = was; return this;
+    }
     this.bone(`${key}1`, null, at); this.add(ball(thick * 1.7, 14), DARK); this.bar([0, -thick, 0], [0, -upper, 0], thick * 0.72, STEEL); this.add(box(thick * 2.1, upper * 0.62, thick * 2.3, thick * 0.5, [1.15, 1.15]), this.shell, [0, -upper * 0.5, 0]); this.bar([0, -upper * 0.15, -thick * 1.5], [0, -upper * 0.92, -thick * 1.1], thick * 0.3, DARK, { n: 7 });
     this.bone(`${key}2`, null, at); this.add(drum(thick * 1.35, thick * 2.7, { n: 16, round: 0.003 }), DARK, [0, 0, 0], [0, 0, PI / 2]); this.add(drum(thick * 0.7, thick * 3.1, { n: 12, round: 0.002 }), this.trim, [0, 0, 0], [0, 0, PI / 2]); this.bar([0, 0, 0], [0, -lower, 0], thick * 0.62, STEEL); this.add(box(thick * 1.7, lower * 0.5, thick * 1.9, thick * 0.4, [1.2, 1.2]), kind === 'leg' ? this.shell : this.trim, [0, -lower * 0.48, 0]);
     this.bone(`${key}3`, null, at); end?.(); this.limbs.push({ key, on, at, upper, lower, pole, rest, kind, phase, side }); this.on = was; return this;
@@ -108,9 +113,13 @@ class Maker {
     if (tool) { this.bar([0, -0.01, 0], [0, -0.07, 0], 0.013, STEEL, { end: 0.005 }); this.add(ball(0.006, 8), this.glow, [0, -0.074, 0]); return; }
     for (const a of [0, 2.1, -2.1]) { const s = Math.sin(a), c = Math.cos(a); this.bar([s * 0.018, -0.012, c * 0.018], [s * 0.036, -0.045, c * 0.036], 0.0075, STEEL, { n: 7 }); this.bar([s * 0.036, -0.043, c * 0.036], [s * 0.017, -0.085, c * 0.017], 0.007, DARK, { end: 0.004, n: 7 }); }
   }
-  arms(list, { upper, lower, thick = 0.018, low = 0.26 }) {
-    list.slice(0, this.plan.arms).forEach(([x, y, z], i) => { const side = Math.sign(x) || 1, tool = i === 1 || i === 2; this.limb(`arm${i}`, { at: [x, y, z], upper, lower, thick, kind: 'arm', side, pole: [side * 0.55, -0.3, -1], rest: [x + side * 0.05, y - low - 0.05 * (i > 1), z + 0.16 + 0.06 * (i > 1)], phase: i * 0.37, end: () => this.hand(tool) }); });
+  arms(list, { upper, lower, thick = 0.018, low = 0.26, old = false }) {
+    list.slice(0, this.plan.arms).forEach(([x, y, z], i) => { const side = Math.sign(x) || 1, tool = i === 1 || i === 2; this.limb(`arm${i}`, { at: [x, y, z], upper, lower, thick, kind: 'arm', side, pole: [side * 0.55, -0.3, -1], rest: [x + side * 0.05, y - low - 0.05 * (i > 1), z + 0.16 + 0.06 * (i > 1)], phase: i * 0.37, bellows: old, end: () => (old ? this.claw() : this.hand(tool)) }); });
   }
+  /** A pincer, red inside, that could pick up an egg or a boulder. */
+  claw() { this.add(drum(0.04, 0.03, { n: 18, round: 0.005 }), STEEL); this.both((s) => { for (const [a, b, r] of [[[s * 0.02, -0.01, 0], [s * 0.062, -0.05, 0], 0.014], [[s * 0.062, -0.045, 0], [s * 0.052, -0.1, 0], 0.014], [[s * 0.052, -0.095, 0], [s * 0.012, -0.135, 0], 0.013]]) this.bar(a, b, r, this.trim, { n: 8 }); this.add(ball(0.016, 10), DARK, [s * 0.062, -0.048, 0]); }); }
+  /** A reel of tape behind a window. What an old machine remembers is on it. */
+  reel(name, [x, y, z], r) { const on = this.on; this.bone(name, on, [x, y, z]); this.add(drum(r * 0.72, 0.006, { n: 28 }), ['#3b2a20', RUBBER], [0, 0, 0], ALONG); this.add(hoop(r, r * 0.07, 32), STEEL, [0, 0, 0.004]); this.add(drum(r * 0.24, 0.014, { n: 18 }), this.trim, [0, 0, 0.004], ALONG); for (let i = 0; i < 3; i++) { const a = (i * 2 * PI) / 3; this.bar([Math.sin(a) * r * 0.2, Math.cos(a) * r * 0.2, 0.006], [Math.sin(a) * r, Math.cos(a) * r, 0.006], r * 0.09, STEEL, { n: 6 }); } this.on = on; return this; }
   /** What a robot without arms carries things on. */
   fork(y, z) { this.both((s) => { this.bar([s * 0.08, y, z - 0.1], [s * 0.08, y, z + 0.14], 0.011, STEEL); this.add(box(0.03, 0.012, 0.2, 0.004), DARK, [s * 0.08, y + 0.012, z + 0.06]); }); }
   /** The jet that holds up what doesn't touch the ground. */
@@ -153,6 +162,23 @@ const HEAD = {
     for (let i = 0; i < 12; i++) { const a = (i * PI) / 6; m.add(box(0.007, i % 3 ? 0.014 : 0.026, 0.003, 0.001), m.glow, [Math.sin(a) * 0.143, 0.215 + Math.cos(a) * 0.143, 0.037], [0, 0, -a]); }
     const on = m.on; m.both((s) => { m.on = on; m.eye([s * 0.055, 0.245, 0.028], 0.026, { deep: 0.018 }); }); m.bone('hour', on, [0, 0.215, 0.05]); m.add(box(0.012, 0.075, 0.004, 0.001), m.trim, [0, 0.03, 0]); m.bone('minute', on, [0, 0.215, 0.056]); m.add(box(0.008, 0.115, 0.004, 0.001), ['#f4efe2', PAINT], [0, 0.048, 0]); m.add(drum(0.011, 0.008, { n: 12 }), STEEL, [0, 0, 0], ALONG); m.on = on;
     m.voice([0, 0.14, 0.036], 0.07, 0.016); m.both((s) => m.add(ball(0.05, 16), m.trim, [s * 0.1, 0.405, -0.01], [0, 0, 0], [1, 0.62, 1])); m.bar([0, 0.4, -0.01], [0, 0.45, -0.01], 0.01, STEEL); return { eye: [0, 0.2, 0.06], top: 0.45, tall: 0.58, wide: 0.5 };
+  },
+  bubble(m) {
+    m.add(turned([[0, -0.05], [0.13, -0.05], [0.19, -0.03], [0.2, 0], [0.2, 0.03], [0.17, 0.045], [0, 0.045]], { n: 34, round: 0.006 }), m.trim); m.add(hoop(0.196, 0.009, 36), STEEL, [0, 0.035, 0], ALONG); for (let i = 0; i < 12; i++) { const a = (i * PI) / 6 + 0.26; m.add(ball(0.009, 8), STEEL, [Math.sin(a) * 0.2, 0.008, Math.cos(a) * 0.2]); }
+    m.add(turned([[0, 0.04], [0.07, 0.04], [0.055, 0.1], [0.05, 0.12], [0, 0.12]], { n: 20 }), DARK); m.add(box(0.2, 0.075, 0.085, 0.02, [0.92, 0.9]), m.shell, [0, 0.15, 0.03]); m.both((s) => { m.eye([s * 0.05, 0.155, 0.068], 0.034, { deep: 0.03, housing: STEEL }); m.add(box(0.075, 0.016, 0.03, 0.005), ['#b4b1a9', RUBBER], [s * 0.052, 0.208, 0.088], [0.1, 0, -s * 0.22]); });
+    for (const [x, y, z, r, color] of [[-0.06, 0.235, -0.02, 0.022, '#ff7a4a'], [0.06, 0.235, -0.02, 0.022, '#ff7a4a'], [0, 0.25, -0.035, 0.028, '#ffd27a'], [-0.1, 0.16, -0.05, 0.016, '#63f0a0'], [0.1, 0.16, -0.05, 0.016, '#63f0a0']]) { m.bar([x * 0.6, 0.11, z], [x, y - r, z], 0.006, STEEL, { n: 6 }); m.add(ball(r, 14), [color, LIGHT], [x, y, z]); }
+    const on = m.on; m.bone('spinner', on, [0, 0.315, 0]); m.add(hoop(0.06, 0.005, 26), m.trim, [0, 0, 0], [0.5, 0, 0]); m.add(hoop(0.045, 0.004, 24), STEEL, [0, 0, 0], [PI / 2, 0.6, 0]); m.add(ball(0.014, 10), m.glow); m.on = on;
+    // The beard is white flex, let down over the front.
+    for (let i = 0; i < 25; i++) { const a = -0.95 + (1.9 * i) / 24, side = Math.sin(a), out = 0.185 + 0.02 * m.next(), long = 0.43 * (1 - 0.62 * Math.abs(a / 0.95) ** 1.5) * (0.85 + 0.3 * m.next()), sway = 0.02 * (m.next() - 0.5); m.add(hose([[side * 0.185, 0.012, Math.cos(a) * 0.185], [side * out * 1.08, -0.05, Math.cos(a) * out * 1.14], [side * out * 0.8 + sway, -0.05 - long * 0.55, Math.cos(a) * 0.06 + 0.185], [side * out * 0.42 + sway, -0.05 - long, Math.cos(a) * 0.05 + 0.16]], 0.0085), [i % 3 ? '#b4b1a9' : '#96938c', RUBBER]); }
+    m.voice([0, 0.088, 0.062], 0.08, 0.018); m.add(box(0.05, 0.03, 0.04, 0.006), DARK, [0, 0.09, 0.04]); m.glass = [{ r: 0.187, at: [0, 0.13, 0], low: -0.09 }]; m.bar([0, 0.3, 0], [0, 0.345, 0], 0.012, STEEL);
+    return { eye: [0, 0.14, 0.1], top: 0.35, tall: 0.5, wide: 0.5 };
+  },
+  tin(m) {
+    m.add(turned([[0, -0.06], [0.075, -0.06], [0.075, 0], [0, 0]], { n: 22 }), TYRE); m.add(box(0.33, 0.27, 0.26, 0.022), m.shell, [0, 0.14, 0]); m.add(box(0.345, 0.025, 0.275, 0.008), m.trim, [0, 0.27, 0]); m.add(box(0.345, 0.025, 0.275, 0.008), m.trim, [0, 0.015, 0]); for (const x of [-0.145, 0.145]) for (const y of [0.05, 0.235]) m.add(ball(0.009, 8), STEEL, [x, y, 0.13]);
+    m.both((s) => { m.add(turned([[0, 0], [0.066, 0], [0.066, 0.012], [0.052, 0.02], [0, 0.02]], { n: 26, round: 0.004 }), m.trim, [s * 0.075, 0.172, 0.126], ALONG); m.eye([s * 0.075, 0.172, 0.14], 0.04, { deep: 0.018, housing: STEEL }); m.add(box(0.11, 0.02, 0.035, 0.006), ['#b4b1a9', RUBBER], [s * 0.08, 0.236, 0.148], [0.15, 0, -s * 0.2]);
+      m.add(turned([[0, 0], [0.055, 0], [0.05, 0.03], [0.03, 0.045], [0, 0.045]], { n: 20, round: 0.004 }), m.trim, [s * 0.165, 0.15, 0], [0, 0, (-s * PI) / 2]); m.add(hose(Array.from({ length: 22 }, (_, i) => [s * (0.215 + 0.013 * Math.cos(i * 1.3)), 0.155 + i * 0.009, 0.013 * Math.sin(i * 1.3)]), 0.0042), STEEL); m.add(ball(0.019, 12), m.glow, [s * 0.215, 0.36, 0]); });
+    m.add(box(0.19, 0.055, 0.014, 0.005), DARK, [0, 0.07, 0.128]); m.voice([0, 0.07, 0.136], 0.15, 0.032); m.add(turned([[0, 0], [0.01, 0], [0.032, 0.03], [0, 0.034]], { n: 12 }), m.trim, [0, 0.12, 0.13], ALONG);
+    m.add(turned([[0, 0.28], [0.07, 0.28], [0.06, 0.3], [0, 0.3]], { n: 22 }), DARK); m.add(turned([[0, 0.3], [0.04, 0.3], [0.048, 0.33], [0.03, 0.365], [0, 0.375]], { n: 18 }), m.glow); return { eye: [0, 0.15, 0.13], top: 0.38, tall: 0.5, wide: 0.56 };
   },
 };
 
@@ -211,6 +237,21 @@ const FRAME = {
     for (const [z, name, phase] of [[0.33, 'F', 0], [-0.33, 'B', 0.5]]) m.both((s) => leg(m, `leg${name}${s < 0 ? 'L' : 'R'}`, s * 0.12, z, h, { thick: 0.034, pole: [0, 0, z > 0 ? -1 : 1], rest: [s * 0.15, 0.05, z], phase: (phase + (s < 0 ? 0 : 0.5)) % 1 }));
     m.bone('neck', 'body', [0, 0.1, 0.42]); m.add(ball(0.06, 16), DARK); m.bar([0, 0, 0], [0, 0.24, 0.2], 0.036, STEEL, { n: 14 }); for (const k of [0.25, 0.45, 0.65, 0.85]) m.add(hoop(0.04, 0.009, 20), m.trim, [0, 0.24 * k, 0.2 * k], [PI / 2 - 0.7, 0, 0]); m.headOn = 'neck'; m.head = [0, 0.27, 0.21]; m.back = [0, 0.2, -0.3]; m.sway = 0.02; m.stride = 0.9;
   },
+  boiler(m) {
+    m.both((s) => { m.on = 'base'; m.add(belt(0.5, 0.17, 0.13), ['#1a1c20', TREAD], [s * 0.15, 0.085, 0]); m.add(box(0.016, 0.08, 0.36, 0.008), m.trim, [s * 0.222, 0.09, 0]); for (const z of [-0.14, 0, 0.14]) { m.bone(`wheel${m.wheels.length}`, 'base', [s * 0.226, 0.07, z]); m.add(drum(0.042, 0.02, { n: 16 }), STEEL, [0, 0, 0], [0, 0, PI / 2]); m.wheels.push({ name: m.on, r: 0.042 }); } });
+    m.on = 'base'; m.add(box(0.42, 0.07, 0.4, 0.02, [0.9, 0.88]), m.shell, [0, 0.2, 0]); for (let i = 0; i < 9; i++) m.add(hoop(0.172 - 0.052 * Math.sin((i / 8) * PI * 0.72), 0.021, 30), i % 2 ? TYRE : ['#2b2e33', RUBBER], [0, 0.25 + i * 0.034, 0], ALONG); m.add(drum(0.12, 0.3, { n: 20 }), TYRE, [0, 0.38, 0]);
+    m.bone('body', 'base', [0, 0.54, 0]); m.add(turned([[0, 0], [0.14, 0], [0.2, 0.03], [0.235, 0.1], [0.245, 0.2], [0.235, 0.32], [0.2, 0.39], [0.15, 0.42], [0, 0.42]], { n: 40, round: 0.006 }), m.shell); for (const [y, r] of [[0.065, 0.222], [0.35, 0.226]]) m.add(hoop(r, 0.009, 40), m.trim, [0, y, 0], ALONG); for (let i = 0; i < 16; i++) { const a = (i * PI) / 8 + 0.2; m.add(ball(0.0085, 8), STEEL, [Math.sin(a) * 0.236, 0.325, Math.cos(a) * 0.236]); }
+    m.add(box(0.3, 0.16, 0.05, 0.016), m.trim, [0, 0.165, 0.222]); m.add(box(0.27, 0.13, 0.012, 0.006), LENS, [0, 0.165, 0.246]); m.both((s) => m.reel(s < 0 ? 'reel0' : 'reel1', [s * 0.066, 0.168, 0.256], 0.052)); m.bar([-0.066, 0.113, 0.256], [0.066, 0.113, 0.256], 0.0025, ['#6b4a2c', RUBBER], { n: 5 });
+    ['#ff5a4a', '#ffc04a', '#63f0a0', '#6ab8ff', '#ffc04a'].forEach((color, i) => m.add(drum(0.011, 0.016, { n: 12 }), [color, i % 2 ? JET : LIGHT], [(i - 2) * 0.046, 0.055, 0.226 - 0.006 * Math.abs(i - 2)], [PI / 2 + 0.35, 0, 0])); m.fit('vent', PI, 0.2, 0.236, 0.2, 0.16).fit('port', 1.35, 0.13, 0.232, 0.1, 0.06).fit('port', -1.35, 0.13, 0.232, 0.1, 0.06); m.both((s) => m.add(hose([[s * 0.1, 0.34, -0.19], [s * 0.17, 0.36, -0.27], [s * 0.2, 0.16, -0.28], [s * 0.14, 0.04, -0.17]], 0.017), ['#a8703c', METAL]));
+    m.both((s) => m.add(ball(0.066, 18), m.trim, [s * 0.235, 0.305, 0.01])); m.arms([[-0.255, 0.3, 0.02], [0.255, 0.3, 0.02]], { upper: 0.24, lower: 0.25, thick: 0.03, low: 0.34, old: true }); m.add(turned([[0, 0.41], [0.13, 0.41], [0.12, 0.45], [0, 0.45]], { n: 26 }), DARK); m.load = [0, 0.02, 0.38]; m.head = [0, 0.49, 0]; m.back = [0, 0.25, -0.24]; m.shake = 0.6; m.lean = [0.02, 0];
+  },
+  tinman(m) {
+    const h = 0.56; m.bone('body', 'base', [0, h, 0]); m.add(box(0.27, 0.09, 0.2, 0.016), m.trim, [0, 0.01, 0]); m.add(box(0.4, 0.44, 0.28, 0.02, [1.12, 1.05]), m.shell, [0, 0.27, 0]); m.add(box(0.455, 0.028, 0.305, 0.008), m.trim, [0, 0.485, 0]); m.add(box(0.41, 0.028, 0.29, 0.008), m.trim, [0, 0.06, 0]); for (const s of [-1, 1]) for (const y of [0.1, 0.19, 0.28, 0.37, 0.45]) m.add(ball(0.0085, 8), STEEL, [s * (0.187 + 0.05 * y), y, 0.143 + 0.016 * y]);
+    m.add(turned([[0, 0], [0.085, 0], [0.085, 0.014], [0.072, 0.024], [0.068, 0.014], [0, 0.014]], { n: 32, round: 0.003 }), m.trim, [-0.08, 0.35, 0.143], ALONG); m.add(drum(0.068, 0.006, { n: 28 }), ['#efe6cf', PAINT], [-0.08, 0.35, 0.158], ALONG); for (let i = 0; i < 9; i++) { const a = -2.1 + (i * 4.2) / 8; m.add(box(0.005, 0.014, 0.002, 0.0005), i > 6 ? ['#c0392b', PAINT] : DARK, [-0.08 + Math.sin(a) * 0.056, 0.35 + Math.cos(a) * 0.056, 0.162], [0, 0, -a]); } m.bone('needle', 'body', [-0.08, 0.35, 0.165]); m.add(box(0.006, 0.056, 0.003, 0.0008), ['#c0392b', PAINT], [0, 0.022, 0]); m.add(drum(0.009, 0.008, { n: 10 }), DARK, [0, 0, 0], ALONG); m.on = 'body';
+    m.reel('reel0', [0.1, 0.385, 0.165], 0.05); m.reel('reel1', [0.1, 0.27, 0.16], 0.05); m.add(box(0.13, 0.24, 0.012, 0.006), LENS, [0.1, 0.328, 0.15]); ['#ff5a4a', '#ffc04a', '#63f0a0'].forEach((color, i) => m.add(drum(0.013, 0.016, { n: 12 }), [color, i === 1 ? JET : LIGHT], [-0.13 + i * 0.05, 0.215, 0.15], ALONG)); for (const [x, a] of [[-0.12, 0.4], [-0.04, -0.7]]) { m.add(drum(0.022, 0.024, { n: 14, round: 0.003 }), DARK, [x, 0.14, 0.152], ALONG); m.add(box(0.005, 0.024, 0.004, 0.001), ['#efe6cf', PAINT], [x, 0.14, 0.166], [0, 0, a]); }
+    m.fit('vent', PI, 0.3, 0.146, 0.24, 0.2); m.add(turned([[0, 0], [0.02, 0], [0.02, 0.03], [0, 0.03]], { n: 14 }), STEEL, [0.08, 0.14, -0.145], [-PI / 2, 0, 0]); m.add(box(0.1, 0.035, 0.012, 0.005), m.trim, [0.08, 0.14, -0.185]); m.both((s) => { m.add(drum(0.06, 0.05, { n: 22, round: 0.006 }), m.trim, [s * 0.235, 0.4, 0], [0, 0, PI / 2]); leg(m, s < 0 ? 'legL' : 'legR', s * 0.095, 0, h, { thick: 0.042, bellows: true, phase: s < 0 ? 0 : 0.5, end: () => { m.add(box(0.15, 0.09, 0.25, 0.018, [0.84, 0.7]), m.trim, [0, 0, 0.03]); m.add(box(0.158, 0.018, 0.26, 0.004), TYRE, [0, -0.043, 0.03]); } }); });
+    m.arms([[-0.265, 0.4, 0], [0.265, 0.4, 0]], { upper: 0.24, lower: 0.25, thick: 0.03, low: 0.42, old: true }); m.add(drum(0.075, 0.04, { n: 22 }), DARK, [0, 0.505, 0]); m.load = [0, 0.14, 0.36]; m.head = [0, 0.57, 0]; m.back = [0, 0.3, -0.15]; m.sway = 0.07; m.stride = 0.6;
+  },
 };
 
 // ---- what is bolted on ----
@@ -233,7 +274,7 @@ export function build(plan) {
   m.bone('load', 'body', m.load); if (plan.frame !== 'mule') { m.add(box(0.3, 0.07, 0.2, 0.006), ['#c9ced2', RUBBER]); m.add(box(0.304, 0.012, 0.204, 0.003), ['#9fb4c8', RUBBER]); }
   const at = (name) => { const sum = [0, 0, 0]; for (let b = m.bones.find((q) => q.name === name); b; b = m.bones.find((q) => q.name === b.parent)) b.at.forEach((v, i) => { sum[i] += v; }); return sum; };
   const head = at('head');
-  return { geometry: weld(m), bones: m.bones, limbs: m.limbs, wheels: m.wheels, eyes: m.eyes, hover: m.hover, lean: m.lean, sway: m.sway ?? 0, stride: m.stride ?? 0.6, shake: m.shake ?? 0, up: Boolean(m.up), load: m.load, face, tall: (head[1] + face.top) * plan.size, frame: { tall: face.tall * plan.size * 1.25, wide: face.wide * plan.size * 1.2 } };
+  return { geometry: weld(m), bones: m.bones, limbs: m.limbs, wheels: m.wheels, eyes: m.eyes, hover: m.hover, lean: m.lean, sway: m.sway ?? 0, stride: m.stride ?? 0.6, shake: m.shake ?? 0, up: Boolean(m.up), glass: m.glass ?? [], load: m.load, face, tall: (head[1] + face.top) * plan.size, frame: { tall: face.tall * plan.size * 1.25, wide: face.wide * plan.size * 1.2 } };
 }
 /** All the parts as one mesh. Points are kept as each bone sees them. */
 function weld(m, flat = false) {

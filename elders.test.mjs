@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { basis, follows, seats, span } from './elder-seats.js';
+import { HOMES, basis, follows, homes, seats, span, under } from './elder-seats.js';
 import { ELDERS } from './looks.js';
 import { Nav } from './nav.js';
 import { Voices, keyOf } from './voices.js';
@@ -19,6 +19,18 @@ test('nobody sits in a wall, on somebody else, or on another elder', () => {
   assert.ok(far(a, b) > 3 && far(a, c) > 3 && far(b, c) > 3);
 });
 test('where there is no avenue they sit beside the way in', () => { const start = { x: 0, z: 4 }, [p] = seats([{ area: null }], data, ground(), start); assert.ok(Math.abs(p.x) > 3 && p.z < start.z && far(p, start) < 12); });
+const town = { ...data, avenue: 14, modules: { shop: { x: 14, z: -30, w: 8, d: 8 } }, boroughs: [{ id: 'west', signs: [[-1, -60]], areas: [[-58, -100, -7, -60]] }] }, land = () => new Nav({ x0: -60, x1: 60, z0: -120, z1: 10 });
+const ground_ = (at, kind, by = 0) => { const { half, back, front } = HOMES[kind], [a, b, c, d] = under(at, [-half, back, half, front]); return [a - by, b - by, c + by, d + by]; };
+test('every elder gets a home near where they belong, off the road and with room to walk round it', () => {
+  for (const kind of ['house', 'shed']) {
+    const nav = land(); nav.add([10, -34, 18, -26]); const clerk = { x: 12, z: -17 }, [first, west] = homes([{ area: null }, { area: 'west' }], town, nav, kind, [clerk]);
+    assert.ok(first.x > 7 && Math.hypot(first.x - 11.5, first.z + 18) < 12); assert.ok(west.x < -7 && west.z < -60 && west.z > -75);
+    for (const at of [first, west]) { const [x0, z0, x1, z1] = ground_(at, kind, 0.9); for (let x = x0; x <= x1; x += 0.5) for (let z = z0; z <= z1; z += 0.5) assert.equal(nav.blocked[nav.cell(x, z)], 0); assert.ok(x0 > 6.5 || x1 < -6.5); }
+    const [x0, z0, x1, z1] = ground_(first, kind); assert.ok(clerk.x < x0 || clerk.x > x1 || clerk.z < z0 || clerk.z > z1); assert.ok(z0 > -24 || z1 < -26 || x0 > 15 || x1 < 13, 'not in front of the shop door');
+    const { seat, walls } = HOMES[kind]; assert.ok(walls.some(([a, b, c, d, high]) => high < 1 && seat[0] > a && seat[0] < c && seat[2] > b && seat[2] < d), 'the elder is at the front, not in the wall');
+  }
+});
+test('where no home fits, an elder has none', () => { const nav = land(); nav.add([-60, -120, 60, 10]); assert.deepEqual(homes([{ area: null }], town, nav, 'house'), [null]); });
 test('a chapter says what it rests on', () => {
   const step = (on, why) => ({ on, why });
   assert.equal(span([step('2026-03-09T10:00:00+00:00')]), 'March 2026'); assert.equal(span([step('2026-05-01'), step('2026-03-09')]), 'March to May 2026'); assert.equal(span([step('2025-11-01'), step('2026-03-09')]), 'November 2025 to March 2026');

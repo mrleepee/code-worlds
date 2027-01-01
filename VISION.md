@@ -140,7 +140,7 @@ What they might do there next:
 
 **What is done:**
 
-- **An old elder on a stump by the entrance**, with a croaky voice, tells the story in chapters. They are in the city, on the circuit board and in the temple, but not in a pull request, a plan or the timeline.
+- **An old elder on the porch of a rickety house by the entrance**, with a croaky voice, tells the story in chapters. On the circuit board it is a robot of around 1960 in a shed. They are in the city, on the circuit board and in the temple, but not in a pull request, a plan or the timeline.
 - **The memory comes from git**, from the first commit on: what was written about each merge or commit, and when, with its pull request and the plans that were added in it. When nobody wrote down why, the elder says so.
 - **The story is checked** against the commits it names. Dates, numbers and reasons have to be in them, and anyone can ask how the elder knows.
 - **More than one elder** when a large area has a history mostly of its own. The first elder tells the rest.
