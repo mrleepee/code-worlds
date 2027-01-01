@@ -55,6 +55,8 @@ try {
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     circuit ? fetch('assets/parts.json').then((r) => r.json()) : null, document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
   ]);
+  // Nobody in the past or in a change has lived through it yet, so the elders only live in the city of today.
+  data.elders = wantedChange || past ? [] : await fetch(`${home}/elders.json`).then((r) => (r.ok ? r.json() : null)).then((told) => told?.elders ?? [], () => []);
 } catch (error) { $('load').textContent = `The city could not be built. ${error.message}`; throw error; }
 
 // ---- stage ----
@@ -290,9 +292,8 @@ function showModule(m) {
 const askBench = (m, bench) => converse({ kind: 'fn', id: m.id, fn: m.fns.indexOf(bench.fn) }, hands.find((h) => h.root.visible && h.bench === bench) ?? null);
 const askKeeper = (m, person) => converse({ kind: 'module', id: m.id }, person);
 
-// Nobody in the past or in a change has lived through it yet, so the elders only sit in the city of today.
-const elders = new Elders({ scene, data, nav, people, el, talk, shut, travel, askClaude, voices, robots: circuit, start: temple ? world.start : null, ground: groundAt, lamps: temple || circuit ? null : world.lamps, tall: world.tall, home: temple ? null : circuit ? 'shed' : 'house' });
-if (!data.change && !past) elders.load(loader).then((found) => { $('bElder').hidden = !found; }, (e) => console.warn('The elders could not be loaded.', e));
+const elders = new Elders({ scene, data, nav, people, el, talk, shut, travel, askClaude, voices, robots: circuit, start: temple ? world.start : null, ground: groundAt, lamps: temple || circuit ? null : world.lamps, tall: world.tall, homes: world.homes, home: temple ? null : circuit ? 'shed' : 'house' });
+elders.load(loader).then((found) => { $('bElder').hidden = !found; }, (e) => console.warn('The elders could not be loaded.', e));
 
 // ---- getting about ----
 let trail = null;
@@ -696,7 +697,7 @@ function closeUp(dt) {
   shot.v += ((on ? 1 : -1) - shot.v) * Math.min(1, dt * 5);                              // turns round gently if you leave half way in
   shot.t = calm.matches ? Number(on) : Math.max(0, Math.min(1, shot.t + (dt * shot.v) / 1.05)); shot.at = THREE.MathUtils.smootherstep(shot.t, 0, 1);
   if (!shot.t) { if (talkingTo !== shot.who) { shot.who.close(false); shot.who = null; } }
-  portrait.value = shot.at * (inside || light.mood.night ? 2.1 : 0.6);
+  portrait.value = shot.at * (inside || light.mood.night ? 2.1 : shot.who?.shaded ? 1.3 : 0.6);
   you.root.visible = shot.at < 0.35;
   if (!shot.who || !shot.at) return;
   const p = shot.who; p.gazeFrom(spot); shot.head.lerp(spot, Math.min(1, dt * 5));

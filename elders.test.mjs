@@ -30,6 +30,10 @@ test('every elder gets a home near where they belong, off the road and with room
     const { seat, walls } = HOMES[kind]; assert.ok(walls.some(([a, b, c, d, high]) => high < 1 && seat[0] > a && seat[0] < c && seat[2] > b && seat[2] < d), 'the elder is at the front, not in the wall');
   }
 });
+test('a home keeps off the edge of an area, and off whatever it may not stand on', () => {
+  const tree = { x0: -13, x1: -11, z0: -68, z1: -64, height: 6 }, [west] = homes([{ area: 'west' }], town, land(), 'house', [], [tree]), [x0, z0, x1, z1] = ground_(west, 'house');
+  assert.ok(z1 <= -60 && x1 <= -7, 'all of it is inside the area'); assert.ok(x1 <= tree.x0 || x0 >= tree.x1 || z1 <= tree.z0 || z0 >= tree.z1);
+});
 test('where no home fits, an elder has none', () => { const nav = land(); nav.add([-60, -120, 60, 10]); assert.deepEqual(homes([{ area: null }], town, nav, 'house'), [null]); });
 test('a chapter says what it rests on', () => {
   const step = (on, why) => ({ on, why });
