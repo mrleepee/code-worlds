@@ -64,7 +64,8 @@ What you hear first is recorded first. When you open a pull request or a plan, `
 
 Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes and hair; `looks.js` says who looks like what.
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
-To rebuild them, run `blender/human.py`, then `blender/people.py`; each file starts with its command.
+Their clothes are cut from those bodies, so they fit everyone, and `looks.js` says who wears what.
+To rebuild them, run `blender/human.py`, `blender/tailor.py`, then `blender/people.py`; each file starts with its command.
 A donkey stands at the queue, if the project has one. Each roll of paper in its baskets is a job that waits. It grazes when nothing does, and hangs its head when the queue is stopped. It isn't in the temple, where no work moves. `donkey.js` is how it behaves.
 It was made by [Quaternius](https://quaternius.com/packs/ultimateanimatedanimals.html) and is CC0. `blender/donkey.py` rounds it off and adds the baskets.
 The letters are [Ubuntu](https://design.ubuntu.com/font), served from `assets/fonts` under the Ubuntu Font Licence.

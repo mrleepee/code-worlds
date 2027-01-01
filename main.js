@@ -101,7 +101,7 @@ courier.carry(true); courier.root.visible = false;
 courier.tag = el('span', { className: 'name', textContent: '' }); $('names').append(courier.tag);
 const keepers = Array.from({ length: 11 }, () => { const p = people.make(workerLook('x'), scene); p.root.visible = false; return p; });
 const hands = Array.from({ length: 6 }, () => { const p = people.make(workerLook('y'), scene); p.root.visible = false; return p; });
-const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ...ROLES.courier, ...workerLook(`runner${i}`), parts: ['courier__kit'], hat: ROLES.courier.hat }, scene); p.carry(true); p.root.visible = false; return p; });
+const runners = Array.from({ length: 9 }, (_, i) => { const p = people.make({ ...ROLES.courier, ...workerLook(`runner${i}`), wear: ROLES.courier.wear, parts: ['courier__kit'], hat: ROLES.courier.hat }, scene); p.carry(true); p.root.visible = false; return p; });
 
 const claude = makeClaude(people, scene, clawd);
 claude.position.set(you.position.x + 1.4, 0, you.position.z); claude.root.visible = false;
@@ -461,7 +461,8 @@ let drawn = '';
 function drawTraffic() {
   const t = sim.tally, off = stopped();
   world.showPapers(sim.queue, Object.fromEntries(ENDS.map((k) => [k, t[k] + (k === 'forgotten' ? t.stuck : 0)])));
-  $('traffic').hidden = replay.on || !touched || !$('route').hidden || !$('start').hidden;
+  const loaded = Boolean(donkey) && talkingTo === donkey; if (loaded) tellLoad();
+  $('traffic').hidden = replay.on || !touched || loaded || !$('route').hidden || !$('start').hidden;       // the donkey tells the same, and the box would cover its head
   const head = off.length ? `${capital(off.map((l) => l.name).join(' and '))} stopped` : 'Everything is running', last = sim.log[0]?.text ?? '';
   const now = JSON.stringify([head, last, t, sim.canReprocess]);
   if (now === drawn) return;
@@ -485,6 +486,8 @@ function lookAtDonkey() {
   const keeper = cast.find((c) => c.info.id === depot.id), { title, text } = loadOf(queueNow());
   talk({ who: 'The donkey', of: `carries the queue${keeper ? `, which is ${keeper.info.of}` : ''}`, title, text, person: donkey, options: [['Carry on', () => shut('talk'), true], keeper && [`Ask the ${keeper.info.name.toLowerCase()}`, () => meet({ kind: 'cast', id: keeper.info.id })]] });
 }
+/** More may come in, or be taken, while you look. */
+function tellLoad() { const now = loadOf(queueNow()); for (const [tag, text] of [['h2', now.title], ['p', now.text]]) { const at = $('talk').querySelector(tag); if (at && at.textContent !== text) at.textContent = text; } }
 const [dx, dz] = counter?.counter ?? first('entrance').stop, DESK = { x: dx, z: dz }, shed = workers.length ? { ...byId.get(data.traffic.workshop).door } : null;
 let trafficAt = 0;
 /** Someone on the move stops while you talk to them. */
@@ -669,7 +672,7 @@ function glide(s, to, time, dt) {
   return s.at;
 }
 /** While you talk, the view comes in on the other person's face. at runs from 0, your own view, to 1. */
-const shot = { at: 0, t: 0, v: 0, who: null, head: new THREE.Vector3(), rel: new THREE.Vector3(), from: 0, fresh: true }, WIDE = camera.fov, CLOSE = 27;
+const shot = { at: 0, t: 0, v: 0, who: null, head: new THREE.Vector3(), rel: new THREE.Vector3(), from: 0, fresh: true, top: 0.08 }, WIDE = camera.fov, CLOSE = 27;
 const spot = new THREE.Vector3(), level = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 let zoom = 0;                                                         // the view widens with speed
 function closeUp(dt) {
@@ -688,9 +691,10 @@ function closeUp(dt) {
   const to = Math.atan2(you.position.x - p.position.x, you.position.z - p.position.z) + 0.32;
   if (on) shot.from += shot.fresh ? to - shot.from : Math.atan2(Math.sin(to - shot.from), Math.cos(to - shot.from)) * Math.min(1, dt * 6);
   // The panel covers the bottom, so the face goes in the middle of what is left.
-  const tall = Math.tan(THREE.MathUtils.degToRad(CLOSE / 2)), free = on ? (shot.free = Math.max(0.3, $('talk').getBoundingClientRect().top / innerHeight)) : shot.free, room = free - 0.08;
+  const tall = Math.tan(THREE.MathUtils.degToRad(CLOSE / 2)), free = on ? (shot.free = Math.max(0.3, $('talk').getBoundingClientRect().top / innerHeight)) : shot.free;
+  const top = on ? (shot.top = p.frame && innerWidth <= 820 ? Math.min(free - 0.2, Math.max(0.08, $('where').getBoundingClientRect().bottom / innerHeight)) : 0.08) : shot.top, room = free - top;       // in a narrow window the boxes at the top reach across
   shot.room = shot.room && shot.at > 0.05 ? shot.room + (room - shot.room) * Math.min(1, dt * 5) : room;
-  const { tall: high, wide } = p.frame ?? { tall: 0.4, wide: 0.3 }, far = Math.max(0.95, high / (shot.room * 2 * tall), wide / (2 * tall * camera.aspect)), low = (1 - 2 * (0.08 + shot.room * 0.52)) * tall * far;
+  const { tall: high, wide } = p.frame ?? { tall: 0.4, wide: 0.3 }, far = Math.max(0.95, high / (shot.room * 2 * tall), wide / (2 * tall * camera.aspect)), low = (1 - 2 * (top + shot.room * 0.52)) * tall * far;
   // Kept as a distance from you, so that walking off, or meeting someone else, never makes the view jump.
   spot.set(shot.head.x + Math.sin(shot.from) * far, shot.head.y - low, shot.head.z + Math.cos(shot.from) * far).sub(you.position);
   if (on) shot.rel.lerp(spot, shot.fresh ? 1 : Math.min(1, dt * 8));

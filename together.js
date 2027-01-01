@@ -16,7 +16,7 @@ import { Double } from './visitor.js';
 const EACH = 200, HIDDEN = 2000, LOST = 12000, FAR = 90, AWAY = 180000, ANSWERS = 4000;               // milliseconds between messages, and before those who aren't heard of are taken away; metres from which a name shows; milliseconds without a touch before you count as away, and in which your other window must stir
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); }), now = () => performance.now() / 1000;
 /** Everyone sees the same face for the same name, in the clothes of a visitor. */
-const lookOf = (name) => ({ ...workerLook(`visitor ${name}`), parts: ROLES.you.parts, coat: ROLES.you.coat, trousers: ROLES.you.trousers });
+const lookOf = (name) => ({ ...workerLook(`visitor ${name}`), parts: ROLES.you.parts, wear: ROLES.you.wear, coat: ROLES.you.coat, trousers: ROLES.you.trousers });
 
 /** One person's line to a meeting, with what they hear in the chat. The page has one for you, and one for each test user. With `kept` from an earlier line, they come back as the same person. */
 class Line {
