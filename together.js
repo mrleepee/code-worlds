@@ -8,7 +8,6 @@ import { makeClaude } from './companion.js';
 import { Finder } from './finder.js';
 import { lookWith, readFace } from './likeness.js';
 import { ROLES, workerLook } from './looks.js';
-import { rug } from './ride.js';
 import { answering, Replies } from './replies.js';
 import { MOST, Tester } from './testers.js';
 import { Double } from './visitor.js';
@@ -190,7 +189,7 @@ export class Together {
     this.guests.set(o.id, g); return g;
   }
   body() {
-    const person = this.people.make(ROLES.you, this.scene), claude = makeClaude(this.people, this.scene, this.clawd), carpet = rug(); this.scene.add(carpet);
+    const person = this.people.make(ROLES.you, this.scene), claude = makeClaude(this.people, this.scene, this.clawd), carpet = this.ride.make(); this.scene.add(carpet);
     for (const p of [person, claude]) { p.root.visible = false; p.shownFrom = FAR; p.tag = this.el('span', { className: 'name guest', hidden: true }); this.$('names').append(p.tag); }
     carpet.visible = false; return { person, claude, carpet };
   }
@@ -204,7 +203,7 @@ export class Together {
     for (const tester of this.testers) tester.body.step(dt, this.company(tester));
     for (const g of this.guests.values()) {
       const at = g.known && this.whereIs(g, t, dt); if (!at) { this.hide(g); continue; }
-      const { told } = g, up = at.y - this.ground(at.x, at.z) > 0.02; g.at = at; this.put(g.person, at, dt, up); g.carpet.visible = up; g.carpet.position.set(at.x, at.y - 0.05, at.z); g.carpet.rotation.y = g.person.root.rotation.y;
+      const { told } = g, up = at.y - this.ground(at.x, at.z) > 0.02; g.at = at; this.put(g.person, at, dt, up); g.carpet.visible = up; g.carpet.position.set(at.x, at.y - 0.05, at.z); g.person.surfing = up; g.carpet.rotation.y = g.person.root.rotation.y;
       const by = told.claude && (g.double ? this.settle({ ...g.double.claude.position, heading: g.double.claude.heading }, at.high) : this.level(g.beside.at(t))); g.claude.root.visible = Boolean(by); if (!by) continue;
       this.put(g.claude, by, dt, up); g.claude.fly?.(up); if (g.claude.mood.thinking !== told.thinking) g.claude.think(told.thinking);
       g.claude.tag.textContent = `${told.name.replace(' (test user)', '')}’s Claude${told.thinking ? ', looking in the code' : ''}`;
@@ -266,7 +265,7 @@ export class Together {
       ...(count || n ? [] : [say('A test user is a made-up colleague, played by your Claude Code. They walk about the city, and answer when you write to them.', { className: 'small' })]),
       about ?? el('details', { className: 'you' }, el('summary', { textContent: 'You and this meeting' }), el('div')), ...(this.local ? [more ?? this.drawInvited(say)] : []));
     box.querySelector('details.you > div').replaceChildren(el('label', {}, 'Your name', this.who), ...(this.local ? [] : [say('You are here every time you open this city, until you leave the meeting.', { className: 'small' })]),
-      el('div', { className: 'row' }, button('face', this.mirror.face ? (this.mirror.shown ? 'Your face, which they see' : 'Your face, which only you see') : 'Make your own face', () => this.openFace()), ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
+      el('div', { className: 'row' }, ...(this.mine.world === 'circuit' ? [] : [button('face', this.mirror.face ? (this.mirror.shown ? 'Your face, which they see' : 'Your face, which only you see') : 'Make your own face', () => this.openFace())]), ...(this.local ? [button('alone', 'Be on my own', () => this.beAlone())] : [copy, button('leave', 'Leave this meeting', () => { this.leave(); this.goHome(); })])), say(this.told, { className: 'small' }));
     if (held) (held.isConnected && box.contains(held) ? held : box.querySelector(`[data-does="${does}"]`))?.focus({ preventScroll: true });
   }
   get told() { return 'The others see your name, where you are, which commit or pull request you are in, whether you see the code as a city, a circuit board or a temple, whether your Claude is looking something up, and whether you are away from the window. What you write in the chat goes to the people in that room, through the meeting, which forgets it when it stops. If you made your own face and let them see it, they get its shape and a small picture of your skin, until you leave. Your code, what you ask Claude and the answers stay on your computer.'; }

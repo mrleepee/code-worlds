@@ -6,24 +6,26 @@ import { label } from './world.js';
 const matrix = (x, y, z, r = 0) => new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z);
 
 /** The belt and the tables. Returns the function that puts numbers on them. */
-export function papers({ scene, kit, data, nav, ticks, runs, shade }) {
+/** `carriers` carry the slips where there is no belt: a shape, a material, and how high they stand and their beds are. */
+export function papers({ scene, kit, data, nav, ticks, runs, shade, carriers = null }) {
   // Job slips on the first queue's belt. Every slip on the belt is a job waiting in the queue; when the belt is full they pile up in front.
   const all = (kind) => data.landmarks.filter((l) => l.kind === kind), [post] = all('queue'), SLOTS = 32, HEAP = 150, loop = 34 + Math.PI * 4.8, onBelt = Array(SLOTS).fill(null);
   const paperBox = new THREE.BoxGeometry(0.62, 0.1, 0.42), white = new THREE.MeshStandardMaterial({ color: '#fffdf4', roughness: 0.7 }), none = new THREE.Matrix4().makeScale(0, 0, 0);
   const slips = new THREE.InstancedMesh(paperBox, white, SLOTS + HEAP);
   slips.castShadow = true; slips.frustumCulled = false; if (post) scene.add(slips);
+  const crew = carriers && new THREE.InstancedMesh(carriers.geometry, carriers.material, SLOTS); if (crew && post) { crew.castShadow = crew.receiveShadow = true; crew.frustumCulled = false; scene.add(crew); }
   let belt = 0;
   ticks.push((t, dt) => {
     if (!post) return;
     if (runs(post)) belt += dt * 1.1;
     for (let i = 0; i < SLOTS; i++) {
-      if (!onBelt[i]) { slips.setMatrixAt(i, none); continue; }
+      if (!onBelt[i]) { slips.setMatrixAt(i, none); crew?.setMatrixAt(i, none); continue; }
       let s = (belt + (((i * 11) % SLOTS) * loop) / SLOTS) % loop, x, y, r;
       if (s < 17) { x = -8.5 + s; y = -1.2; r = 0; } else if ((s -= 17) < Math.PI * 2.4) { const a = s / 2.4 - Math.PI / 2; x = 8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
       else if ((s -= Math.PI * 2.4) < 17) { x = 8.5 - s; y = 3.6; r = Math.PI; } else { const a = (s - 17) / 2.4 + Math.PI / 2; x = -8.5 + 2.4 * Math.cos(a); y = 1.2 + 2.4 * Math.sin(a); r = a + Math.PI / 2; }
-      slips.setMatrixAt(i, matrix(post.x + x, 1.02, post.z - y, r));
+      slips.setMatrixAt(i, matrix(post.x + x, carriers ? carriers.high : 1.02, post.z - y, r)); crew?.setMatrixAt(i, matrix(post.x + x, carriers.low, post.z - y, r + Math.PI / 2));
     }
-    slips.instanceMatrix.needsUpdate = true;
+    slips.instanceMatrix.needsUpdate = true; if (crew) crew.instanceMatrix.needsUpdate = true;
   });
 
   // ---- the tables in the square, where every piece of work ends up ----

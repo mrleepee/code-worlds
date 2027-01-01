@@ -1,4 +1,4 @@
-// The flying carpet, whoever stands on it, and Claude on jets beside it. flight.js decides where it goes.
+// The flying carpet, or the board in its place (board.js), whoever stands on it, and Claude on jets beside it. flight.js decides where it goes.
 import * as THREE from 'three';
 import { Flight, SPRINT } from './flight.js';
 
@@ -25,7 +25,7 @@ let pattern = null;
 export function rug() { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(BROAD, LONG).rotateX(-Math.PI / 2).rotateY(Math.PI), new THREE.MeshStandardMaterial({ map: pattern ??= weave(), roughness: 0.95, side: THREE.DoubleSide })); mesh.castShadow = true; return mesh; }
 
 export class Ride {
-  constructor(scene, tall, bounds, calm, ground = () => 0) {
+  constructor(scene, tall, bounds, calm, ground = () => 0, board = null) {
     Object.assign(this, { flight: new Flight(tall, bounds, ground), ground, calm, t: 0, open: 0, lean: 0, aboard: false, posed: new Map(), beside: null, burn: 0 });
     this.carpet = new THREE.Group(); this.carpet.rotation.order = 'YXZ'; this.carpet.visible = false; scene.add(this.carpet);
     const cloth = new THREE.PlaneGeometry(BROAD, LONG, 14, 26).rotateX(-Math.PI / 2).rotateY(Math.PI); this.rest = cloth.attributes.position.array.slice();
@@ -34,7 +34,8 @@ export class Ride {
     this.fringe = Array.from({ length: n * 2 }, (_, i) => ({ x: ((i % n) / (n - 1) - 0.5) * (BROAD - 0.05), z: (i < n ? 1 : -1) * LONG / 2, end: i < n ? 1 : -1 })); this.tassels.castShadow = true; this.tassels.frustumCulled = false;
     this.wind = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false }), 34); this.wind.frustumCulled = false;
     this.gusts = Array.from({ length: 34 }, () => { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 4.5; return { x: Math.cos(a) * r, y: 1 + Math.sin(a) * r * 0.7, z: Math.random() * 30 - 15, long: 1.2 + Math.random() * 2.2 }; });
-    this.carpet.add(this.cloth, this.tassels, this.wind);
+    this.make = board ?? rug; this.board = board?.() ?? null;
+    if (this.board) this.carpet.add(this.board, this.wind); else this.carpet.add(this.cloth, this.tassels, this.wind);
     // The jets: a casing, and a flame in a flame.
     this.jets = new THREE.Group(); this.jets.visible = false;
     const casing = new THREE.MeshStandardMaterial({ color: '#2f5fae', roughness: 0.4, metalness: 0.4 }), fire = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, fog: false });
@@ -45,6 +46,9 @@ export class Ride {
   get speed() { return this.on ? Math.abs(this.flight.v) : 0; }
   /** How far above the ground. */
   get up() { const f = this.flight; return Math.max(0, f.y - this.ground(f.x, f.z)); }
+  /** How high what you stand on is. A board hangs over the ground, and folds away under you as you land. */
+  get deck() { return this.flight.y - 0.05 + (this.board ? 0.2 * this.clear : 0); }
+  get clear() { return Math.min(1, this.up / 0.6); }
   /** From 0 to 1, for widening the view. */
   get rush() { return this.calm.matches ? 0 : Math.min(1, Math.max(0, (this.speed - 16) / (SPRINT - 16))); }
 
@@ -52,7 +56,7 @@ export class Ride {
   /** Off at once: you are going somewhere else, or have landed. */
   stop(you, companion) {
     this._relax(); this.aboard = false; this.flight.stop();
-    you.position.y = this.ground(you.position.x, you.position.z); you.root.rotation.x = you.root.rotation.z = 0; you.pace = 0;
+    you.position.y = this.ground(you.position.x, you.position.z); you.root.rotation.x = you.root.rotation.z = 0; you.pace = 0; you.surfing = false;
     companion.position.y = this.ground(companion.position.x, companion.position.z); companion.root.rotation.x = companion.root.rotation.z = 0;
     if (this.beside) { companion.fly?.(false); companion.path = null; this.beside = null; }
     this.jets.removeFromParent();                                       // whoever comes back into view has everything they carry shown
@@ -103,16 +107,21 @@ export class Ride {
     this.open += ((on ? 1 : 0) - this.open) * ease(dt, on ? 7 : 5);
     carpet.visible = on || this.open > 0.03;
     if (!carpet.visible) return;
-    if (on) { carpet.position.set(f.x, f.y - 0.05, f.z); carpet.rotation.set(this.lean, f.yaw, -f.bank); } else { carpet.position.y = this.ground(carpet.position.x, carpet.position.z) + 0.04; carpet.rotation.x *= 0.8; carpet.rotation.z *= 0.8; }
+    if (on) { carpet.position.set(f.x, this.deck, f.z); carpet.rotation.set(this.lean, f.yaw, -f.bank * (this.board ? 1.15 : 1)); } else { carpet.position.y = this.ground(carpet.position.x, carpet.position.z) + 0.04; carpet.rotation.x *= 0.8; carpet.rotation.z *= 0.8; }
     carpet.scale.set(Math.min(1, this.open * 1.6), 1, Math.max(0.02, this.open));                     // it rolls out and in
+    if (this.board) { const k = Math.max(0.02, Math.min(this.open, on ? this.clear : this.open * 0.3)); this.board.scale.set(1, k, k); this.board.draw(this.t, this.speed); } else this._wave();
+    const m = new THREE.Matrix4();
+    this.wind.material.opacity = 0.42 * this.rush; this.wind.visible = this.rush > 0.02;
+    if (this.wind.visible) { this.gusts.forEach((g, i) => { g.z -= this.speed * dt * 0.9; if (g.z < -15) g.z += 30; this.wind.setMatrixAt(i, m.makeScale(1, 1, g.long).setPosition(g.x, g.y, g.z)); }); this.wind.instanceMatrix.needsUpdate = true; }
+    if (on) this._stand(you);
+  }
+  /** Ripple the cloth and the fringe. */
+  _wave() {
     const at = this.cloth.geometry.attributes.position, high = Math.min(1, this.up / 1.5), pace = 3.2 + this.speed * 0.16, size = (0.05 + Math.min(0.05, this.speed * 0.0012)) * high;
     const wave = (x, z) => { const edge = Math.min(1, Math.hypot(x / (BROAD / 2), z / (LONG / 2))) ** 2; return size * (0.15 + edge) * (Math.sin(z * 2.7 + this.t * pace) + 0.45 * Math.sin(x * 3.6 - this.t * pace * 0.7)) + high * 0.2 * Math.max(0, z / (LONG / 2) - 0.55) ** 1.5; };
     for (let i = 0; i < at.count; i++) at.setY(i, wave(this.rest[i * 3], this.rest[i * 3 + 2]));
     at.needsUpdate = true; this.cloth.geometry.computeVertexNormals();
     const m = new THREE.Matrix4(); this.fringe.forEach((t, i) => this.tassels.setMatrixAt(i, m.makeRotationY(t.end > 0 ? Math.PI : 0).setPosition(t.x, wave(t.x, t.z), t.z + t.end * 0.1))); this.tassels.instanceMatrix.needsUpdate = true;
-    this.wind.material.opacity = 0.42 * this.rush; this.wind.visible = this.rush > 0.02;
-    if (this.wind.visible) { this.gusts.forEach((g, i) => { g.z -= this.speed * dt * 0.9; if (g.z < -15) g.z += 30; this.wind.setMatrixAt(i, m.makeScale(1, 1, g.long).setPosition(g.x, g.y, g.z)); }); this.wind.instanceMatrix.needsUpdate = true; }
-    if (on) this._stand(you);
   }
   /** Give the bones back as the clip left them. The clip only writes those that move, so a turn left in place would add up. */
   _relax() { for (const [b, was] of this.posed) b.quaternion.copy(was); this.posed.clear(); }
@@ -120,7 +129,8 @@ export class Ride {
   _stand(you) {
     const { root } = you, k = Math.min(1, this.up / 1.5), f = this.flight;
     root.rotation.order = 'YXZ';
-    root.quaternion.copy(this.carpet.quaternion).multiply(side.setFromAxisAngle(UP, -0.95 * k));
+    root.quaternion.copy(this.carpet.quaternion).multiply(side.setFromAxisAngle(UP, (this.board ? -1.2 : -0.95) * k));
+    if (!you.headMesh) { you.surfing = true; root.position.y = this.deck; return; }                        // a robot keeps its own balance
     you.bones ??= Object.fromEntries(you.headMesh.skeleton.bones.map((b) => [b.name, b]));
     root.updateMatrixWorld(true);
     const w = Math.sin(this.t * 1.7) * 0.05, reach = f.bank * 0.5, low = k * (0.32 + 0.25 * this.rush);

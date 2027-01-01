@@ -23,7 +23,7 @@ Press N, or Dusk in the Menu, for evening light with lit windows and wet streets
 The Menu has a Faster setting for slower machines, which leaves out reflections, soft shading in corners and glow.
 It is never chosen for you: if the first few seconds are slow, the Menu suggests it. The light is all in `light.js`.
 
-Press F, or the Fly button, for a flying carpet. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
+Press F, or the Fly button, for a flying carpet, or a hoverboard on the circuit board. Steer with W, A, S and D, hold Shift to go faster, and use Space and X to go up and down. It climbs over the roofs by itself.
 Hold Space and it goes up to 600 metres, ever faster, so the whole city fits below you. The view tilts towards its middle, or straight down if you face away. From up there it also flies faster.
 Click the ground or the map and it takes you there. F again lands, at the door if you are over a building. Claude flies beside you on jets. `flight.js` decides how it flies and `ride.js` draws it.
 
@@ -66,7 +66,7 @@ Talk to anyone and the view comes in on their face. `faces.js` draws skin, eyes 
 The bodies are mixed from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh and shapes, which are CC0.
 Their clothes are cut from those bodies, so they fit everyone, and `looks.js` says who wears what.
 To rebuild them, run `blender/human.py`, `blender/tailor.py`, then `blender/people.py`; each file starts with its command.
-A donkey stands at the queue, if the project has one. Each roll of paper in its baskets is a job that waits. It grazes when nothing does, and hangs its head when the queue is stopped. It isn't in the temple, where no work moves. `donkey.js` is how it behaves.
+A donkey stands at the queue, if the project has one. Each roll of paper in its baskets is a job that waits. It grazes when nothing does, and hangs its head when the queue is stopped. It isn't in the temple, where no work moves, and on the circuit board a robot with racks does its work. `donkey.js` is how both behave.
 It was made by [Quaternius](https://quaternius.com/packs/ultimateanimatedanimals.html) and is CC0. `blender/donkey.py` rounds it off and adds the baskets.
 The letters are [Ubuntu](https://design.ubuntu.com/font), served from `assets/fonts` under the Ubuntu Font Licence.
 
@@ -274,10 +274,15 @@ Press Circuit in the Menu, or on the start screen, and the same modules stand on
 - **A part** is a module, as large as its building's plot. A flat one is raised on a stack of boards, so that its top is as high as the building in the city and you can compare any two. Each district has a kind of part of its own. With fewer than eight districts, the kind also shows what a module is to the others: a start, shared by many, plain, or only data.
 - **A gold pad** round a part is a function or class, and **a green ring** is a test file that imports the module. A warm floor means that the code changes often, and a dim outline that nothing else imports it.
 - **A track** is an import. All the importers of one module share its track. Connections, or C, lights the ones that lead to and from a part, and pressing a module under Uses or Used by takes you there along its track.
-- **Walk into a part** and it lifts off, so you see the people at its pads.
+- **Nobody there is a person.** Everyone is a small robot, you too: on one wheel, on tracks, on two legs or six, or hovering. Each job has its own build, and everyone else gets one made up from their name, in their borough's colour. What they say is the same as in the city.
+- **Jobs that wait** ride round the capacitors on the backs of crawlers, one each. If the queue stops, so do they, and their track turns red.
+- **You fly on a hoverboard**, in `board.js`, which steers like the carpet.
+- **Walk into a part** and it lifts off, so you see the robots at its pads.
 - **What works there:** everything that works in the city, with pull requests, plans, the timeline, What if, stories and levers. People who have the city open stand in the same places.
 
 The tracks are laid in the page while you look on: under a second for a small codebase, a few seconds for 700 imports, and most of a minute for 3,000. They are laid again where a pull request or a moment in the timeline changes the imports.
+`robot-plan.js` says which robot somebody is, `robot-body.js` builds it without a model file, and `robots.js` paints and moves it, answering to the same names as `people.js`. To add a kind, write a frame or a head in `robot-body.js` and name it in `robot-plan.js`.
+
 `circuit-plan.js` says which part goes where, `tracks.js` lays the tracks, `copper.js` draws them and `circuit.js` builds the board, answering to the same names as `buildWorld` in `world.js`.
 
 The parts come from the [Electronic Parts 3D Library](https://sin1.studio/electronic-parts-3d/en/) by sin1's studio (CC BY 4.0), and some in it from KiCad's library (CC BY-SA 4.0). `blender/circuit_parts.py` thins them out into `assets/parts.json`, and starts with its command.
