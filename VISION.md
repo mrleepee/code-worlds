@@ -4,6 +4,7 @@ Code Worlds turns a codebase into a city you can walk around, so that you can un
 What is built today explains how the code is put together. The next big thing is showing how it behaves: give the code a different input, and watch its story take a different path.
 After that, the city should show change: what a new requirement or a pull request would alter, and what each merge has altered so far. Three parts of that are here: walking through a pull request, moving through the history merge by merge, and planning a change with Claude and walking round it before it exists.
 Several developers can also be in the same city at once, each with their own Claude. They see each other, find each other and chat; planning and reviewing there together come next.
+And every world should have elders, who remember how the codebase came to be and can tell its story.
 
 Status checked on 29 December 2026 against `main` at `0e5e72d`, with finding people, the chat and the temple added. How to use what exists is in the [README](README.md).
 
@@ -39,6 +40,7 @@ These rules are drawn from how the project already works. A new idea should fit 
 | Have Claude build the planned change | Maybe |
 | Several developers, each with their own Claude, in one city | Started: they see and find each other and chat, and test users can join in |
 | The same codebase in different worlds | The city and a circuit board, for any codebase and with every tool; a temple you can walk, for codebases that fit, with fewer tools |
+| World elders, who remember and tell the story of the codebase | Not started |
 | A view of running systems, and Claude's notes between visits | Not decided |
 
 ## Done
@@ -127,6 +129,23 @@ What they might do there next:
 - **Review code together**, by going round a pull request as a group.
 
 **Still to settle:** where a meeting runs when people aren't on one network, and whether one invitation for a whole team is enough to decide who may join. A shared plan or review means passing on more than whereabouts and chat, so what may leave someone's computer has to be decided then. It is also open whether the Claudes work together or each only answers its own developer, as now.
+
+## The elders, who remember
+
+**The aim:** every world has elders. An elder remembers, and can tell you the story of the codebase: how it began, what it grew into, what was tried and taken down, and how it came to be the way it is. You find an elder, sit down and listen, and come away knowing the place. Nothing of this is started.
+
+**How many there are** depends on the codebase. A small one may have a single elder who knows it all. A large one may have elders for different areas, each with the story of their own part.
+
+**How an elder differs from what is here:** the timeline shows one merge at a time, the people at the doors know only their own building, and a guide follows a route that someone wrote. An elder ties it together into one story.
+
+**What we can build on:** the timeline already reads the history from git, with what each merge was for and what it changed. It covers the latest 100 merges unless asked for more, and an elder needs to go back to the beginning. Boroughs already divide a large codebase into areas.
+
+**Still to settle:**
+
+- **Where the memory comes from.** Git says what changed and when, but often not why. An elder should keep what is on record apart from what is only a guess, and say so when nobody wrote the reason down.
+- **How the story is checked.** Code Worlds writes it, as it writes what everyone else in the city says, so nobody has to write it by hand. A story about the past can't be checked against today's code alone.
+- **When a codebase is large enough** for more than one elder, and whether each borough gets its own.
+- **Whether elders also remember what people tell them.** That is close to the open question below of whether Claude should remember a city.
 
 ## Also not started
 
