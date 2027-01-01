@@ -1,6 +1,6 @@
 // The elders, who remember how the codebase came to be. elder.py writes what they tell, recite.py records it, and blender/elder.py makes them and what they sit on.
 import * as THREE from 'three';
-import { basis, month, seats } from './elder-seats.js';
+import { basis, follows, month, seats } from './elder-seats.js';
 import { ELDERS, workerLook } from './looks.js';
 import { People } from './people.js';
 
@@ -63,7 +63,7 @@ export class Elders {
     const t = this.telling; if (!t) return;
     if (talking !== t.p) { this.telling = null; return; }
     if (!t.on || this.voices.busy) return;
-    if (!this.voices.on) { t.on = false; return; }                   // muted in the middle: then you read, at your own pace
+    if (!follows(this.voices)) { t.on = false; return; }       // muted in the middle, or it couldn't be played: then you read, at your own pace
     if ((t.wait -= dt) <= 0) this.tell(t.p, t.i + 1, true);
   }
   /** What you can do here, for main.js to offer. */

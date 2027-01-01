@@ -18,3 +18,6 @@ export function seats(elders, data, nav, start = null, taken = []) {
     used.push(at); return at;
   });
 }
+
+/** Whether the next chapter may follow by itself: only when this one was heard to its end. Muted, or with a recording that can't be played, you read at your own pace. */
+export const follows = (voices) => voices.on && voices.ended;

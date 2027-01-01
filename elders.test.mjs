@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { basis, seats, span } from './elder-seats.js';
+import { basis, follows, seats, span } from './elder-seats.js';
 import { ELDERS } from './looks.js';
 import { Nav } from './nav.js';
 import { Voices, keyOf } from './voices.js';
@@ -28,6 +28,13 @@ test('elders are heard from their own recordings, also in a city where nobody el
   const key = keyOf('elder-oak', 'Sit.'), v = new Voices('data/x'), had = globalThis.Audio; globalThis.Audio = class { play() { return Promise.resolve(); } pause() {} }; t.after(() => { globalThis.Audio = had; });
   t.mock.method(globalThis, 'fetch', async (url) => (url.includes('/elders/') ? { ok: true, json: async () => ({ [key]: 'a3' }) } : { ok: false }));
   assert.equal(await v.load(), true); assert.equal(v.say('elder-oak', 'Sit.'), true); assert.equal(v.audio.src, `data/x/elders/${key}.m4a`);
+});
+test('the next chapter only follows one that was heard to its end', async (t) => {
+  const key = keyOf('elder-oak', 'Sit.'), v = new Voices('data/x'), had = globalThis.Audio; globalThis.Audio = class { play() { return Promise.resolve(); } pause() {} }; t.after(() => { globalThis.Audio = had; });
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ [key]: 'a3' }) })); await v.load();
+  v.say('elder-oak', 'Sit.'); v.audio.onerror(); assert.equal(v.busy, false); assert.equal(follows(v), false);       // the recording is gone
+  v.say('elder-oak', 'Sit.'); v.audio.onended(); assert.equal(follows(v), true); v.on = false; assert.equal(follows(v), false); v.on = true;
+  v.say('elder-oak', 'Sit.'); assert.equal(follows(v), false); v.stop(); assert.equal(follows(v), false);
 });
 test('whoever elder.py and recite.py name is known here', () => {
   const who = [...readFileSync('elder.py', 'utf8').match(/^WHO = (.*)$/m)[1].matchAll(/\("(\w+)", "([\w-]+)"\)/g)], spoken = readFileSync('recite.py', 'utf8');

@@ -103,8 +103,8 @@ class Telling(unittest.TestCase):
         self.assertTrue(all(f"Step {n} " in text for n in range(1, 60)))
 
     def test_addresses_and_keys_are_left_out(self):
-        text = elder.told("Ask ann@example.com at https://x.example/a or 10.0.0.1, password: hunter2, key AKIA1234567890ABCDEFGH, and fix the shop_window_display_name")
-        for secret in ("ann@", "x.example", "10.0.0.1", "hunter2", "AKIA"):
+        text = elder.told("Ask ann@example.com at https://x.example/a or 10.0.0.1, password: hunter2, the password is hunter5, DB_PASSWORD=hunter3, OPENAI_API_KEY=sk-proj-abcdefgh, client_secret: abcd, JWT_SECRET='s3 cr3t', {\"password\": \"hunter4\"}, Authorization: Bearer abc.def, key AKIA1234567890ABCDEFGH, and fix the shop_window_display_name")
+        for secret in ("ann@", "x.example", "10.0.0.1", "hunter", "sk-proj", "abcd", "cr3t", "abc.def", "AKIA"):
             self.assertNotIn(secret, text)
         self.assertIn("shop_window_display_name", text)
 
@@ -193,7 +193,7 @@ class Remembering(compare_test.Shop):
             told.append("Counter" in certain[0])
             if len(told) == 2:
                 raise elder.introduce.Trouble("the limit is reached")
-            return {"greeting": "Sit down.", "chapters": [{"title": "T", "text": LONG, "steps": []}]}, []
+            return {"greeting": "Sit down.", "chapters": [{"title": "How it began", "text": LONG, "steps": []}]}, []
         with unittest.mock.patch.object(elder, "seats", lambda *a: seats), unittest.mock.patch.object(elder, "story", story), unittest.mock.patch.object(elder, "requested", lambda r: {}), \
                 unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda c: {}), contextlib.redirect_stdout(io.StringIO()):
             self.assertRaises(elder.introduce.Trouble, elder.remember, self.home, "sonnet", True)
@@ -202,13 +202,46 @@ class Remembering(compare_test.Shop):
         self.assertEqual([e["area"] for e in json.loads((self.home / "elders.json").read_text())["elders"]], [None, "b"])
         self.assertFalse((self.home / "elders.part.json").exists())
 
+    def test_a_list_of_names_that_cannot_be_read_stops_it(self):
+        self.assertEqual(elder.unspoken(self.home), set())
+        (self.home / "unspoken.json").write_text('["Ann", ]')
+        self.assertRaisesRegex(elder.introduce.Trouble, "unspoken.json can't be read", elder.remember, self.home, "sonnet", False)
+        (self.home / "unspoken.json").write_text('{"a": 1}')
+        self.assertRaisesRegex(elder.introduce.Trouble, "list of words", elder.unspoken, self.home)
+        (self.home / "unspoken.json").write_text('["Ann", " "]')
+        self.assertEqual(elder.unspoken(self.home), {"Ann"})
+
+    def test_a_name_found_late_is_kept_out_of_what_was_told_before_also_after_a_stop(self):
+        seats, told = [{"area": None, "name": "Shop", "units": 2}, {"area": "b", "name": "Counter", "units": 2}], []
+
+        def story(own, certain, names, people, *rest):
+            told.append(set(people))
+            if len(told) == 2:
+                raise elder.introduce.Trouble("the limit is reached")
+            people.add("Zed" if len(told) == 1 else "Bo")
+            good, bad = ({"title": "How it began", "text": text, "steps": [{"commit": "0" * 40, "title": "Help Bo", "why": "Zed was slow"}]} for text in (LONG, LONG + " Bo came."))
+            return {"greeting": "Bo, sit down.", "chapters": [good, bad] if len(told) == 1 else [good]}, []
+        with unittest.mock.patch.object(elder, "seats", lambda *a: seats), unittest.mock.patch.object(elder, "story", story), unittest.mock.patch.object(elder, "requested", lambda r: {}), \
+                unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda c: {}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaises(elder.introduce.Trouble, elder.remember, self.home, "sonnet", True)
+            elder.remember(self.home, "sonnet", True)
+        self.assertIn("Zed", told[2])
+        made = json.loads((self.home / "elders.json").read_text())["elders"]
+        self.assertEqual([len(e["chapters"]) for e in made], [1, 1])
+        self.assertNotRegex(json.dumps(made), "Bo|Zed")
+
     def test_the_server_only_asks_where_there_are_elders(self):
         ran = []
         (self.room / "data/other").mkdir()
         (self.home / "elders.json").write_text("{}")
         with unittest.mock.patch("subprocess.run", lambda command, **more: ran.append(command[2:]) or subprocess.CompletedProcess(command, 0, "", "")):
             serve.remember(Path(self.room / "data"), rest=lambda seconds: True)
-        self.assertEqual(ran, [["shop", "--weekly"]])
+        self.assertEqual(ran, [["shop", "--weekly", "--silent"]])  # nobody is recorded there
+        rounds = iter([False] * 4 + [True])
+        ran.clear()
+        with unittest.mock.patch("subprocess.run", lambda command, **more: ran.append(command[2:]) or subprocess.CompletedProcess(command, 1, "", "")), contextlib.redirect_stderr(io.StringIO()):
+            serve.remember(Path(self.room / "data"), rest=lambda seconds: next(rounds))
+        self.assertEqual(len(ran), 2)  # a telling that fails isn't tried again at once
 
 
 if __name__ == "__main__":

@@ -74,6 +74,7 @@ First go through every sentence of every chapter and look for the words in its s
 Then give back only the chapters that have to be changed, each written anew and whole, under its own number `n`. If all are right, give back none."""
 SEEK = """Each chapter says that nobody wrote down why something was done, or guesses at it. It may be written somewhere else in the history, and I will search for it.
 For each give under `what` up to 6 words that name the thing that was done, as developers would write them, and under `why` up to 15 words that are likely in a line that says why such a thing is done: the troubles it ends, limits, costs, goals. One word each."""
+GREETING = "Sit down by me a while. I have been here a long time, and I remember how all this came to be."
 PICK = """Which of these steps were the turns in the story: a beginning, something large that was added, replaced, given up or taken down, something that went wrong, a decision? Pick at most {most}, from the whole time, the last three months included. Most of each step is not shown yet: you get all of the ones you pick.
 Judge by the title, what is shown, and how many files were touched or taken away. Leave out releases, tidying and small repairs. Give their ids under `turns`."""
 HEADS = re.compile(r"\b(problem|why|motivation|background|context|root cause|cause|pain|reason|rationale|goal|outcome|motive|where we are|bottom line)\b", re.I)  # what stands over a reason
@@ -90,7 +91,7 @@ AGAIN = {"type": "object", "additionalProperties": False, "required": ["doubts",
 
 
 # ---- what there is to remember ----
-SECRET = re.compile(r"\S+@\S+\.\w+|\b\w+://\S+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?=\w*\d)(?=\w*[A-Za-z])[\w+/=-]{20,}|(?i:\b(?:password|passwd|secret|token|api[_-]?key)\b\s*[:=]\s*\S+)")
+SECRET = re.compile(r"\S+@\S+\.\w+|\b\w+://\S+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?=\w*\d)(?=\w*[A-Za-z])[\w+/=-]{20,}|(?i:[\w-]*(?:password|passwd|secret|token|api[_-]?key|credential|private[_-]?key)[\w-]*[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|\S+))|(?i:\bauthorization[\"']?\s*[:=]\s*[\"']?(?:\w+\s+)?\S+|\b(?:bearer|basic)\s+[\w.+/=-]{6,}|\bpass(?:word|wd|phrase)\s+(?:is|was)\s+\S*\d\S*)")
 
 
 def told(text: str) -> str:
@@ -319,7 +320,7 @@ def names_in(repo: Path) -> set[str]:
     """The people whose names may not be told: whoever wrote something in this history. A program that signs its work isn't one."""
     out = set()
     for name in {line.strip() for line in run(repo, "log", "--format=%an%n%cn", "HEAD").decode("utf-8", "replace").splitlines()}:
-        if name and not re.search(r"claude|bot\b|github|noreply", name, re.I):
+        if len(name) > 1 and not re.search(r"claude|bot\b|github|noreply", name, re.I):
             out |= {name, *(part for part in name.split()[1:] if len(part) > 3)}
     return out
 
@@ -428,8 +429,8 @@ def without(text: str, names: set[str]) -> str:
 
 
 def story(steps: list[dict], certain: list[str], names: dict, people: set[str], ask, open_up=lambda steps: None) -> tuple[dict, list[str]]:
-    """The greeting and the chapters that stand, and what was wrong with those that don't. open_up is called with the steps that were picked, before they are read in full."""
-    known, people = {name_of(step): step for step in steps}, set(people)
+    """The greeting and the chapters that stand, and what was wrong with those that don't. open_up is called with the steps that were picked, before they are read in full. The names that Claude comes across are added to people."""
+    known = {name_of(step): step for step in steps}
     usual = {word.lower() for name in names.values() for word in [name, *name.split()]}  # an area may be called like a customer's product, and has to be told of
 
     def heard(found: list[str]) -> None:
@@ -483,8 +484,18 @@ def story(steps: list[dict], certain: list[str], names: dict, people: set[str], 
         out.append({"title": c["title"], "text": c["text"], "steps": [{key: known[s][key] for key in ("commit", "number", "on", "url")} | {"title": without(known[s]["title"], people)} | ({"why": why[s]} if s in why else {}) for s in dict.fromkeys([*c["steps"], *why])]})
     greeting = " ".join(made["greeting"].split())
     if not greeting or len(greeting.split()) > 60 or unfit(greeting, people):
-        greeting = "Sit down by me a while. I have been here a long time, and I remember how all this came to be."
+        greeting = GREETING
     return {"greeting": greeting, "chapters": out}, [f"{chapters[n]['title']}: it {problem}" for n, problem in bad.items()]
+
+
+def cleared(elder: dict, people: set[str]) -> dict:
+    """What an elder tells without any of these names: some are only found while a later elder is told. A chapter that names one goes."""
+    fit = [c for c in elder["chapters"] if not any(re.search(rf"\b{re.escape(name)}\b", f"{c['title']} {c['text']}") for name in people)]
+    for c in elder["chapters"]:
+        if c not in fit:
+            print(f"  left out: {c['title']}: it names a person or a customer", flush=True)
+    shown = [{**c, "steps": [{**s, **{key: without(s[key], people) for key in ("title", "why") if key in s}} for s in c["steps"]]} for c in fit]
+    return {**elder, "greeting": GREETING if unfit(elder["greeting"], people) else elder["greeting"], "chapters": shown}
 
 
 # ---- keeping it ----
@@ -493,6 +504,20 @@ def read(path: Path) -> dict:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def unspoken(home: Path) -> set[str]:
+    """The names somebody listed. A list that can't be read stops everything, because going on could tell them."""
+    path = home / "unspoken.json"
+    if not path.exists():
+        return set()
+    try:
+        names = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as problem:
+        raise introduce.Trouble(f"{path} can't be read, and it says which names may not be told. Put it right first: {problem}") from None
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise introduce.Trouble(f"{path} has to be a list of words, such as [\"Ann\", \"Acme\"].")
+    return {name.strip() for name in names if name.strip()}
 
 
 def fresh(kept: dict, commit: str, now: datetime) -> bool:
@@ -522,15 +547,18 @@ def remember(home: Path, model: str, weekly: bool) -> bool:
             introduce.save(home / "elders.json", {**before, "elders": now_so})
         return False
     import serve
+    private = unspoken(home)
     steps = remembered(repo, world["root"], whose(world), requested(repo))
-    chosen, names, people = seats(world, steps), {b["id"]: b["name"] for b in world["boroughs"]}, names_in(repo) | {name for name in read(home / "unspoken.json") or [] if name}
+    chosen, names, people = seats(world, steps), {b["id"]: b["name"] for b in world["boroughs"]}, names_in(repo) | private
     claude, missing = serve.find_claude()
     if not claude:
         raise introduce.Trouble(missing)
     whole = run(repo, "rev-parse", "--is-shallow-repository").decode().strip() != "true"
     teller, part = Teller(claude, model, serve.surroundings(claude)), home / "elders.part.json"
     half = read(part)  # a run that was stopped half way goes on with the elders it had finished
-    elders = half["elders"] if [half.get("way"), half.get("commit")] == [WAY, commit] else []
+    half = half if [half.get("way"), half.get("commit")] == [WAY, commit] else {}
+    elders = half.get("elders", [])
+    people |= set(half.get("names", []))
     done = {one["area"] for one in elders}
     with tempfile.TemporaryDirectory() as room:
         for seat, (look, voice) in [*zip(chosen, WHO)][::-1]:  # those of an area first, so that the one who knows it all can go by what they tell
@@ -553,7 +581,11 @@ def remember(home: Path, model: str, weekly: bool) -> bool:
                 raise introduce.Trouble("no chapter could be told from what the history says")
             elders.insert(0, {"area": seat["area"], "name": "The elder" if not seat["area"] else f"The elder of {seat['name']}", "look": look, "voice": voice, "since": own[0]["on"], "until": own[-1]["on"], "count": len(own), **made})
             print(f"  {len(made['chapters'])} chapters", flush=True)
-            introduce.save(part, {"way": WAY, "commit": commit, "elders": elders})
+            introduce.save(part, {"way": WAY, "commit": commit, "elders": elders, "names": sorted(people)})
+    elders = [cleared(one, people) for one in elders]
+    if not all(one["chapters"] for one in elders):
+        part.unlink(missing_ok=True)
+        raise introduce.Trouble("every chapter of an elder named somebody")
     introduce.save(home / "elders.json", {"way": WAY, "commit": commit, "made": now.isoformat(timespec="seconds"), "elders": elders})
     part.unlink(missing_ok=True)
     print("used:", ", ".join(f"{n:,} {name.replace('_', ' ')}" for name, n in teller.spent.items() if n), flush=True)
