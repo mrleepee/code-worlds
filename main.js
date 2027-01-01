@@ -28,6 +28,7 @@ import { colourOf as hueOf } from './company.js';
 import { atDoor } from './nav.js';
 import { Mirror } from './mirror.js';
 import { Together } from './together.js';
+import { Donkey, MODEL as DONKEY, loadOf } from './donkey.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -477,6 +478,13 @@ function drawTraffic() {
 const owners = Array.from({ length: 6 }, (_, i) => { const p = people.make(workerLook(`owner${i}`), scene); p.root.visible = false; return p; });
 const depot = first('queue'), counter = first('api');
 const workers = (depot && data.traffic?.workshop && !temple ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
+// The queue's donkey carries what waits. Nothing waits for it, so it may come a moment later than the city.
+const queueNow = () => ({ runs: sim.has(data.traffic.queueInMemory ? sim.hands : 'queue'), waiting: sim.queue.length, hands: sim.has(sim.hands), lost: Boolean(data.traffic.queueInMemory) });
+let donkey = null; if (depot && data.traffic && !temple) loader.loadAsync(DONKEY).then((g) => { donkey = new Donkey(g, { scene, nav, x: depot.x, z: depot.z }); }, (e) => console.warn('The donkey could not be loaded.', e));
+function lookAtDonkey() {
+  const keeper = cast.find((c) => c.info.id === depot.id), { title, text } = loadOf(queueNow());
+  talk({ who: 'The donkey', of: `carries the queue${keeper ? `, which is ${keeper.info.of}` : ''}`, title, text, person: donkey, options: [['Carry on', () => shut('talk'), true], keeper && [`Ask the ${keeper.info.name.toLowerCase()}`, () => meet({ kind: 'cast', id: keeper.info.id })]] });
+}
 const [dx, dz] = counter?.counter ?? first('entrance').stop, DESK = { x: dx, z: dz }, shed = workers.length ? { ...byId.get(data.traffic.workshop).door } : null;
 let trafficAt = 0;
 /** Someone on the move stops while you talk to them. */
@@ -561,7 +569,7 @@ const nearestModule = (max) => { if (temple) return inside; let best = null, nea
 // People are solid: you slide round them, and step back if one walks into you.
 const ROOM = 0.95;
 function standClear(p, dt) {
-  for (const list of [cast, keepers, hands, [courier], together.solid]) for (const c of list) {
+  for (const list of [cast, keepers, hands, [courier], together.solid, donkey?.solid ?? []]) for (const c of list) {
     if (!c.root.visible) continue;
     const x = p.x - c.position.x, z = p.z - c.position.z, d = Math.hypot(x, z);
     if (d >= ROOM || (c === courier && journey.state === 'walk' && c.path?.length)) continue;
@@ -790,7 +798,7 @@ function updateCrowd(dt) {
 function updateClaude(dt) {
   const here = !claude.away && !replay.on;
   if (here && !claude.root.visible && !ride.on) claude.join(you, look.yaw, nav);
-  claude.root.visible = here;
+  claude.root.visible = here && !(donkey && talkingTo === donkey && shot.at > 0.35);       // it would stand in front of the load
   if (!here) return;
   if (ride.on) { ride.escort(dt, you, claude, talkingTo === claude); return; }
   if (talkingTo) { claude.path = null; claude.play('Idle'); const at = talkingTo === claude ? you : talkingTo; claude.face(at.position.x, at.position.z); } else claude.walkBeside(you, look.yaw, nav, dt);
@@ -809,6 +817,7 @@ function findTarget() {
   if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
+  if (donkey) add(dist(p, donkey.position), 3, 'Look at the donkey\'s load', lookAtDonkey, donkey.position);
   options.sort((a, b) => a.score - b.score);
   target = $('talk').hidden && $('map').hidden && $('help').hidden && $('levers').hidden && $('code').hidden && $('start').hidden ? options[0] ?? null : null;
 }
@@ -1060,7 +1069,7 @@ function step(dt) {
   else if (temple) inside = world.inside(p, inside);
   else if (!inside || !within(inside, 0.3)) inside = modules.find((m) => within(m, -0.05)) ?? null;        // the doorstep counts as whichever side you came from
   world.openRoof(inside);
-  updateTraffic(dt); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
+  updateTraffic(dt); donkey?.step(dt, queueNow(), you.position, talkingTo === donkey); updateClaude(dt); together.step(dt); updateCrowd(dt); ride.draw(dt, you); findTarget(); world.tick(clock, dt);
   if (trail && dist(p, trail.to) < 3) trailTo(null);
   for (const b of [...beams]) { b.t += dt / 3.2; b.curve.getPoint(Math.min(1, b.t), b.mesh.position); if (b.t >= 1) { scene.remove(b.mesh); beams.splice(beams.indexOf(b), 1); } }
   if (temple && !ride.on) you.position.y += (groundAt(you.position.x, you.position.z) - you.position.y) * Math.min(1, dt * 14);
@@ -1077,7 +1086,7 @@ if (changes) works = new (data.change.plan ? Planned : Works)({ city: data.id, g
 if (!temple) Paths.load({ bare: circuit, $, el, scene, camera, canvas, home, north: data.north, byId, you, look, talk, shut, showCode, clear: clearTheWay, recentre: () => { moveCamera.down = -1; }, busy: () => replay.on || ride.on || journey.state === 'walk' || journey.state === 'talk', still: () => { look.touched = clock; }, steering: () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)) }).then((found) => { paths = found; });
 let last = performance.now();
 renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, Math.max(0, now - last) / 1000), then = last; last = now; watchPace(now - then); step(dt); light.render(dt, world.surfaces); });
-window.city = { world, together, mirror, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
+window.city = { world, together, mirror, get changes() { return changes; }, get timebar() { return timebar; }, get works() { return works; }, get paths() { return paths; }, ride, toggleRide, flyTo, claude, askClaude, replay, startReplay, cast, keepers, askCast, askKeeper, askBench, converse, meet, jobs, hands, runners, shot, light, sim, pull, startAll, leverOf, toggleLevers, owners, workers, get donkey() { return donkey; }, you, courier, journey, look, modules, byId, nav, renderer, scene, camera, step, travel, showModule, showLinks, startJourney, nextStop, data, placeOf, get inside() { return inside; }, get target() { return target; }, light, surfaces: world.surfaces, setMood, setQuality, render: () => light.render(0, world.surfaces) };   // for the browser test
 if (past) {
   nav.keep();                                                          // what is always there. The buildings come and go
   timebar = new TimeBar({ $, el, scene, data, home, byId, jobs, talk, shut, showCode, look, recall, calm, stand: world.stand, meet: (ref) => { asked = null; meet(ref); }, askClaude, go: goTo, moved: (bar) => {
