@@ -138,12 +138,12 @@ What they might do there next:
 
 **How an elder differs from what is here:** the timeline shows one merge at a time, the people at the doors know only their own building, and a guide follows a route that someone wrote. An elder ties it together into one story.
 
-**What we can build on:** the timeline already reads the history from git, with what each merge was for and what it changed. Boroughs already divide a large codebase into areas.
+**What we can build on:** the timeline already reads the history from git, with what each merge was for and what it changed. It covers the latest 100 merges unless asked for more, and an elder needs to go back to the beginning. Boroughs already divide a large codebase into areas.
 
 **Still to settle:**
 
 - **Where the memory comes from.** Git says what changed and when, but often not why. An elder should keep what is on record apart from what is only a guess, and say so when nobody wrote the reason down.
-- **Who puts the story into words:** Claude, the people who know the codebase, or both.
+- **How the story is checked.** Code Worlds writes it, as it writes what everyone else in the city says, so nobody has to write it by hand. A story about the past can't be checked against today's code alone.
 - **When a codebase is large enough** for more than one elder, and whether each borough gets its own.
 - **Whether elders also remember what people tell them.** That is close to the open question below of whether Claude should remember a city.
 
