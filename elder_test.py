@@ -186,6 +186,22 @@ class Remembering(compare_test.Shop):
         self.assertIn("What the README said", elder.facts(self.world, {"area": None, "units": 2}, elder.remembered(self.repo, "shop", {}), [], True, "One")[3])
         self.assertNotIn("def ", "".join(asked))  # no code is sent
 
+    def test_a_run_that_was_stopped_goes_on_with_the_elders_it_had(self):
+        seats, told = [{"area": None, "name": "Shop", "units": 2}, {"area": "b", "name": "Counter", "units": 2}], []
+
+        def story(own, certain, *rest):
+            told.append("Counter" in certain[0])
+            if len(told) == 2:
+                raise elder.introduce.Trouble("the limit is reached")
+            return {"greeting": "Sit down.", "chapters": [{"title": "T", "text": LONG, "steps": []}]}, []
+        with unittest.mock.patch.object(elder, "seats", lambda *a: seats), unittest.mock.patch.object(elder, "story", story), unittest.mock.patch.object(elder, "requested", lambda r: {}), \
+                unittest.mock.patch.object(serve, "find_claude", lambda: ("claude", "")), unittest.mock.patch.object(serve, "surroundings", lambda c: {}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaises(elder.introduce.Trouble, elder.remember, self.home, "sonnet", True)
+            self.assertTrue(elder.remember(self.home, "sonnet", True))
+        self.assertEqual(told, [True, False, False])  # the area's elder was not told again
+        self.assertEqual([e["area"] for e in json.loads((self.home / "elders.json").read_text())["elders"]], [None, "b"])
+        self.assertFalse((self.home / "elders.part.json").exists())
+
     def test_the_server_only_asks_where_there_are_elders(self):
         ran = []
         (self.room / "data/other").mkdir()

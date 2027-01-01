@@ -52,6 +52,7 @@ What to tell
 - When something new took the place of something old, tell how long the two stood side by side or the new one was only tried, and when the change was made, if the steps say so.
 - Every step was taken, on its date, even if what was written about it says that it is a draft, waits for a review or an owner, or must not be merged. But what it says hasn't been run, built or switched on yet may have been later: look for the step that shows it, and tell both or neither.
 - If the steps say that something was a trial on a copy, was switched on in one place only, or had nothing else to fall back on there, say it that way.
+- The date of a step is when its work was taken in. A plan in it may have been written earlier, so say that it was taken in or that the work began, not that they wrote it then.
 - What is off unless somebody switches it on, or waits for something else, isn't in use. Say so, or leave it out. Don't say what a thing does for people if it is off.
 - Don't join two steps with "because", "after that" or "so" unless one of them does. Something that was replaced may still be there: see the facts. "Later" and "then" have to fit the dates, and so does when a quiet time ended.
 - Only what the steps and the facts say. A step that says something is planned, or tried out, doesn't say it was done.
@@ -527,9 +528,14 @@ def remember(home: Path, model: str, weekly: bool) -> bool:
     if not claude:
         raise introduce.Trouble(missing)
     whole = run(repo, "rev-parse", "--is-shallow-repository").decode().strip() != "true"
-    teller, elders = Teller(claude, model, serve.surroundings(claude)), []
+    teller, part = Teller(claude, model, serve.surroundings(claude)), home / "elders.part.json"
+    half = read(part)  # a run that was stopped half way goes on with the elders it had finished
+    elders = half["elders"] if [half.get("way"), half.get("commit")] == [WAY, commit] else []
+    done = {one["area"] for one in elders}
     with tempfile.TemporaryDirectory() as room:
         for seat, (look, voice) in [*zip(chosen, WHO)][::-1]:  # those of an area first, so that the one who knows it all can go by what they tell
+            if seat["area"] in done:
+                continue
             own = about(steps, seat["area"]) if seat["area"] else steps
             print(f"{seat['name']}: {len(own)} steps to remember", flush=True)
             certain = facts(world, seat, own, [] if seat["area"] else chosen[1:], whole or bool(seat["area"]), "" if seat["area"] else beginning(repo, home, steps[0]))
@@ -547,7 +553,9 @@ def remember(home: Path, model: str, weekly: bool) -> bool:
                 raise introduce.Trouble("no chapter could be told from what the history says")
             elders.insert(0, {"area": seat["area"], "name": "The elder" if not seat["area"] else f"The elder of {seat['name']}", "look": look, "voice": voice, "since": own[0]["on"], "until": own[-1]["on"], "count": len(own), **made})
             print(f"  {len(made['chapters'])} chapters", flush=True)
+            introduce.save(part, {"way": WAY, "commit": commit, "elders": elders})
     introduce.save(home / "elders.json", {"way": WAY, "commit": commit, "made": now.isoformat(timespec="seconds"), "elders": elders})
+    part.unlink(missing_ok=True)
     print("used:", ", ".join(f"{n:,} {name.replace('_', ' ')}" for name, n in teller.spent.items() if n), flush=True)
     return True
 
