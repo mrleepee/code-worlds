@@ -523,6 +523,10 @@ def give_words(city: str, lines: bool, voices: bool) -> None:
             print(f"Not recorded, because {' and '.join(lacking)} can't be found.", flush=True)
         elif subprocess.run(["uv", "run", str(HERE / "speak.py"), city]).returncode:
             print("The city is ready. Those without a recording are silent, and the next build tries again.", flush=True)
+    if lines:
+        print("\nWhat the elders remember:", flush=True)
+        if subprocess.run([sys.executable, str(HERE / "elder.py"), city, "--weekly", *([] if voices else ["--silent"])]).returncode:
+            print("The city is ready. The elders tell what they told before, if anything, and the next build tries again.", flush=True)
 
 
 def main() -> None:

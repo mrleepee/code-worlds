@@ -41,18 +41,18 @@ class Finishing(unittest.TestCase):
         done = [SimpleNamespace(returncode=code) for code in codes]
         with mock.patch("extract.shutil.which", side_effect=lambda name: None if name in lacking else name), mock.patch("extract.subprocess.run", side_effect=done) as run, contextlib.redirect_stdout(io.StringIO()) as self.said:
             extract.give_words("shop", **{"lines": True, "voices": True, **which})
-        return [Path(call.args[0][-2]).name for call in run.call_args_list]
+        return [Path(call.args[0][2 if call.args[0][0] == "uv" else 1]).name for call in run.call_args_list]
 
     def test_it_has_the_lines_written_and_then_recorded(self):
-        self.assertEqual(self.ran(0, 0), ["introduce.py", "speak.py"])
+        self.assertEqual(self.ran(0, 0, 0), ["introduce.py", "speak.py", "elder.py"])
 
     def test_each_can_be_left_out(self):
-        self.assertEqual((self.ran(0, voices=False), self.ran(0, lines=False)), (["introduce.py"], ["speak.py"]))
+        self.assertEqual((self.ran(0, 0, voices=False), self.ran(0, lines=False)), (["introduce.py", "elder.py"], ["speak.py"]))
 
     def test_nothing_that_goes_wrong_there_stops_a_build(self):
-        self.assertEqual(self.ran(1, 1), ["introduce.py", "speak.py"])
+        self.assertEqual(self.ran(1, 1, 1), ["introduce.py", "speak.py", "elder.py"])
         self.assertIn("The city is ready", self.said.getvalue())
-        self.assertEqual(self.ran(0, lacking=["ffmpeg"]), ["introduce.py"])
+        self.assertEqual(self.ran(0, 0, lacking=["ffmpeg"]), ["introduce.py", "elder.py"])
         self.assertIn("ffmpeg can't be found", self.said.getvalue())
 
 
