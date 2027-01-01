@@ -103,10 +103,22 @@ class Telling(unittest.TestCase):
         self.assertTrue(all(f"Step {n} " in text for n in range(1, 60)))
 
     def test_addresses_and_keys_are_left_out(self):
-        text = elder.told("Ask ann@example.com at https://x.example/a or 10.0.0.1, password: hunter2, the password is hunter5, DB_PASSWORD=hunter3, OPENAI_API_KEY=sk-proj-abcdefgh, client_secret: abcd, JWT_SECRET='s3 cr3t', {\"password\": \"hunter4\"}, Authorization: Bearer abc.def, key AKIA1234567890ABCDEFGH, and fix the shop_window_display_name")
+        text = elder.told("Fix the shop_window_display_name, and ask ann@example.com at https://x.example/a or 10.0.0.1, password: hunter2, the password is hunter5, DB_PASSWORD=hunter3, OPENAI_API_KEY=sk-proj-abcdefgh, client_secret: abcd, JWT_SECRET='s3 cr3t', {\"password\": \"hunter4\"}, Authorization: Bearer abc.def, key AKIA1234567890ABCDEFGH")
         for secret in ("ann@", "x.example", "10.0.0.1", "hunter", "sk-proj", "abcd", "cr3t", "abc.def", "AKIA"):
             self.assertNotIn(secret, text)
         self.assertIn("shop_window_display_name", text)
+
+    def test_a_password_is_left_out_however_it_is_written(self):
+        for text in ("**Password**: #", "**Password:** #", "`DB_PASSWORD`: #", "| DB_PASSWORD | # |", "pass: #", "PASS=#", "PGPASS=#", "DB_PWD=#", "passphrase: #", "run --db-password #", "mysql -p #", "curl -u user:#", "User/Password: user / #",
+                     "the password `#`", "set DB_PASSWORD to #", "password -> #", "the password is #", "Cookie: a=b; sid=#", "X-Auth: #", "SECRET_KEY: |\n  #", "DB_PASSWORD=\n#", '"api_key": "# W"', "-----BEGIN RSA PRIVATE KEY-----\n#\n#\n-----END RSA PRIVATE KEY-----", "sk-ant-#"):
+            self.assertNotIn("Vq7", elder.told(text.replace("#", "Vq7wxy")), text)
+        for text in ("account 123456789012", "on i-0abc1234def56789a", "db.internal.example.com:5432", "arn:aws:iam::x:role/y"):
+            self.assertEqual(elder.told(text).split()[-1], "out)", text)
+
+    def test_the_rest_is_left_as_it_was(self):
+        text = "They passed the till on. It no longer takes cards, because the key was lost in 2026 and 40 people waited. Passwords are checked by the clerk.\nsrc/shop/till.py has a compass and a bypass: both old."
+        self.assertEqual(elder.told(text), text)
+        self.assertIn("The next line stays", elder.told("passwords: \"one\nThe next line stays \" here"))
 
     def test_a_week(self):
         now = datetime(2026, 3, 20, tzinfo=timezone.utc)

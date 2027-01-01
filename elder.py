@@ -91,7 +91,18 @@ AGAIN = {"type": "object", "additionalProperties": False, "required": ["doubts",
 
 
 # ---- what there is to remember ----
-SECRET = re.compile(r"\S+@\S+\.\w+|\b\w+://\S+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?=\w*\d)(?=\w*[A-Za-z])[\w+/=-]{20,}|(?i:[\w-]*(?:password|passwd|secret|token|api[_-]?key|credential|private[_-]?key)[\w-]*[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|\S+))|(?i:\bauthorization[\"']?\s*[:=]\s*[\"']?(?:\w+\s+)?\S+|\b(?:bearer|basic)\s+[\w.+/=-]{6,}|\bpass(?:word|wd|phrase)\s+(?:is|was)\s+\S*\d\S*)")
+KEY = r"(?<![\w-])(?:[\w-]{0,60}(?:password|passwd|passphrase|passcode|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|pgpass)[\w-]{0,60}|(?:[\w-]{0,60}[_-])?(?:pass|pwd|pw))"  # a name that something secret goes by
+VALUE = r"(?:\"[^\"\n]*\"|'[^'\n]*'|`[^`\n]*`|\S+)"
+# In doubt it is left out: a word too few in what is read does no harm, and a key that is sent can't be taken back.
+SECRET = re.compile("|".join([
+    r"(?s:-----BEGIN[^\n-]*PRIVATE KEY.*?(?:-----END[^\n-]*-----|\Z))",
+    r"[^\s@]{1,100}@[^\s@]{1,200}\.\w+", r"\b[\w+]{1,20}://\S+", r"\barn:\S+", r"\b(?:\d{1,3}\.){3}\d{1,3}\b", r"\b(?:[\w-]{1,63}\.){2,8}(?:com|net|org|io|co|uk|eu|dev|app|cloud|aws|internal|local)\b(?::\d+)?",  # addresses
+    r"\b\d{12}\b", r"\b(?:i|sg|subnet|vpc|vol|ami|eni|snap|rtb|igw|nat|eipalloc)-[0-9a-f]{8,17}\b",  # accounts and machines
+    r"(?i:\b(?:set-cookie|cookie|authorization|x-[\w-]{0,40}(?:auth|key|token)[\w-]{0,40})[\"'`*]*\s*[:=][^\n]*)", r"(?i:\b(?:bearer|basic)\s+[\w.+/=-]{6,})",  # headers, to the end of the line
+    rf"(?i:\buser\w*\s*(?:/|and)\s*pass\w*[*`\"']*\s*(?:[:=|]|is|are)\s*{VALUE}(?:\s*(?:/|and)\s*{VALUE})?)", r"(?i:(?<!\S)(?:-u|--user)[ =]\S+:\S+)", r"(?<!\S)-p[ =]\S+", rf"(?i:(?<!\S)--[\w-]{{0,40}}(?:pass|pwd|password|token|secret|key)[ =]{VALUE})",
+    rf"(?i:{KEY}[\"'`*_]*\s*(?:[:=|]|->|=>|→)(?:[ \t]*[|>][+-]?[ \t]*\n)?[\s*_|=]*{VALUE})", rf"(?i:{KEY}\s+(?:`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'))", rf"(?i:\bset\s+[`*\"']*{KEY}[`*\"']*\s+to\s+{VALUE})", rf"(?i:\bpass(?:word|wd|phrase|code)\s+(?:is|was)\s+{VALUE})",
+    r"\b(?:sk|pk|rk|gh[a-z]|github_pat|glpat|xox[a-z])[-_][\w-]{8,}", r"\b(?=\w*\d)(?=\w*[A-Za-z])[\w+/=-]{20,}",  # what looks like a key by itself
+]))
 
 
 def told(text: str) -> str:
