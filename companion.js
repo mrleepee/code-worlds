@@ -5,11 +5,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Person } from './people.js';
 
 export const MODEL = 'clawd/assets/Clawd.glb';
-export const LOOK = { parts: [], coat: '#f3f6fc', trousers: '#3d4f78', skin: '#46505f', hair: [], tint: '#33405a', iris: '#46c3d7', body: { thin: 0.35 }, tall: 0.94 };
+export const LOOK = { role: 'claude', parts: [], coat: '#f3f6fc', trousers: '#3d4f78', skin: '#46505f', hair: [], tint: '#33405a', iris: '#46c3d7', body: { thin: 0.35 }, tall: 0.94 };
 const GLOW = '#8fe9f5', dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), seen = new THREE.Vector3();
 
 /** How Claude keeps you company, in either body. */
-const beside = (Body) => class extends Body {
+export const beside = (Body) => class extends Body {
   /** Keep beside someone, on the right of the view, so as never to stand between them and the camera. */
   walkBeside(you, yaw, nav, dt) {
     const p = this.position, gap = dist(p, you.position);
@@ -143,7 +143,7 @@ Clawd.prototype.face = Person.prototype.face; Clawd.prototype.follow = Person.pr
 
 /** Claude, as Clawd if the model is here and has the parts this file moves. Each gets a copy, because everyone in a meeting has a Claude. */
 export function makeClaude(people, scene, model) {
-  if (!model || PARTS.some((n) => !model.getObjectByName(n))) return people.make(LOOK, scene, Lantern);
+  if (!model || PARTS.some((n) => !model.getObjectByName(n))) return people.make(LOOK, scene, people.Claude ?? Lantern);
   const claude = new Clawd(model.clone(true)); claude.people = people; scene.add(claude.root); people.all.add(claude);
   return claude;
 }

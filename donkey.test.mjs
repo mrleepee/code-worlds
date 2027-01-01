@@ -29,3 +29,7 @@ test('a stopped queue keeps its jobs, unless it was only in memory', () => {
   assert.match(loadOf({ ...usual, runs: false, lost: true }).text, /only ever in memory/);
   assert.doesNotMatch(loadOf({ ...usual, runs: false }).text, /baskets/);
 });
+
+test('on the circuit board the load is slips in racks', () => {
+  const words = { roll: 'slip', baskets: 'racks' }; for (const state of [{ waiting: 2 }, {}, { runs: false, waiting: 4 }, { runs: false, lost: true }]) { const { text } = loadOf({ ...usual, ...state }, words); assert.match(text, /racks/); assert.doesNotMatch(text, /basket|paper|\$\{/); }
+});

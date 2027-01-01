@@ -9,6 +9,7 @@ import { ROLES, workerLook } from './looks.js';
 import { People } from './people.js';
 import { NARRATOR, Voices, voiceOf } from './voices.js';
 import { Light } from './light.js';
+import { Mule, Robots } from './robots.js';
 import { portrait } from './faces.js';
 import { ENDS, Sim } from './sim.js';
 import { JOB, Jobs, WHO, nameOf } from './jobs.js';
@@ -16,6 +17,7 @@ import { Replay } from './replay.js';
 import { ask, briefing, placesIn, subjectOf } from './asking.js';
 import { MODEL, makeClaude } from './companion.js';
 import { Ride } from './ride.js';
+import { hoverboard } from './board.js';
 import { SkyNames } from './sky.js';
 import { firstSteps, pieces, Progress } from './steps.js';
 import { Paths } from './paths.js';
@@ -48,7 +50,7 @@ try {
   home = `data/${wanted}${wantedChange ? `/changes/${wantedChange}` : past ? '/timeline' : ''}`;
   [data, colliders, kit, cast3d, clawd, parts] = await Promise.all([
     fetch(`${home}/world.json`).then((r) => { if (!r.ok) throw new Error(`${home}/world.json is missing. Run ${wantedChange ? (wantedChange.startsWith('plan-') ? 'plan.py' : 'compare.py') : past ? 'timeline.py' : 'extract.py'} again.`); return r.json(); }),
-    fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), loader.loadAsync('assets/people.glb'),
+    fetch('assets/colliders.json').then((r) => r.json()), loader.loadAsync('assets/kit.glb').then((g) => g.scene), circuit ? null : loader.loadAsync('assets/people.glb'),
     loader.loadAsync(MODEL).then((g) => g.scene, () => null),                // only some people have it
     circuit ? fetch('assets/parts.json').then((r) => r.json()) : null, document.fonts.load('500 34px Ubuntu'), document.fonts.load('700 44px Ubuntu'),
   ]);
@@ -71,7 +73,8 @@ const { nav, modules } = world;
 const byId = new Map(modules.map((m) => [m.id, m]));
 const districtOf = new Map(data.districts.map((d) => [d.id, d]));
 const markOf = new Map(data.landmarks.map((l) => [l.id, l])), first = (kind) => data.landmarks.find((l) => l.kind === kind);
-const people = new People(cast3d); people.camera = camera;
+const people = circuit ? new Robots() : new People(cast3d);                        // on the circuit board, everyone is a robot
+people.camera = camera;
 let changes = null;                                                   // what a pull request changes, or the merge that the timeline is at
 const jobs = new Jobs(data); if (data.change) changes = new (data.change.plan ? Plan : Changes)(data, jobs);
 if (data.change && !data.change.plan) listen();
@@ -107,7 +110,7 @@ const claude = makeClaude(people, scene, clawd);
 claude.position.set(you.position.x + 1.4, 0, you.position.z); claude.root.visible = false;
 claude.tag = el('span', { className: 'name', textContent: 'Claude Agent (Q to ask)' }); $('names').append(claude.tag);
 
-const ride = new Ride(scene, world.tall, world.air ?? { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm, groundAt);
+const ride = new Ride(scene, world.tall, world.air ?? { x0: -112, x1: 112, z0: data.north - 6, z1: 44 }, calm, groundAt, circuit ? hoverboard : null);
 
 // ---- panels ----
 const open = (id) => { $('menu').hidden = id !== 'menu'; $(id).hidden = false; };          // the menu makes way for whatever is opened
@@ -145,7 +148,7 @@ let talkingTo = null;
 let topic = null;                                                     // what the open conversation is about, as { ref, said }
 function talk({ who, of, title, text, options, person, voice, groups = [], form = null, about = null, note = '', above = false }) {
   question?.abort(); talkingTo = person ?? null; topic = about;
-  if (person && !above) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
+  if (person && !above) { if (shot.who !== person || !person.near) { shot.who?.close(false); shot.who = person; shot.side = null; person.close(true); person.gazeFrom(shot.head); shot.fresh = shot.at < 0.01; } }        // a keeper may have been dressed as someone else since, which puts the face away
   const heard = voices.say(voice, text, () => person?.say(text, voices)); person?.say(text, heard ? voices : null);
   $('talk').replaceChildren(
     el('div', { className: 'who' }, el('b', { textContent: who }), el('span', { textContent: of ?? '' }), ...(voice && voices.lines ? [el('button', { className: 'hush', textContent: voices.on ? 'Mute' : 'Unmute', onclick: () => chooseSound(!voices.on) })] : [])), ...(title ? [el('h2', { textContent: title })] : []),
@@ -323,7 +326,7 @@ function glideTo(a, b) {
   return true;
 }
 
-// ---- the flying carpet ----
+// ---- the flying carpet, or the hoverboard ----
 function flyTo(to, land = false) { look.over = null; journey.auto = false; ride.flight.go(to, land); }
 function hopOff() { if (!ride.on) return; ride.stop(you, claude); drawRide(); }
 /** On from anywhere. Off at the door of the building below, or on the nearest open ground. */
@@ -478,16 +481,17 @@ function drawTraffic() {
 // People you can see: owners bringing work in, and the workers when a queue feeds them.
 const owners = Array.from({ length: 6 }, (_, i) => { const p = people.make(workerLook(`owner${i}`), scene); p.root.visible = false; return p; });
 const depot = first('queue'), counter = first('api');
-const workers = (depot && data.traffic?.workshop && !temple ? sim.jobs : []).map((_, i) => { const p = people.make(ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
+const workers = (depot && data.traffic?.workshop && !temple ? sim.jobs : []).map((_, i) => { const p = people.make(circuit ? { ...ROLES.courier, name: `worker ${i}` } : ROLES.courier, scene); p.post = { x: depot.x - 2 + i * 4, z: depot.z + 5.6 }; p.position.set(p.post.x, 0, p.post.z); p.heading = 0; p.tag = el('span', { className: 'name', textContent: `Worker ${i + 1}` }); $('names').append(p.tag); return p; });
 // The queue's donkey carries what waits. Nothing waits for it, so it may come a moment later than the city.
 const queueNow = () => ({ runs: sim.has(data.traffic.queueInMemory ? sim.hands : 'queue'), waiting: sim.queue.length, hands: sim.has(sim.hands), lost: Boolean(data.traffic.queueInMemory) });
-let donkey = null; if (depot && data.traffic && !temple) loader.loadAsync(DONKEY).then((g) => { donkey = new Donkey(g, { scene, nav, x: depot.x, z: depot.z }); }, (e) => console.warn('The donkey could not be loaded.', e));
+let donkey = depot && data.traffic && circuit ? new Mule(people, { scene, nav, x: depot.x, z: depot.z }) : null; if (depot && data.traffic && !temple && !circuit) loader.loadAsync(DONKEY).then((g) => { donkey = new Donkey(g, { scene, nav, x: depot.x, z: depot.z }); }, (e) => console.warn('The donkey could not be loaded.', e));
+const LOADED = circuit ? { roll: 'slip', baskets: 'racks' } : undefined;
 function lookAtDonkey() {
-  const keeper = cast.find((c) => c.info.id === depot.id), { title, text } = loadOf(queueNow());
-  talk({ who: 'The donkey', of: `carries the queue${keeper ? `, which is ${keeper.info.of}` : ''}`, title, text, person: donkey, options: [['Carry on', () => shut('talk'), true], keeper && [`Ask the ${keeper.info.name.toLowerCase()}`, () => meet({ kind: 'cast', id: keeper.info.id })]] });
+  const keeper = cast.find((c) => c.info.id === depot.id), { title, text } = loadOf(queueNow(), LOADED);
+  talk({ who: circuit ? 'The pack robot' : 'The donkey', of: `carries the queue${keeper ? `, which is ${keeper.info.of}` : ''}`, title, text, person: donkey, options: [['Carry on', () => shut('talk'), true], keeper && [`Ask the ${keeper.info.name.toLowerCase()}`, () => meet({ kind: 'cast', id: keeper.info.id })]] });
 }
 /** More may come in, or be taken, while you look. */
-function tellLoad() { const now = loadOf(queueNow()); for (const [tag, text] of [['h2', now.title], ['p', now.text]]) { const at = $('talk').querySelector(tag); if (at && at.textContent !== text) at.textContent = text; } }
+function tellLoad() { const now = loadOf(queueNow(), LOADED); for (const [tag, text] of [['h2', now.title], ['p', now.text]]) { const at = $('talk').querySelector(tag); if (at && at.textContent !== text) at.textContent = text; } }
 const [dx, dz] = counter?.counter ?? first('entrance').stop, DESK = { x: dx, z: dz }, shed = workers.length ? { ...byId.get(data.traffic.workshop).door } : null;
 let trafficAt = 0;
 /** Someone on the move stops while you talk to them. */
@@ -644,7 +648,7 @@ function easeYaw(to, dt, pace = 1) {
 const easeBehind = (dt) => easeYaw(you.heading + Math.PI, dt);
 
 const eye = new THREE.Vector3(), aim2 = new THREE.Vector3(), aim = new THREE.Vector3(1, 1.5, -5);
-function clearDistance(from, dir, max) {
+function clearDistance(from, dir, max, more = null) {
   let best = max;
   const meets = (b) => {
     let near = 0, far = best;
@@ -655,12 +659,13 @@ function clearDistance(from, dir, max) {
     }
     if (near < far && near > 0) best = Math.min(best, near);
   };
+  for (const b of more ?? []) meets(b);
   for (const b of world.solids ?? []) meets(b);
   if (world.solids) return best;
   const ci = Math.floor(from.x / 8), cj = Math.floor(from.z / 8), reach = Math.ceil(max / 8);
   for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const b of nav.near.get(`${ci + i},${cj + j}`) ?? []) {
     if (b.owner === inside && inside) continue;
-    if (b.height < 3 || Math.min(b.x1 - b.x0, b.z1 - b.z0) < 1) continue;            // low things and posts are not worth moving for
+    if (more ? b.height < 0.6 : b.height < 3 || Math.min(b.x1 - b.x0, b.z1 - b.z0) < 1) continue;            // low things and posts are not worth moving for
     meets(b);
   }
   return best;
@@ -673,6 +678,8 @@ function glide(s, to, time, dt) {
 }
 /** While you talk, the view comes in on the other person's face. at runs from 0, your own view, to 1. */
 const shot = { at: 0, t: 0, v: 0, who: null, head: new THREE.Vector3(), rel: new THREE.Vector3(), from: 0, fresh: true, top: 0.08 }, WIDE = camera.fov, CLOSE = 27;
+const upright = (x, z, wide, deep, height, base = 0) => ({ x0: x - wide, x1: x + wide, z0: z - deep, z1: z + deep, base, height: base + height });
+const slim = world.lamps.map(([x, z, y]) => upright(x, z, 0.1, 0.1, 3.5, y));       // too slim to matter until the view is as narrow as this
 const spot = new THREE.Vector3(), level = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 let zoom = 0;                                                         // the view widens with speed
 function closeUp(dt) {
@@ -688,13 +695,16 @@ function closeUp(dt) {
   you.root.visible = shot.at < 0.35;
   if (!shot.who || !shot.at) return;
   const p = shot.who; p.gazeFrom(spot); shot.head.lerp(spot, Math.min(1, dt * 5));
-  const to = Math.atan2(you.position.x - p.position.x, you.position.z - p.position.z) + 0.32;
-  if (on) shot.from += shot.fresh ? to - shot.from : Math.atan2(Math.sin(to - shot.from), Math.cos(to - shot.from)) * Math.min(1, dt * 6);
   // The panel covers the bottom, so the face goes in the middle of what is left.
   const tall = Math.tan(THREE.MathUtils.degToRad(CLOSE / 2)), free = on ? (shot.free = Math.max(0.3, $('talk').getBoundingClientRect().top / innerHeight)) : shot.free;
   const top = on ? (shot.top = p.frame && innerWidth <= 820 ? Math.min(free - 0.2, Math.max(0.08, $('where').getBoundingClientRect().bottom / innerHeight)) : 0.08) : shot.top, room = free - top;       // in a narrow window the boxes at the top reach across
   shot.room = shot.room && shot.at > 0.05 ? shot.room + (room - shot.room) * Math.min(1, dt * 5) : room;
   const { tall: high, wide } = p.frame ?? { tall: 0.4, wide: 0.3 }, far = Math.max(0.95, high / (shot.room * 2 * tall), wide / (2 * tall * camera.aspect)), low = (1 - 2 * (top + shot.room * 0.52)) * tall * far;
+  // From just beside you, or from the nearest side where nothing comes between.
+  const yours = Math.atan2(you.position.x - p.position.x, you.position.z - p.position.z), open = (side) => clearDistance(shot.head, eye.set(Math.sin(yours + side), 0, Math.cos(yours + side)), far + 0.3, slim);
+  if (on) shot.side ??= [0.32, -0.32, 0.7, -0.7, 1.1, -1.1].reduce((best, side) => (open(side) > open(best) + 0.01 ? side : best));
+  const to = yours + (shot.side ?? 0.32);
+  if (on) shot.from += shot.fresh ? to - shot.from : Math.atan2(Math.sin(to - shot.from), Math.cos(to - shot.from)) * Math.min(1, dt * 6);
   // Kept as a distance from you, so that walking off, or meeting someone else, never makes the view jump.
   spot.set(shot.head.x + Math.sin(shot.from) * far, shot.head.y - low, shot.head.z + Math.cos(shot.from) * far).sub(you.position);
   if (on) shot.rel.lerp(spot, shot.fresh ? 1 : Math.min(1, dt * 8));
@@ -821,7 +831,7 @@ function findTarget() {
   if (!inside || temple) for (const k of keepers) if (k.module) add(dist(p, k.position), 3, `Talk to the keeper of ${k.module.name}`, () => askKeeper(k.module, k), k.position);
   for (const r of runners) if (r.trip && r.root.visible) add(dist(p, r.position), 2.2, 'Talk to the runner', () => converse({ kind: 'run', from: r.trip[0].id, to: r.trip[1].id }, r), r.position);
   for (const [id, list] of [['worker', workers], ['visitor', owners]]) for (const c of list) if (c.root.visible) add(dist(p, c.position), 2.4, `Talk to the ${jobs.person({ kind: 'crew', id }).name.toLowerCase()}`, () => converse({ kind: 'crew', id }, c), c.position);
-  if (donkey) add(dist(p, donkey.position), 3, 'Look at the donkey\'s load', lookAtDonkey, donkey.position);
+  if (donkey) add(dist(p, donkey.position), 3, circuit ? 'Look at the pack robot\'s load' : 'Look at the donkey\'s load', lookAtDonkey, donkey.position);
   options.sort((a, b) => a.score - b.score);
   target = $('talk').hidden && $('map').hidden && $('help').hidden && $('levers').hidden && $('code').hidden && $('start').hidden ? options[0] ?? null : null;
 }
@@ -836,7 +846,7 @@ function place(tag, at, y) {
 let shownPrompt = '';
 function updateLabels() {
   for (const c of [...cast, courier, claude, ...workers, ...together.labelled]) { const d = dist(c.position, you.position); if (c.root.visible && d < (c.shownFrom ?? 34) && Math.abs(c.position.y - you.position.y) < 60 && $('start').hidden && look.rise < 0.3 && shot.at < 0.2 && target?.at !== c.position) place(c.tag, c.position, c.position.y + (c.tall ? c.tall + 0.4 : 2.35)); else c.tag.hidden = true; }
-  if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, 2.25); else replay.tags[i].hidden = true; });
+  if (replay.on) runners.forEach((r, i) => { if (r.root.visible) place(replay.tags[i], r.position, r.tall ? r.tall + 0.4 : 2.25); else replay.tags[i].hidden = true; });
   if (target && look.rise < 0.3 && shot.at < 0.2) {
     if (shownPrompt !== target.text) { shownPrompt = target.text; $('prompt').replaceChildren(el('kbd', { textContent: 'E' }), target.text); }
     place($('prompt'), target.at, (target.at.label ?? (target.at.fn ? 1.75 : 2.4)) + (temple ? groundAt(target.at.x, target.at.z) : 0));
@@ -953,7 +963,7 @@ function showTogether() { clearFor('together'); together.show(); }
 function showFace() { clearFor('face'); open('face'); mirror.open(); }
 
 // ---- start ----
-$('bFace').onclick = showFace; $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
+$('bFace').hidden = circuit; $('bFace').onclick = showFace; $('bPulls').onclick = togglePulls; $('bPlan').onclick = () => ($('plans').hidden ? showPlans() : shut('plans')); $('bTime').onclick = toggleHistory; $('bTogether').onclick = () => ($('together').hidden ? showTogether() : shut('together')); $('bAsk').onclick = () => askClaude(); $('bMap').onclick = toggleMap; $('bRide').onclick = () => { toggleRide(); renderer.domElement.focus({ preventScroll: true }); }; $('bLevers').onclick = toggleLevers;
 $('bHelp').onclick = () => open('help');
 // The menu goes away when something is chosen from it, but stays for the settings, and for a look at another panel from the bar.
 $('bMenu').onclick = () => {
@@ -986,10 +996,10 @@ if (temple) {
   document.body.classList.add('temple'); document.title = `${data.title} temple`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a temple.`;
   $('intro').textContent = `The same ${modules.length} modules, standing as a temple. The gates are what nothing else imports. No import ever leads outwards, so what lies deepest is at the summit. Each pillar is a function, and a tree grows where no test reaches. Ask the people at the doors, as in the city.`;
 }
-if (circuit) { document.body.classList.add('circuit'); document.title = `${data.title} circuit`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a circuit board.`; }
-const scenery = circuit ? 'board' : 'city';
+if (circuit) { document.body.classList.add('circuit'); document.title = `${data.title} circuit`; $('mCity').querySelector('p').textContent = `You are in ${data.title}, as a circuit board.`; document.querySelector('.folk').textContent = 'robot'; document.querySelector('.mount').textContent = 'hoverboard'; }
+const scenery = circuit ? 'board' : 'city', folk = circuit ? 'robots' : 'people';
 $('bFree').onclick = () => { shut('start'); works?.summary(); };
-if (!temple) $('intro').textContent = data.change?.plan ? `This is the ${scenery} with a plan in it: ${data.change.title}. None of it is built. ${circuit ? 'What would stay the same is dim, new parts are only outlines, and what would change or go shines.' : 'What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out.'} Ask the people there what it would change for them.` : data.change ? `This is the ${scenery} with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. ${circuit ? 'What stays the same is dim, and what is new, changed or removed shines.' : 'What stays the same is nearly white, and what is new, changed or removed stands out.'} Ask the people there what it changes for them.` : `${circuit ? `Every part on this board is one of ${modules.length} modules, in the place where its building stands in the city. The tracks are the imports, and walking into a part shows its functions.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}.`} Ask the people at the doors what their code does, who uses it and what breaks without it. ${data.invite ?? ''}`;
+if (!temple) $('intro').textContent = data.change?.plan ? `This is the ${scenery} with a plan in it: ${data.change.title}. None of it is built. ${circuit ? 'What would stay the same is dim, new parts are only outlines, and what would change or go shines.' : 'What would stay the same is nearly white, new buildings are see-through, and what would change or go stands out.'} Ask the ${folk} there what it would change for them.` : data.change ? `This is the ${scenery} with ${data.change.number ? `pull request #${data.change.number}` : 'a change'} in it: ${data.change.title}. ${circuit ? 'What stays the same is dim, and what is new, changed or removed shines.' : 'What stays the same is nearly white, and what is new, changed or removed stands out.'} Ask the ${folk} there what it changes for them.` : `${circuit ? `Every part on this board is one of ${modules.length} modules, in the place where its building stands in the city. The tracks are the imports, and walking into a part shows its functions.` : `Every building is one of ${modules.length} modules, drawn from the code and grouped into ${data.boroughs.length} ${data.boroughs.length === 1 ? 'borough' : 'boroughs'}.`} Ask the ${folk} at the doors what their code does, who uses it and what breaks without it. ${(data.invite ?? '').replace('the people', `the ${folk}`)}`;
 $('commit').textContent = `Built from ${data.commit ? `commit ${data.commit}${data.edited ? ' with uncommitted changes' : ''}` : 'files outside version control'}: ${num(modules.reduce((s, m) => s + m.lines, 0))} lines, ${num(modules.reduce((s, m) => s + m.out.length, 0))} imports between modules.`;
 
 // ---- names in the sky ----

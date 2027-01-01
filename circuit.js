@@ -6,6 +6,8 @@ import { MARKS, OTHER, PLUG, PLUGS, KINDS, fit, partsOf, raise, railOf, wayAlong
 import { Copper, Outlines, haze, screen, printed } from './copper.js';
 import { surface } from './light.js';
 import { Nav } from './nav.js';
+import { HIGH } from './robot-body.js';
+import { crawlers } from './robots.js';
 import { papers, records } from './square.js';
 import { connections, furnish, label, lightSigns, signBoards, walls } from './world.js';
 
@@ -107,7 +109,14 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
     plugs[name] = { pieces: [piece(part, place(x, 0.02, PLUG.z, f.turned, f.s), white)], high: f.h }; tower(...around(x, PLUG.z, f.w, f.d, 0.4), f.h + 0.3); named.push([name, 'outside service', white, x, f.h, PLUG.z]);
   });
   const shade = () => {};
-  const showPapers = papers({ scene, kit, data, nav, ticks, runs, shade }), models = records({ scene, data, ticks, runs, tower, up: 9 });
+  // Jobs that wait go round on the backs of crawlers, along a track of their own, on the block under the capacitors.
+  const BED = MARKS.queue.solid[0][4];
+  const post = data.landmarks.find((l) => l.kind === 'queue'), lane = post && landmarks[post.id];
+  if (post) {
+    const oval = (r) => { const s = new THREE.Shape(); s.absarc(8.5, 0, r, -Math.PI / 2, Math.PI / 2); s.absarc(-8.5, 0, r, Math.PI / 2, (3 * Math.PI) / 2); s.closePath(); return s; }, ring = (out, within, y, material) => { const s = oval(out); s.holes.push(oval(within)); const o = put(new THREE.Mesh(new THREE.ShapeGeometry(s, 24).rotateX(-Math.PI / 2), material)); o.position.set(post.x, BED + y, post.z - 1.2); return o; };
+    ring(2.78, 2.02, 0.012, new THREE.MeshStandardMaterial({ color: '#0d1926', roughness: 0.45, metalness: 0.5 })); const lit = new THREE.MeshBasicMaterial({ color: lane.pieces[0]?.color ?? white }); for (const r of [2.76, 2.06]) ring(r + 0.02, r - 0.02, 0.016, lit); ticks.push(() => { lit.color.copy(runs(post) ? lane.pieces[0]?.color ?? white : OFF).multiplyScalar(0.9); });
+  }
+  const showPapers = papers({ scene, kit, data, nav, ticks, runs, shade, carriers: { ...crawlers(), low: BED + 0.016, high: BED + 0.03 + HIGH } }), models = records({ scene, data, ticks, runs, tower, up: 9 });
 
   // ---- one part per module ----
   const kinds = partsOf(data), rail = railOf(data.modules), tests = [];
@@ -207,7 +216,7 @@ export function buildCircuit(scene, data, kit, library, { camera, calm }) {
   for (const m of tests) { const row = Math.max(6, Math.floor(m.w / 0.46)); for (let k = 0; k < Math.min(m.tests, RINGS); k++) rings.setMatrixAt(rings.count++, mat4.makeTranslation(m.x - m.w / 2 + 0.2 + (k % row) * 0.46, 0.03, fronts.get(m) + 2.4 + Math.floor(k / row) * 0.46)); }
 
   // ---- inside a part: it lifts off, and its functions are at the pads underneath ----
-  const benchTop = new THREE.InstancedMesh(boxes([[-0.55, 0, -0.26, 0.55, 0.8, 0.26, '#1a2737'], [-0.6, 0.8, -0.3, 0.6, 0.9, 0.3, '#d9a144']]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.5 }), 80); benchTop.count = 0; benchTop.frustumCulled = false; put(benchTop);
+  const benchTop = new THREE.InstancedMesh(boxes([[-0.55, 0, -0.26, 0.55, 0.42, 0.26, '#1a2737'], [-0.6, 0.42, -0.3, 0.6, 0.5, 0.3, '#d9a144']]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.5 }), 80); benchTop.count = 0; benchTop.frustumCulled = false; put(benchTop);
   let opened = null;
   function setBody(m) {
     const f = m.fitted, k = m.raised * m.raised * (3 - 2 * m.raised), at = m.sunk ?? 1, shown = k < 0.999 && at > 0.001 && !m.absent;

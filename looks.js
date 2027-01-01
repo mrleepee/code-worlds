@@ -32,6 +32,7 @@ export const ROLES = {
   foreman: { wear: { ...shirt('#4a75b8'), waistcoat: ['#ff6a1f', 'hivis', ''], ...slacks('#34507f', 'denim'), ...shoes('#b9803f', '#3a2a1c') },
     voice: 'am_michael', parts: ['foreman__kit'], coat: '#2f5fae', trousers: '#26324a', skin: '#ab7552', hair: ['short'], tint: '#1c1512', iris: '#3b2416', body: { asian: 0.35, african: 0.35, square: 0.4, fat: 0.25 }, hat: UNDER_HAT, stubble: 0.8 },
 };
+for (const [role, look] of Object.entries(ROLES)) look.role = role;
 export const VOICES = [['bm_george', 'am_michael', 'bm_fable', 'am_fenrir', 'am_puck'], ['bf_emma', 'af_heart', 'bf_isabella', 'af_bella']];   // men, women. speak.py says how each of them sounds
 const LANDS = [                                                     // skin, hair and eyes that go with each mix
   { mix: {}, skin: ['#ecc2a8', '#dfb094', '#d3a083'], tint: ['#3a2618', '#7a5230', '#a87c48', '#8a3f1f', '#1f1713'], iris: ['#4f7590', '#5d7f4e', '#5b3a22'] },
@@ -63,6 +64,6 @@ export function workerLook(name, coat = null) {
   if (!female && next() < 0.22) hair.push('beard', 'moustache');
   const body = { ...land.mix, female, old };
   for (const f of ['fat', 'thin', 'square', 'round', 'wideNose', 'longNose', 'hump', 'snub', 'wideMouth', 'fullLips', 'bigEyes']) if (next() < 0.35) body[f] = 0.15 + 0.55 * next();
-  const look = { parts: [], glasses: next() < 0.2, coat: [pick(COAT), coat].findLast(Boolean), trousers: '#26324a', skin: pick(land.skin), tint: old > 0.6 ? pick(['#a19d99', '#77736f', '#c9c6c0']) : pick(land.tint), iris: pick(land.iris), hair, body, stubble: female ? 0 : next() * 0.8, voice: VOICES[female][h % VOICES[female].length], tall: 0.95 + 0.07 * next() - 0.03 * female };
+  const look = { name, parts: [], glasses: next() < 0.2, coat: [pick(COAT), coat].findLast(Boolean), trousers: '#26324a', skin: pick(land.skin), tint: old > 0.6 ? pick(['#a19d99', '#77736f', '#c9c6c0']) : pick(land.tint), iris: pick(land.iris), hair, body, stubble: female ? 0 : next() * 0.8, voice: VOICES[female][h % VOICES[female].length], tall: 0.95 + 0.07 * next() - 0.03 * female };
   return { ...look, wear: workwear(look.coat, pick, next) };
 }
