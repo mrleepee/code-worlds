@@ -45,8 +45,25 @@ class Telling(unittest.TestCase):
         self.assertIn("only what was done", self.wrong(steps=["00000001"], reasons=[("00000001", "Open the shop")]))
 
     def test_when_nobody_is_said_to_have_written_why_the_likely_lines_are_looked_at_again(self):
-        made, _, asked = self.told({"greeting": "Sit down.", "names": [], "chapters": [chapter(LONG + " Nobody wrote down why.", ["00000002"])]}, {"chapters": []})
-        self.assertIn("If one gives the reason, tell it instead:\n  Coins were too slow", asked[1])
+        made, _, asked = self.told({"greeting": "Sit down.", "names": [], "chapters": [chapter(LONG + " Nobody wrote down why.", ["00000002"])]}, {"sought": [{"n": 1, "what": ["coins"], "why": ["slow", "queue"]}]}, {"chapters": []})
+        self.assertIn("If one piece gives it, tell it instead", asked[2])
+        self.assertIn("  [00000002] Coins were too slow", asked[2])
+
+    def test_what_comes_nearest_to_a_reason_is_found_in_the_whole_history(self):
+        plan = step(9, "2026-02-01", "Plan the ledger") | {"kept": "# Ledger\n\n## The problem\n\nCoins and the ledger never agreed, so a clerk had to count the coins twice each night.\n\n## Test results\n\nThe ledger test failed on coins for all nine of the clerks who tried it."}
+        found = elder.second_look({1: chapter("They gave up coins for a ledger. Nobody wrote down why.", ["00000001"])}, KNOWN | {"00000009": plan}, lambda text, schema: {"sought": [{"n": 1, "what": ["ledger"], "why": ["count", "twice"]}]})
+        self.assertIn("[00000009] The problem: Coins and the ledger never agreed", found)
+        self.assertNotIn("nine of the clerks", found)
+        self.assertEqual(elder.second_look({1: chapter()}, KNOWN, None), "")
+
+    def test_what_was_off_may_have_been_switched_on_later(self):
+        many = {elder.name_of(s): s for s in [*STEPS, *(step(n, "2026-03-21", f"Mend shelf {n}") for n in range(10, 30)), step(40, "2026-04-01", "Lantern over the door, written"), step(41, "2026-05-01", "Enable the lantern over the door")]}
+        self.assertIn("[00000041] 1 May 2026", elder.since_then({1: chapter("There was a lantern, but it stays off.", ["00000040"])}, many))
+        self.assertEqual(elder.since_then({1: chapter("There was a lantern.", ["00000040"])}, many), "")
+        self.assertIn("waits for an approval", self.wrong(LONG + " The new till waits for the owner."))
+
+    def test_the_number_of_a_task_goes_with_the_name_in_it(self):
+        self.assertEqual(elder.without("ABC-R2: Count twice (ABC-7 and ABC)", {"ABC"}), "Count twice (and (a name))")
 
     def test_the_turns_are_picked_first_when_there_is_a_lot_and_names_are_not_shown(self):
         long = [step(n, "2026-01-05", f"Help Bo with {n}", "It was too slow. " * 300) for n in range(1, 60)]
